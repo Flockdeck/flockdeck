@@ -8,6 +8,7 @@ import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
 import { visible } from "../app/text.ts";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
+import { hostHas } from "../app/hostcaps.ts";
 
 /** What Stashes says with none: what a stash is, and where one is made. */
 export const noStashesText = "No stashes. A stash sets changes aside without committing them. Stash files from Changes.";
@@ -17,7 +18,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
   const { projectId } = useAppPick("projectId");
   const base = { projectId: projectId!, checkout };
   const list = useLoad(() => app.transport.call("vcs.stashes", base), [projectId, checkout], {
-    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === checkout && again())],
+    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && (e.checkout ?? "") === checkout && again())],
   });
   const action = useAction();
 
@@ -39,8 +40,22 @@ export function StashesTab({ checkout }: { checkout: string }) {
           operate(app, checkout, () => app.transport.call("vcs.stashBranch", { ...base, id: s.id, name }), `Checked out the new branch ${visible(name)} with the stash applied.`),
       },
     });
+  // A host that returns the dropped stash can put it back, so a drop is not asked about: Undo is offered.
+  const restores = hostHas(app, "restoreDropped");
+  const dropNow = (s: Stash) =>
+    action.run(async () => {
+      const gone = await app.transport.call("vcs.stashDrop", { ...base, id: s.id });
+      app.say(`Dropped the stash ${visible(s.message)}.`, {
+        label: "Undo",
+        run: () =>
+          void app.attempt(async () => {
+            await app.transport.call("vcs.stashRestore", { ...base, commit: gone.commit, message: gone.message });
+            app.say(`The stash ${visible(s.message)} is back.`);
+          }),
+      });
+    });
   const drop = (s: Stash) =>
-    app.store.set({
+    restores ? void dropNow(s) : app.store.set({
       dialog: {
         kind: "confirm",
         title: "Drop this stash?",
@@ -72,8 +87,8 @@ export function StashesTab({ checkout }: { checkout: string }) {
             <Button small variant="link" label={`To branch: apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
               To branch...
             </Button>
-            <Button small variant="link" label={`Drop... ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
-              Drop...
+            <Button small variant="link" label={`${restores ? "Drop" : "Drop..."} ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
+              {restores ? "Drop" : "Drop..."}
             </Button>
           </div>
         ))}

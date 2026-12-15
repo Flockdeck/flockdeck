@@ -302,6 +302,9 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** Dropped stashes and deleted tags, as git keeps their objects, by commit id or by what the tag held. */
+  #dropped = new Map<string, { id: string; message: string; date: string }>();
+  #deletedTags = new Map<string, Tag>();
   /** The shelves, newest first, with the changes each took out of the list. */
   shelfList: (Shelf & { took: Change[] })[] = [];
   /** Set to have vcs.unshelve say these files did not apply. */
@@ -1763,9 +1766,22 @@ export class FakeHost {
         return {};
       case "vcs.tagPush":
         return { output: "" };
-      case "vcs.tagDelete":
-        this.tags = this.tags.filter((t) => t.name !== p.name);
-        return { output: "" };
+      case "vcs.tagDelete": {
+        const tag = this.tags.find((t) => t.name === p.name);
+        if (!tag) throw new HostError("not_found", "there is no tag " + p.name);
+        this.tags = this.tags.filter((t) => t !== tag);
+        // An annotated tag holds its own object; a plain one its commit.
+        const object = tag.annotated ? "7a90" + tag.commit.slice(4) : tag.commit;
+        this.#deletedTags.set(p.name + " " + object, tag);
+        return { output: "", ...(this.minor >= 19 && { object }) };
+      }
+      case "vcs.tagRestore": {
+        if (this.tags.some((t) => t.name === p.name)) throw new HostError("conflict", "there is a tag " + p.name + " already");
+        const tag = this.#deletedTags.get(p.name + " " + p.object);
+        if (!tag) throw new HostError("not_found", "git no longer has what the tag named");
+        this.tags = [tag, ...this.tags];
+        return {};
+      }
       case "vcs.branchDelete":
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);
@@ -1819,9 +1835,22 @@ export class FakeHost {
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
         this.branch = p.name;
         return {};
-      case "vcs.stashDrop":
-        this.stashList = this.stashList.filter((s) => s.id !== p.id);
+      case "vcs.stashDrop": {
+        const s = this.stashList.find((x) => x.id === p.id);
+        if (!s) throw new HostError("not_found", "that stash is not there any more");
+        this.stashList = this.stashList.filter((x) => x !== s);
+        this.#dropped.set(s.id, s);
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
+        return this.minor >= 19 ? { commit: s.id, message: s.message } : {};
+      }
+      case "vcs.stashRestore": {
+        const s = this.#dropped.get(p.commit);
+        if (!s) throw new HostError("not_found", "git no longer has that stash");
+        if (this.stashList.some((x) => x.id === s.id)) throw new HostError("conflict", "that stash is on the list already");
+        this.stashList.unshift({ ...s, message: p.message });
+        this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         return {};
+      }
       case "vcs.shelves":
         return { shelves: this.shelfList.map(({ took: _, ...s }) => s) };
       case "vcs.shelve": {

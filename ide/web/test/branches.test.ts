@@ -22,9 +22,13 @@ import { button, mount, settled, until, isOff } from "./dom.ts";
 
 const id = "a".repeat(40);
 
-async function setup(t: { after(f: () => unknown): void }, role: Role = "owner") {
+const toast = (app: { state: { toast?: unknown } }) => app.state.toast as { text: string; action?: { label: string; run: () => void } };
+
+async function setup(t: { after(f: () => unknown): void }, role: Role = "owner", minor?: number) {
   const host = new FakeHost();
   host.role = role;
+  // An older host, to show what it cannot do.
+  if (minor !== undefined) host.minor = minor;
   const project = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.branches = ["main", "idea", "old"];
   host.remoteBranches = ["origin/feature"];
@@ -417,18 +421,47 @@ test("tags label their commits in the git log, are made from it, and are pushed 
   await settled(() => button(dialog(view.root), "v1").click());
   await settled(() => button(dialog(view.root), "Push tag").click());
   assert.deepEqual(sent(host, "vcs.tagPush").map((p) => p.name), ["v1"]);
-  await settled(() => button(dialog(view.root), "Delete...").click());
   await settled(() => button(dialog(view.root), "Delete here and on the remote...").click());
-  assert.equal(sent(host, "vcs.tagDelete").length, 0, "the first answer deletes nothing on the remote");
+  assert.equal(sent(host, "vcs.tagDelete").length, 0, "a delete on the remote is asked about first");
   assert.ok(dialog(view.root).textContent!.includes("Delete v1 on the remote too?"));
+  assert.ok(dialog(view.root).textContent!.includes("This cannot be undone."));
   await settled(() => button(dialog(view.root), "Delete on the remote").click());
   assert.deepEqual(sent(host, "vcs.tagDelete").map((p) => [p.name, p.remote]), [["v1", true]]);
+  assert.equal(toast(app).action, undefined, "nothing puts a tag back on the remote");
 
+  // Here, the host keeps what the tag held, so it goes at once and Undo puts it back as it was.
   await openBranches(view);
   await settled(() => button(dialog(view.root), "v0").click());
-  await settled(() => button(dialog(view.root), "Delete...").click());
   await settled(() => button(dialog(view.root), "Delete").click());
+  await until(() => toast(app).text === "Deleted the tag v0.");
   assert.deepEqual(sent(host, "vcs.tagDelete").at(-1)!.remote, undefined);
+  assert.ok(!host.tags.some((x) => x.name === "v0"));
+  await settled(() => toast(app).action!.run());
+  await until(() => toast(app).text === "The tag v0 is back.");
+  assert.deepEqual(sent(host, "vcs.tagRestore").map((p) => [p.name, p.object]), [["v0", "7a90" + id.slice(4)]]);
+  assert.ok(host.tags.some((x) => x.name === "v0" && x.annotated && x.subject === "First cut"));
+});
+
+test("on a host before minor 19, deleting a tag or dropping a stash asks first and says it cannot be undone", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t, "owner", 18);
+  host.tags = [{ name: "v1", commit: id }];
+  host.stashList = [{ id: "s1", message: "On main: half done", date: "2026-03-01T10:00:00Z" }];
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "v1").click());
+  await settled(() => button(dialog(view.root), "Delete...").click());
+  assert.match(dialog(view.root).textContent!, /Only the tag here is deleted\. If it was pushed, the remote keeps it\. This cannot be undone\./);
+  await settled(() => button(dialog(view.root), "Delete").click());
+  await until(() => toast(app).text === "Deleted the tag v1.");
+  assert.equal(toast(app).action, undefined);
+
+  const tab = await mount(h(App.Provider, { value: app }, [h(StashesTab, { checkout: "" }), h(Dialogs, {})]));
+  t.after(() => tab.unmount());
+  await until(() => tab.root.textContent!.includes("On main: half done"));
+  await settled(() => button(tab.root, "Drop...").click());
+  assert.match(dialog(tab.root).textContent!, /Its changes are lost, and this cannot be undone\./);
+  await settled(() => button(dialog(tab.root), "Drop").click());
+  await until(() => !tab.root.textContent!.includes("On main: half done"));
+  assert.equal(sent(host, "vcs.stashRestore").length, 0);
 });
 
 test("a pull that cannot fast-forward asks merge or rebase, keeps it for the project on the host, and a stop shows the card", { timeout: 20000 }, async (t) => {
@@ -540,10 +573,14 @@ test("changes are stashed with a message and brought back from the Stashes tab",
   t.after(() => tab.unmount());
   await settled();
   assert.ok(tab.root.textContent!.includes("On main: half done"));
-  // Drop asks first, and says nothing can bring the stash back.
-  await settled(() => button(tab.root, "Drop...").click());
-  assert.match(dialog(tab.root).textContent!, /Its changes are lost, and this cannot be undone\./);
-  await settled(() => button(dialog(tab.root), "Cancel").click());
+  // Drop goes at once, as the host returns the stash, and Undo puts it back on the list.
+  await settled(() => button(tab.root, "Drop").click());
+  assert.ok(tab.root.querySelector('[role="dialog"]') === null, "a drop that Undo takes back is not asked about");
+  await until(() => !tab.root.textContent!.includes("On main: half done"));
+  assert.equal(toast(app).text, "Dropped the stash On main: half done.");
+  await settled(() => toast(app).action!.run());
+  await until(() => tab.root.textContent!.includes("On main: half done"));
+  assert.deepEqual(sent(host, "vcs.stashRestore").map((p) => [p.commit, p.message]), [[sent(host, "vcs.stashDrop")[0].id, "On main: half done"]]);
   await settled(() => button(tab.root, "Apply").click());
   await settled(() => button(tab.root, "Pop").click());
   assert.deepEqual(sent(host, "vcs.unstash").map((p) => p.keep), [true, false]);
@@ -722,4 +759,16 @@ test("on the phone, two commits picked from the log's menu are compared on top o
   assert.match(view.root.querySelector(".compare-notes")!.textContent!, new RegExp(`from commit ${c.slice(0, 8)}, the older, to commit ${id.slice(0, 8)}, the newer`));
   await settled(() => button(view.root, "Back").click());
   await until(() => view.root.querySelectorAll(".change").length === 3);
+});
+
+test("the git log and stashes of the main folder follow a change the host sends without a checkout", { timeout: 20000 }, async (t) => {
+  const { host, app, projectId } = await setup(t);
+  const log = await mount(h(App.Provider, { value: app }, [h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } }), h(StashesTab, { checkout: "" })]));
+  t.after(() => log.unmount());
+  await until(() => log.root.textContent!.includes("A change") && log.root.textContent!.includes("No stashes"));
+  host.commits = [{ ...host.commits[0]!, id: "d".repeat(40), subject: "Later" }, ...host.commits];
+  host.stashList = [{ id: "s9", message: "On main: put aside", date: "2026-03-01T10:00:00Z" }];
+  // As the host sends it for the main folder: no checkout at all.
+  host.emit("vcs.changed", { projectId });
+  await until(() => log.root.textContent!.includes("Later") && log.root.textContent!.includes("On main: put aside"));
 });

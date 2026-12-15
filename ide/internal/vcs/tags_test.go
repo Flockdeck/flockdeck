@@ -59,6 +59,41 @@ func TestTagsAreMadeListedPushedAndDeleted(t *testing.T) {
 	}
 }
 
+// A deleted tag says what it held, and is put back exactly from it: a plain
+// tag at its commit, an annotated one as the same tag object, message and
+// tagger and all.
+func TestADeletedTagIsPutBackExactly(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	head := git(t, work, "rev-parse", "HEAD")
+	if err := CreateTag(ctx, work, proto.TagCreateParams{Name: "plain", Commit: head}); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateTag(ctx, work, proto.TagCreateParams{Name: "notes", Commit: head, Message: "Release notes"}); err != nil {
+		t.Fatal(err)
+	}
+	object := git(t, work, "rev-parse", "refs/tags/notes")
+	for name, held := range map[string]string{"plain": head, "notes": object} {
+		gone, err := DeleteTag(ctx, work, name, false)
+		if err != nil || gone.Object != held {
+			t.Fatalf("%s: deleted %+v, %v; held %s", name, gone, err, held)
+		}
+		if err := RestoreTag(ctx, work, name, gone.Object); err != nil {
+			t.Fatal(err)
+		}
+		if got := git(t, work, "rev-parse", "refs/tags/"+name); got != held {
+			t.Errorf("%s: back at %s, held %s", name, got, held)
+		}
+		// One that is there is not moved.
+		code(t, RestoreTag(ctx, work, name, head), proto.CodeConflict)
+	}
+	if msg := git(t, work, "tag", "-l", "--format=%(contents:subject)", "notes"); msg != "Release notes" {
+		t.Errorf("message %q", msg)
+	}
+	code(t, RestoreTag(ctx, work, "x", head[:12]), proto.CodeInvalid)
+	code(t, RestoreTag(ctx, work, "x", strings.Repeat("e", len(head))), proto.CodeNotFound)
+}
+
 func TestATagIsRefused(t *testing.T) {
 	t.Parallel()
 	work, _ := repos(t)

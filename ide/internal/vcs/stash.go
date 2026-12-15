@@ -36,18 +36,18 @@ func Stashes(ctx context.Context, dir string) (proto.StashList, error) {
 
 // stashRef is how git names the stash with commit id, stash@{n}, which holds
 // only until the list changes: it is asked for straight before the one command
-// that needs it, drop.
-func stashRef(ctx context.Context, dir, id string) (string, error) {
+// that needs it, drop. The stash is returned beside it.
+func stashRef(ctx context.Context, dir, id string) (string, proto.Stash, error) {
 	list, err := Stashes(ctx, dir)
 	if err != nil {
-		return "", err
+		return "", proto.Stash{}, err
 	}
 	for i, s := range list.Stashes {
 		if s.ID == id && id != "" {
-			return "stash@{" + strconv.Itoa(i) + "}", nil
+			return "stash@{" + strconv.Itoa(i) + "}", s, nil
 		}
 	}
-	return "", coded(proto.CodeNotFound, "that stash is not there any more")
+	return "", proto.Stash{}, coded(proto.CodeNotFound, "that stash is not there any more")
 }
 
 // Stash puts the changes under the checkout aside, and with untracked its
@@ -115,7 +115,7 @@ func StashBranch(ctx context.Context, dir, id, name string) (proto.OperationResu
 	}
 	// git drops the stash afterwards, which it can only do by its place in
 	// the list, asked for straight before; the name cannot start with "-".
-	ref, err := stashRef(ctx, dir, id)
+	ref, _, err := stashRef(ctx, dir, id)
 	if err != nil {
 		return none, err
 	}
@@ -131,21 +131,59 @@ func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationRes
 	}
 	// Checked against the list, and then applied by id, which a stash made
 	// meanwhile does not move.
-	if _, err := stashRef(ctx, dir, id); err != nil {
+	if _, _, err := stashRef(ctx, dir, id); err != nil {
 		return none, err
 	}
 	res, err := mayConflict(ctx, dir, "stash", "apply", id)
 	if err != nil || keep || len(res.Conflicts) > 0 {
 		return res, err
 	}
-	return res, DropStash(ctx, dir, id)
+	_, err = DropStash(ctx, dir, id)
+	return res, err
 }
 
-// DropStash deletes stash id.
-func DropStash(ctx context.Context, dir, id string) error {
-	ref, err := stashRef(ctx, dir, id)
+// DropStash deletes stash id, and says what RestoreStash needs to put it back:
+// its commit, which git keeps until it prunes what nothing reaches, and the
+// line the stash list shows for it.
+func DropStash(ctx context.Context, dir, id string) (proto.StashDropped, error) {
+	ref, s, err := stashRef(ctx, dir, id)
+	if err != nil {
+		return proto.StashDropped{}, err
+	}
+	return proto.StashDropped{Commit: s.ID, Message: s.Message}, gitFailed(gitx.WriteIndex(dir, "", "stash", "drop", ref))
+}
+
+// RestoreStash puts a dropped stash back on the list, newest, with message as
+// its line. commit must be a stash git still has that is not on the list.
+func RestoreStash(ctx context.Context, dir, commit, message string) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	if !fullID.MatchString(commit) {
+		return coded(proto.CodeInvalid, "a stash is named by its full commit id")
+	}
+	if strings.ContainsFunc(message, func(r rune) bool { return r < ' ' }) {
+		return coded(proto.CodeInvalid, "a stash message is one line")
+	}
+	if _, err := resolveCommit(ctx, dir, commit); err != nil {
+		return coded(proto.CodeNotFound, "git no longer has that stash")
+	}
+	// A stash is a commit with the HEAD it was made on and its index as parents.
+	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--parents", "-n", "1", "--end-of-options", commit)
+	if err != nil {
+		return gitFailed(err)
+	}
+	if len(strings.Fields(out)) < 3 {
+		return coded(proto.CodeInvalid, "that commit is not a stash")
+	}
+	list, err := Stashes(ctx, dir)
 	if err != nil {
 		return err
 	}
-	return gitFailed(gitx.WriteIndex(dir, "", "stash", "drop", ref))
+	for _, s := range list.Stashes {
+		if s.ID == commit {
+			return coded(proto.CodeConflict, "that stash is on the list already")
+		}
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", "stash", "store", "-m", message, commit))
 }

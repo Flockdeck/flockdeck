@@ -1,6 +1,7 @@
 // The Branches popup: the checkout's local and remote branches, and what can
 // be done with one. A branch is picked from the list, and its actions show
 // under it.
+import { hostHas } from "../app/hostcaps.ts";
 import { useState } from "preact/hooks";
 import type { LocalBranch, RefList, Tag } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index.ts";
@@ -33,7 +34,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   const list = refs.value;
   const base = { projectId: projectId!, checkout };
   const tag = picked?.tag ? list?.tags.find((t) => t.name === picked.name) : undefined;
-  const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(w, base, list, picked, close);
+  const actions = !list || !picked ? [] : tag ? tagActions(w, base, tag, hostHas(app, "restoreDropped")) : picked.tag ? [] : branchActions(w, base, list, picked, close);
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <ReadFailed load={refs} />

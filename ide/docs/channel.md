@@ -385,7 +385,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.branchRename` | Owner | |
 | `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set, after the write check. Names are checked as branch names are, and one already taken is refused with `invalid` |
 | `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
-| `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
+| `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first. From minor 19 its `object` is what the tag held: its commit, or an annotated tag's tag object |
+| `vcs.tagRestore` | Owner | From minor 19: makes the local tag `name` again at `object`, as `vcs.tagDelete` returned it; refused when there is a tag of that name |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused. Answers with the commit it was at, in full and short, which also goes in the audit log |
 | `vcs.cherryPick` | Owner | `commits`, 1 to 100, none a merge, applied oldest first; of several, one already applied is passed over. Stops with `conflicts`, to go on with `vcs.continue` (or `vcs.commit` for one) once resolved |
 | `vcs.revertCommit` | Owner | A new commit for each of `commits` that undoes it, the newest first, none a merge. Stops with `conflicts` as `vcs.cherryPick` does |
@@ -397,7 +398,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
 | `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
-| `vcs.stashDrop` | Owner | |
+| `vcs.stashDrop` | Owner | From minor 19 it returns the stash's `commit` and its `message`, the line the list shows |
+| `vcs.stashRestore` | Owner | From minor 19: puts a dropped stash back as the newest, from what `vcs.stashDrop` returned; refused when it is on the list or git no longer has it |
 | `vcs.shelves` | Owner | The shelves of the checkout's repository, newest first, at most 200. The host keeps them in its state directory, `shelf/<project id>/<repository>/`, named by the repository's main working tree, so its worktrees share them and each repository of a folder of them has its own. A project no longer kept takes its shelves with it |
 | `vcs.shelve` | Owner | Puts whole files `paths`, untracked text files too, as they differ from the last commit, and `hunks` of other files' unstaged diffs, each named as `vcs.hunk` names one and refused with `conflict` when its `version` is old, on a shelf called `name` (one line, at most 200 bytes), then reverts them. At most 1000 files and hunks and 16 MiB of patch. The shelf is saved before anything is reverted. Local history keeps each file first. From minor 17, a whole file written while the shelf was made, after its patch was read, is not reverted, since it holds what the shelf does not: the answer's `left` names those files. An older host reverts them |
 | `vcs.unshelve` | Owner | Applies a shelf to the working tree; when it applies as it is, the shelf is dropped. Otherwise git merges it three ways, marking conflicts in the files, and `failed` names the files that did not apply cleanly; the shelf is kept. Local history keeps each file first |

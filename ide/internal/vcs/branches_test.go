@@ -105,6 +105,16 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 	if _, ok := localNamed(refs(t, work), "idea"); ok {
 		t.Error("the forced delete left the branch")
 	}
+	// Nothing else reaches its commit now, and it is still made again there.
+	if out := git(t, work, "branch", "--all", "--contains", tip); out != "" {
+		t.Fatalf("the commit is still on %q", out)
+	}
+	if err := CreateBranch(ctx, work, "idea", gone.Commit, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "rev-parse", "idea"); got != tip {
+		t.Fatalf("made again at %s, was %s", got, tip)
+	}
 }
 
 // A remote branch checks out as a local branch of the same name that tracks it.
