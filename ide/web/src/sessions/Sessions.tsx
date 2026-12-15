@@ -279,6 +279,8 @@ function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void
 function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void; byState: boolean }) {
   // A state's heading is its state already.
   const waits = p.byState ? 0 : p.list.filter((s) => s.state === "waiting").length;
+  const stuck = p.byState ? 0 : p.list.filter(mayBeStuck).length;
+  const count = [waits && `${waits} waiting`, stuck && `${stuck} may be stuck`, p.list.length].filter(Boolean).join(", ");
   return (
     <h3 class="group-head session-group-head">
       <button type="button" class="session-fold" aria-expanded={!p.folded} onClick={() => p.onToggle(p.id)}>
@@ -286,9 +288,7 @@ function GroupHead(p: { id: string; name: string; list: readonly Session[]; fold
           {p.folded ? "▸" : "▾"}
         </span>
         <span class="grow ellipsis">{p.name}</span>
-        <span class={waits ? "session-group-count is-waiting" : "session-group-count muted"}>
-          {waits ? `${waits} waiting, ${p.list.length}` : p.list.length}
-        </span>
+        <span class={waits || stuck ? "session-group-count is-waiting" : "session-group-count muted"}>{count}</span>
       </button>
     </h3>
   );

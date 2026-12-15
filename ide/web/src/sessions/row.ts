@@ -24,8 +24,8 @@ const time = (iso: string) => clock(new Date(iso));
 
 const kinds: Record<WaitKind, string> = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper", startup: "a startup prompt in its pane" };
 
-/** Whether the host has marked the session as maybe stuck: working, yet quiet and idle for minutes. */
-export const mayBeStuck = (s: Pick<Session, "state" | "stuckSince">): boolean => s.state === "working" && !!s.stuckSince;
+export { mayBeStuck } from "./order.ts";
+import { mayBeStuck } from "./order.ts";
 
 export function stateLine(s: Session): string {
   if (s.resuming) return "starting again";

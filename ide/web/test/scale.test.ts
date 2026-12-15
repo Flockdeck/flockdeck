@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Helper, Session } from "../../proto/ts/proto.ts";
 import { TeamTab, TeamTool } from "../src/team/TeamTab.tsx";
-import { endable, filterOf, sessionMatches, stateCounts, withHelpers } from "../src/sessions/model.ts";
+import { endable, filterOf, sessionMatches, stateCounts, stateGroups, withHelpers } from "../src/sessions/model.ts";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { foldFrom, teamRows, teamSummary, type Node } from "../src/team/model.ts";
 import { burstMs, burstText, joinBurst, mayAlert } from "../src/notify/burst.ts";
@@ -219,4 +219,17 @@ test("End finished clears sessions whose Claude has exited too, and says which o
   await dialog.run();
   await until(() => !app.state.sessions!.some((s) => s.state === "finished" || s.state === "exited"));
   assert.equal(app.state.sessions!.length, 4);
+});
+
+test("sessions that may be stuck are a group of their own after Waiting, and a project's heading counts them", { timeout: 30000 }, async (t) => {
+  const list = [session("a", { state: "working" }), session("b", { state: "working", stuckSince: "2026-12-12T00:00:00Z" }), session("c", { state: "waiting" })];
+  assert.deepEqual(stateGroups(list, [{ id: "p" }]).map((g) => `${g.state}:${g.list.map((s) => s.id)}`), ["waiting:c", "stuck:b", "working:a"]);
+
+  const { host, app, view } = await many(t);
+  const lead = app.state.sessions!.find((s) => s.name === "Lead")!;
+  host.setSession(lead.id, { stuckSince: new Date().toISOString() });
+  const head = () => [...view.root.querySelectorAll<HTMLButtonElement>(".session-fold")].find((b) => b.textContent!.includes("orchard"))!;
+  await until(() => /1 waiting, 1 may be stuck, 3$/.test(head().textContent!));
+  await settled(() => button(view.root, "State").click());
+  assert.deepEqual([...view.root.querySelectorAll(".session-fold .grow")].map((x) => x.textContent), ["Waiting", "May be stuck", "Working", "Idle", "Finished"]);
 });
