@@ -29,6 +29,16 @@ Flockdeck Remote:
 - Remote tabs are titled "<machine> · Flockdeck".
 - The Remote chip says on hover that clicking it leaves.
 
+Settings:
+
+- "Restore this page's defaults" on General, Editor and Terminal,
+  with Undo.
+- Settings search finds settings by what they do ("blink", "parameter
+  names", "lost phone", "release notes").
+- A provider's edit form says only new sessions get the change, and
+  that Flockdeck's Ollama server keeps its settings until its
+  sessions end.
+
 Fixes:
 
 - When git does not answer, the forecast, merge order and merge
