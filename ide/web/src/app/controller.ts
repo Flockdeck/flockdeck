@@ -814,7 +814,7 @@ export class Controller {
     const limited = kind === "limited";
     const visible = this.visibleSessions().includes(s.id);
     // Reviewing a branch reads its merge, which needs an Owner.
-    const review = !waiting && !limited && !this.watchOnly && this.#ownBranch(s);
+    const review = !waiting && !limited && !this.watchOnly && this.ownBranch(s);
     const text = waiting ? waitingText(s) : limited ? limitedText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
@@ -880,7 +880,7 @@ export class Controller {
   }
 
   /** Whether helper s works in a folder of its own, not its parent's, so its branch is there to review. */
-  #ownBranch(s: Session): boolean {
+  ownBranch(s: Session): boolean {
     if (!s.parentId) return false;
     const parent = this.state.sessions?.find((x) => x.id === s.parentId);
     return !sameCheckout(s.checkout, parent?.checkout ?? "", this.project?.root ?? "");
