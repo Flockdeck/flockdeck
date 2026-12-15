@@ -449,3 +449,23 @@ test("a lead's tab says what its helpers do, names one waiting for the person, a
   const plain = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: web.id })));
   assert.doesNotMatch(plain, /helpers? running/);
 });
+
+test("a remote window's tab is titled with its machine, and its Remote chip says that it leaves it", { timeout: 20000 }, async (t) => {
+  const { Controller } = await import("../src/app/controller.ts");
+  const { RemoteContext, RemoteChip } = await import("../src/devices/Remote.tsx");
+  const host = new FakeHost();
+  host.machine = "build-01";
+  const p = host.addProject("orchard", "/o");
+  host.addSession(p.id, "Moves", { state: "waiting" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 1440, "build-01");
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.conn.status === "connected" && app.state.sessions !== undefined);
+  await until(() => window.document.title === "(1) build-01 · Flockdeck");
+  let left = 0;
+  const view = await mount(h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: { machineId: "m1", leave: () => left++, forget: () => {}, trouble: undefined } }, h(RemoteChip, {}))));
+  t.after(() => view.unmount());
+  const chip = view.root.querySelector<HTMLButtonElement>(".chip-remote")!;
+  assert.equal(chip.title, "Leave build-01 and choose another machine");
+  chip.click();
+  assert.equal(left, 1);
+});

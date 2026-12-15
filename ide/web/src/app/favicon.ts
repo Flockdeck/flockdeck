@@ -45,16 +45,18 @@ export function followBadge(sessions: SessionStore, badger: Badger | undefined =
 }
 
 /** The page's title: how many sessions wait, before the app's name, so a browser tab or window list shows it. */
-export const titleFor = (sessions: readonly Pick<Session, "state">[] | undefined): string => {
+export const titleFor = (sessions: readonly Pick<Session, "state">[] | undefined, machine?: string): string => {
   const n = waitingCount(sessions);
-  return n > 0 ? `(${n}) Flockdeck` : "Flockdeck";
+  // A tab on another computer names it: two tabs may be on two machines.
+  const name = machine ? `${machine} · Flockdeck` : "Flockdeck";
+  return n > 0 ? `(${n}) ${name}` : name;
 };
 
 /** Keeps the page's title at the number of sessions waiting; returns the unsubscribe. */
-export function followTitle(sessions: SessionStore, doc: { title: string } | undefined = globalThis.document): () => void {
+export function followTitle(sessions: SessionStore, doc: { title: string } | undefined = globalThis.document, machine: () => string | undefined = () => undefined): () => void {
   if (!doc) return () => {};
   const update = () => {
-    const title = titleFor(sessions.get().sessions);
+    const title = titleFor(sessions.get().sessions, machine());
     if (doc.title !== title) doc.title = title;
   };
   update();

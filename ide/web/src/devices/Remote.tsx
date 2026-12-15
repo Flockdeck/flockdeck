@@ -47,7 +47,7 @@ export function RemoteChip() {
   const role = conn.status === "connected" ? conn.hello.role : undefined;
   return (
     <span>
-      <Chip remote onClick={() => remote.leave()}>
+      <Chip remote title={`Leave ${app.machine} and choose another machine`} onClick={() => remote.leave()}>
         Remote: {app.machine}
         {role && `, encrypted, ${role}`}
       </Chip>
