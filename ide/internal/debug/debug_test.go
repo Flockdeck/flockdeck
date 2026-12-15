@@ -688,3 +688,72 @@ func TestDebuggingOneTest(t *testing.T) {
 		t.Errorf("launched with %v", launch)
 	}
 }
+
+// Sessions started together, as a double click on Debug, leave one session:
+// each start ends the one before. Both starting at once left the first
+// running with its program and adapter, out of the project's status, where
+// the next start did not end it.
+func TestSessionsStartedTogetherLeaveOne(t *testing.T) {
+	command := "go run -tags dev ./cmd/server -port 8080"
+	f := newFixture(t, command)
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = f.g.Start(context.Background(), proto.DebugStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, ID: "r1", Command: command, Cols: 80, Rows: 24})
+		}()
+	}
+	wg.Wait()
+	f.g.mu.Lock()
+	defer f.g.mu.Unlock()
+	live := 0
+	for _, s := range f.g.sessions {
+		s.mu.Lock()
+		if !s.ended {
+			live++
+		}
+		s.mu.Unlock()
+	}
+	if live != 1 {
+		t.Fatalf("%d sessions running after two started together, want 1", live)
+	}
+}
+
+// An adapter that crashes, dropping its connection with no terminated event,
+// ends the session saying so, and not as a program that ended. A session the
+// user stops ends with no error.
+func TestACrashedAdapterEndsTheSessionSayingSo(t *testing.T) {
+	command := "go run -tags dev ./cmd/server -port 8080"
+	f := newFixture(t, command)
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5)}); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.adapter.CrashOn = "next"
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, err := f.g.session(started.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.step(context.Background(), "next", 1)
+	end := f.until(t, proto.DebugEnded)
+	if end.Error != "the debugger stopped unexpectedly" {
+		t.Fatalf("ended %+v", end)
+	}
+
+	g := newFixture(t, command)
+	if _, err := g.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5)}); err != nil {
+		t.Fatal(err)
+	}
+	stopped := g.start(t, command)
+	g.until(t, proto.DebugStopped)
+	s, err = g.g.session(stopped.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.stop()
+	if end := g.until(t, proto.DebugEnded); end.Error != "" {
+		t.Fatalf("a session the user stopped ended with %q", end.Error)
+	}
+}

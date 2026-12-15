@@ -29,6 +29,10 @@ const maxValues = 100_000
 // errTooLarge ends a session whose adapter sent more than maxMessage.
 var errTooLarge = errors.New("the debugger sent more than Flockdeck reads")
 
+// errAdapterGone ends a session whose adapter closed its connection without
+// saying the session was over, as one that crashed does.
+var errAdapterGone = errors.New("the debugger stopped unexpectedly")
+
 // errNoAnswer is a request the adapter did not answer in the time it had.
 var errNoAnswer = errors.New("the debugger did not answer in time")
 
