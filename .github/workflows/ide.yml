@@ -30,6 +30,10 @@ on:
 permissions:
   contents: read
 
+# The test packages that take longest, named ahead of ./... in the Host steps.
+env:
+  SLOWEST: ./ide/internal/vcs ./internal/gitx ./ide/cmd/flockdeck
+
 # A newer push cancels the older run. Adding some other label starts a run of
 # its own that does nothing, so that it cancels nothing.
 concurrency:
@@ -90,12 +94,14 @@ jobs:
       - name: Stable file times
         if: steps.changes.outputs.code == 'true'
         run: sh .github/scripts/stable-mtimes.sh
+      # The slowest packages are named first, so that go test starts them first
+      # rather than in import-path order (see the other job).
       - name: Host
         if: steps.changes.outputs.code == 'true'
         run: |
           test -z "$(gofmt -l cmd ide internal)"
           go vet ./...
-          go test -timeout 20m ./...
+          go test -timeout 20m $SLOWEST ./...
           go build ./ide/cmd/flockdeck
       - name: Shell scripts parse
         if: steps.changes.outputs.code == 'true'
@@ -176,20 +182,24 @@ jobs:
       - name: Stable file times
         if: steps.changes.outputs.code == 'true'
         run: sh .github/scripts/stable-mtimes.sh
-      # Windows runs this in 11 to 23 minutes. ide/internal/vcs and
-      # internal/gitx are the longest packages, with no single slow test: they
-      # start git hundreds of times. vcs took 10 to 11 minutes on a desktop
-      # with nothing else running. go test stops a package at 10 minutes by
+      # Windows ran this in 4 to 8 minutes over the ten runs to v1.0.25.
+      # ide/internal/vcs and internal/gitx are the longest packages, with no
+      # single slow test: they start git hundreds of times. vcs took 4 to 5
+      # minutes on a Windows desktop on its own. go test stops a package at 10 minutes by
       # default and dumps the stacks of whatever test is running then, which
       # read as a hang in that test, so each package gets 20. The step limit
       # is below the job's, so a real hang is reported by the step and not as
       # a job timeout.
+      #
+      # go test starts packages in the order it is given them, and in import-path
+      # order vcs and gitx came 59th and 68th of 82: on Windows they began about
+      # two minutes in and ended the step. Named first, they start at once.
       - name: Host
         if: steps.changes.outputs.code == 'true'
         timeout-minutes: 25
         run: |
           go vet ./...
-          go test -timeout 20m ./...
+          go test -timeout 20m $SLOWEST ./...
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
         if: steps.changes.outputs.code == 'true'
