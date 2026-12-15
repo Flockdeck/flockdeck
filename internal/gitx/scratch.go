@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 )
 
@@ -39,6 +40,11 @@ func (s *Scratch) usable() bool { return s != nil && !s.closed.Load() }
 // NewScratch makes a Scratch for the repository whose git directory
 // CommonDir reports.
 func NewScratch(commonDir string) (*Scratch, error) {
+	// The alternates file holds one folder a line, so a name with a line
+	// break in it would add a folder of its own choosing.
+	if strings.ContainsAny(commonDir, "\r\n") {
+		return nil, fmt.Errorf("the repository's folder %q has a line break in its name", commonDir)
+	}
 	root, err := os.MkdirTemp("", scratchPrefix)
 	if err != nil {
 		return nil, err

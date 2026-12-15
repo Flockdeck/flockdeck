@@ -57,3 +57,29 @@ func TestALockAKilledGitLeftIsToldAndRemovedOnlyWhenStale(t *testing.T) {
 	}
 	git(t, work, "add", "a.txt")
 }
+
+// A lock replaced while it was judged stale, by a git that ended and another
+// that started, is the new git's: it is left, and Unlock says so.
+func TestALockReplacedWhileJudgedIsLeft(t *testing.T) {
+	work, _ := repos(t)
+	lock := filepath.Join(work, ".git", "index.lock")
+	if err := os.WriteFile(lock, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	was := stale
+	t.Cleanup(func() { stale = was })
+	stale = func(p string) bool {
+		// The old git ends and a new one takes the lock as the check runs.
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	}
+	code(t, Unlock(ctx, work), proto.CodeConflict)
+	if b, err := os.ReadFile(lock); err != nil || string(b) != "new" {
+		t.Fatalf("the new git's lock: %q, %v", b, err)
+	}
+}

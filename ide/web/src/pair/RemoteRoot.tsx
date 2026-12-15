@@ -1,5 +1,6 @@
 // The remote client's own screens: pair, choose a machine, and why a machine
 // cannot be reached. The window itself is the same Shell as on the desk.
+import { forgetDrafts } from "../app/draft.ts";
 import { errorText } from "../app/errors.ts";
 import { sentence } from "../app/text.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -230,7 +231,7 @@ function Machines(p: {
               variant="danger"
               onClick={() => {
                 setForgetFailed(undefined);
-                forgetMachine(p.remote, forgetting.id).then(
+                forgetMachine(p.remote, forgetting).then(
                   () => (setForgetting(undefined), load()),
                   (e: unknown) => setForgetFailed(forgetFailedText(forgetting.name, e)),
                 );
@@ -491,10 +492,13 @@ export const forgetFailedText = (name: string, e: unknown) => `${name} is still 
  * Forgets a machine here, and ends its push subscription, so it can no longer
  * notify this browser. app is the open connection to it, if there is one.
  */
-async function forgetMachine(remote: Remote, id: string, app?: Controller): Promise<void> {
+async function forgetMachine(remote: Remote, machine: { id: string; name: string }, app?: Controller): Promise<void> {
   const host = app?.store.get().conn.status === "connected" ? { unsubscribe: () => app.transport.call("push.unsubscribe", {}) } : undefined;
-  await forgetPush(pushBrowser(), id, localStorage, host);
-  await remote.vault.forget(id);
+  await forgetPush(pushBrowser(), machine.id, localStorage, host);
+  await remote.vault.forget(machine.id);
+  // Drafts are kept by the machine's name, so another paired machine of the
+  // same name keeps them.
+  if (!(await remote.vault.machines()).some((m) => m.name === machine.name)) forgetDrafts(localStorage, machine.name);
 }
 
 /** onSwitch: a tap on another machine's notification opens that machine. */
@@ -539,7 +543,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const name = machine.name;
   // One that does not happen asks again, saying why.
   const askForget = (text: string): void =>
-    setAsking({ title: `Forget ${name}?`, text, action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave, (e: unknown) => askForget(forgetFailedText(name, e))) });
+    setAsking({ title: `Forget ${name}?`, text, action: "Forget", run: () => void forgetMachine(remote, machine, live.app).then(onLeave, (e: unknown) => askForget(forgetFailedText(name, e))) });
   const forget = () => askForget("You will need a new pairing link.");
   const stop = is === "host_key";
   const [title, text] = stop
