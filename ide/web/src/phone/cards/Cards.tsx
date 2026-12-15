@@ -13,7 +13,7 @@ import { card, cardPositions, layoutKey, multiSep, pieces, settled, shown, size,
 import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
 import { useMoved } from "../app/hold.ts";
-import { draftKey, useDraft } from "../app/draft.ts";
+import { draftKey, useDraft } from "../../app/draft.ts";
 
 
 const now = () => clock(new Date(), true);

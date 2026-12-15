@@ -21,7 +21,7 @@ import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
-import { draftKey, useDraft } from "../app/draft.ts";
+import { draftKey, useDraft } from "../../app/draft.ts";
 import { PhoneNav } from "../app/navContext.ts";
 import { createNav } from "../app/nav.ts";
 import { useSelect } from "../../app/store.ts";

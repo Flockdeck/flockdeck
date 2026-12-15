@@ -1,8 +1,8 @@
-// Text being written on the phone is kept on the device as it is typed. A
-// phone browser may reload a page it put in the background, and what was
-// half written must still be there when it comes back.
+// Text being written is kept on the device as it is typed. A phone browser
+// may reload a page it put in the background, and the desktop window starts
+// again with its host: what was half written must still be there after.
 import { useEffect, useState } from "preact/hooks";
-import type { Storage } from "../../app/storage.ts";
+import type { Storage } from "./storage.ts";
 
 /** Where the draft of one field on one machine is kept. */
 export const draftKey = (machine: string, field: string) => `flockdeck.draft.${machine}.${field}`;
