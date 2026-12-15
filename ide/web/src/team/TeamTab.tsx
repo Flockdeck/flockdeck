@@ -6,7 +6,7 @@ import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { StateDot, useMenu } from "../app/bits.tsx";
+import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { end, endHelpers, queueAfter, queuePrompt, sessionMenu, whyNoEnd } from "../sessions/actions.ts";
 import { cost } from "../usage/model.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
@@ -252,7 +252,9 @@ function useNodes() {
     sameNodes,
   );
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId };
+  // The tree is drawn from the sessions: until they are read, no helper is known to be missing.
+  const sessionsRead = useSelect(app.store, (st) => st.sessions !== undefined);
+  return { team, roles, rolesRead: read !== undefined, sessionsRead, nodes, roleName, projectId };
 }
 
 /** The sessions whose ended helpers are shown, not folded, what opens or folds them, and what opens them. */
@@ -286,7 +288,7 @@ export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
   const nodeMenu = useNodeMenu();
-  const { nodes, roleName } = useNodes();
+  const { nodes, roleName, sessionsRead } = useNodes();
   const [open, toggle] = useOpenFolds();
   const summary = teamSummary(nodes);
   const lines = useRef<HTMLDivElement>(null);
@@ -300,7 +302,7 @@ export function TeamTool() {
       <ToolHeader title="Team" />
       {nodeMenu.node}
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
-        {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
+        {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
         {summary && <p class="muted team-summary">{summary}</p>}
         {teamRows(nodes, open).map((r) =>
           "fold" in r ? (
@@ -345,10 +347,13 @@ export function TeamTool() {
 /** What Team says before any helper has started. */
 export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager session, that works on part of a task on its own branch and reports back. Start a team to begin.";
 
+/** Team with no helper drawn: none yet, once the sessions it is drawn from are read, and until then, loading. */
+const NoHelpers = (p: { read: boolean }) => (p.read ? <Placeholder>{noHelpersText}</Placeholder> : <Loading text="Loading the team..." />);
+
 export function TeamTab() {
   const app = useApp();
   useAppPick("conn");
-  const { team, roles, rolesRead, nodes, roleName, projectId } = useNodes();
+  const { team, roles, rolesRead, sessionsRead, nodes, roleName, projectId } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [open, toggle, unfold] = useOpenFolds();
   const summary = teamSummary(nodes);
@@ -405,7 +410,7 @@ export function TeamTab() {
           </div>
         )}
         {team?.pending.map((a) => <AskRow key={a.id} ask={a} />)}
-        {nodes.length === 0 && <Placeholder>{noHelpersText}</Placeholder>}
+        {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
         {summary && <p class="muted team-summary">{summary}</p>}
         <NextFinished nodes={nodes} onPick={setPicked} />
         <div ref={graph} onKeyDown={arrows}>

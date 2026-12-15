@@ -84,3 +84,21 @@ test("the phone's Start pressed twice on a slow link starts one session", { time
   assert.equal(calls(host, "sessions.start"), 1);
   assert.equal(started, 1);
 });
+
+test("Team on a slow link says it is loading, not that there are no helpers, until the sessions are read", { timeout: 30000 }, async (t) => {
+  const { TeamTab, noHelpersText } = await import("../src/team/TeamTab.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const link = slowLink(host.connect, 1000);
+  const transport = createClient(link.connect, { backoff: [0.1] });
+  const app = deskController(transport, memoryStorage());
+  t.after(() => (app.dispose(), transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("Loading the team..."));
+  assert.ok(!text().includes(noHelpersText));
+  await until(() => app.state.sessions !== undefined, 15000);
+  await settled();
+  assert.ok(text().includes(noHelpersText) && !text().includes("Loading the team..."));
+});
