@@ -17,7 +17,8 @@ const until = async (ok: () => boolean) => {
 import { clearNotices, forgetPush, noPushText, pushScope, subscribe, syncPush, unsubscribe } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import { fakeBrowser, vapid } from "./fakepush.ts";
-import { answerAsks, askMessage, pushTapIn, takePushTap, tapIsFor, tapMessage, tapOf, tapTarget } from "../src/phone/app/pushTap.ts";
+import { answerAsks, askMessage, pushTapIn, takePushTap, tapIsFor, tapMessage, tapOf } from "../src/phone/app/pushTap.ts";
+import { tapTarget } from "../src/phone/app/tapTarget.ts";
 import type { Device, Session } from "../../proto/ts/proto.ts";
 
 const source = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
