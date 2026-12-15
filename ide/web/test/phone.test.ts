@@ -504,7 +504,8 @@ test("a phone the machine turns away says it is trying, one on another version t
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
   const [offTitle, offText] = unreachableText("jim-pc", seen, "unreachable");
   assert.equal(offTitle, "Cannot reach jim-pc");
-  assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
+  // Asleep is the likeliest, and the page keeps trying, as each of the others says.
+  assert.match(offText, /^Last seen .*\. Check that it is on, awake and online\. Still trying\.$/);
   // A relay limit is not the machine being off.
   assert.deepEqual(unreachableText("jim-pc", seen, "limit"), ["Cannot reach jim-pc", "Too many connections right now. Trying again."]);
   // Nor is an account whose trial or subscription has ended.

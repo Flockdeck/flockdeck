@@ -151,7 +151,7 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
 
 const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
-  "Check that it is on and online.";
+  "Check that it is on, awake and online. Still trying.";
 
 /**
  * Whether Retry can help: not while the account has lapsed, which only a
