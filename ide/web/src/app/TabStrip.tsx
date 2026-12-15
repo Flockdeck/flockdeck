@@ -12,7 +12,7 @@ import { isPinned, moveToGroup, tabsToClose } from "./tabMoves.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf, dirOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
-import { reviewTitle } from "../review/model.ts";
+import { reviewTitle } from "../review/title.ts";
 import { gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";

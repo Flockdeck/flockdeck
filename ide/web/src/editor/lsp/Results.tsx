@@ -1,8 +1,7 @@
 // The dock's Find usages, Problems, TODO and Bookmarks views, and the status bar's language items.
 import { Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useSelect, useStore } from "../../app/store.ts";
-import { errorCounts, languageName } from "./model.ts";
+import { useStore } from "../../app/store.ts";
 import { plural, visible } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
 import { BookmarksView } from "../../nav/BookmarksView.tsx";
@@ -74,36 +73,5 @@ export function ResultsDock() {
         {dockView === "problems" && <ProblemsView />}
       </div>
     </section>
-  );
-}
-
-// The status bar is always on screen and diagnostics come with each edit, so
-// it is drawn again only when what it says changes.
-const sameJSON = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-export function LanguageStatus() {
-  const app = useApp();
-  const { projectId = "", checkout } = useAppPick("projectId", "checkout");
-  const { counts, broken } = useSelect(
-    app.desk.lsp.store,
-    ({ problems, servers }) => ({
-      counts: errorCounts(problems, projectId, checkout),
-      broken: Object.values(servers).filter((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "failed"),
-    }),
-    sameJSON,
-  );
-  return (
-    <>
-      {broken.map((s) => (
-        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.desk.lsp.restart(s))}>
-          {s.server} stopped. Restart
-        </button>
-      ))}
-      {counts.map((c) => (
-        <button key={c.language} type="button" class="status-item" onClick={() => app.showDock("problems")}>
-          {languageName(c.language)}: {plural(c.errors, "error")}
-        </button>
-      ))}
-    </>
   );
 }

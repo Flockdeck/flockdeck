@@ -47,3 +47,9 @@ test("the phone's first load carries neither the views' small pieces, the device
     assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
   }
 });
+
+test("the desktop window's first load carries neither the results views, the session's branch tab, nor the review", () => {
+  const desk = reached("app/Shell.tsx");
+  assert.ok(desk.has("editor/lsp/LanguageStatus.tsx") && desk.has("sessions/SessionTab.tsx") && desk.has("review/title.ts"), "the walk reaches what the status bar and tabs show");
+  for (const k of ["editor/lsp/Results.tsx", "sessions/SessionBranch.tsx", "review/BranchSummary.tsx", "review/model.ts"]) assert.ok(!desk.has(k), `${k} is in the desktop window's first load`);
+});

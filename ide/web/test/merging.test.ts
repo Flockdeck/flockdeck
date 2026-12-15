@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { deskController } from "./deskapp.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { conflictWarning, regionsTitle, reviewTitle, selfMerge } from "../src/review/model.ts";
+import { conflictWarning, regionsTitle, selfMerge } from "../src/review/model.ts";
+import { reviewTitle } from "../src/review/title.ts";
 import type { MergeState } from "../../proto/ts/proto.ts";
 
 const state = (patch: Partial<MergeState>) => ({ branch: "side", into: "main", ...patch }) as MergeState;
