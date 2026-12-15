@@ -299,11 +299,17 @@ func TestBusyOutputIsGivenTogether(t *testing.T) {
 	r, _, _ = o.attach(nil, false)
 	o.publish([]byte("$ "))
 	r.NextPaced(ctx)
-	time.Sleep(2 * outputEvery)
+	// Timed by the clock it is given, not by how long this machine takes.
+	gave := r.paced
+	if w := r.pause(gave.Add(outputEvery / 2)); w <= 0 {
+		t.Errorf("half a frame after output, NextPaced waits %v", w)
+	}
+	if w := r.pause(gave.Add(2 * outputEvery)); w > 0 {
+		t.Errorf("an echo after a quiet spell waits %v", w)
+	}
 	o.publish([]byte("x"))
-	at := time.Now()
-	if p, _ := r.NextPaced(ctx); string(p) != "x" || time.Since(at) > outputEvery/2 {
-		t.Errorf("an echo after a quiet spell took %v", time.Since(at))
+	if p, _ := r.NextPaced(ctx); string(p) != "x" {
+		t.Errorf("after the quiet spell: %q", p)
 	}
 }
 

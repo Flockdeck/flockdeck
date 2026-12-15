@@ -24,12 +24,10 @@ func TestASlowStatusRefreshesAQuietCheckoutOnce(t *testing.T) {
 	ctx := context.Background()
 	after := func(dir string, took time.Duration) {
 		t.Helper()
-		// A refresh it starts is waited for; one it does not start, briefly.
+		// A refresh it starts is waited for, however long this machine takes.
 		ended := make(chan struct{})
-		r.after(ctx, dir, took, func() { close(ended) })
-		select {
-		case <-ended:
-		case <-time.After(100 * time.Millisecond):
+		if r.after(ctx, dir, took, func() { close(ended) }) {
+			<-ended
 		}
 	}
 	count := func() int {
@@ -73,6 +71,7 @@ func TestNoRefreshWithoutAQuietCheck(t *testing.T) {
 		t.Error("refreshed with no way to tell the checkout is quiet")
 		return nil
 	}, time.Now)
-	r.after(context.Background(), "dir", time.Hour, nil)
-	time.Sleep(20 * time.Millisecond)
+	if r.after(context.Background(), "dir", time.Hour, nil) {
+		t.Error("a refresh was started")
+	}
 }

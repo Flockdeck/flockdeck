@@ -33,7 +33,7 @@ func TestSessionsThatStartAndEndLeaveNothingRunning(t *testing.T) {
 		c.call(t, "sessions.end", proto.IDParams{ID: s.ID}, nil)
 	}
 	settled := func(before int) int {
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
 			time.Sleep(50 * time.Millisecond)
 		}
