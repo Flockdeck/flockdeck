@@ -96,13 +96,13 @@ test("the prompt names each file and line, quotes them, and says which have chan
   assert.equal(
     text,
     [
-      "I reviewed the diff of this worktree and left 3 comments. Please address each one.",
-      "a.ts:4 (a removed line)\n> old()\nWhy remove this?",
-      "a.ts:12 (these lines have changed since)\n> const x = 1;\nName the constant.",
-      "b.go:9-12\n> x\n> y\n> z\n> ...\nSplit this up.",
+      "I reviewed the diff of this worktree and left 3 comments. Please address each one, then say by number which you changed, and for any you did not, why.",
+      "1. a.ts:4 (a removed line)\n> old()\nWhy remove this?",
+      "2. a.ts:12 (these lines have changed since)\n> const x = 1;\nName the constant.",
+      "3. b.go:9-12\n> x\n> y\n> z\n> ...\nSplit this up.",
     ].join("\n\n"),
   );
-  assert.match(reviewPrompt([comment("1", 1, ["a"], "b")], new Set()), /^I reviewed the diff of this worktree and left a comment\. Please address it\./);
+  assert.match(reviewPrompt([comment("1", 1, ["a"], "b")], new Set()), /^I reviewed the diff of this worktree and left a comment\. Please address it, then say what you changed, or why you did not\.\n\na\.ts:1\n/);
 });
 
 test("the sessions of a checkout are those working in its folder", () => {
@@ -155,7 +155,7 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   // The button goes with the last draft; the focus stays with the comments.
   await until(() => !send.isConnected && !!document.activeElement?.closest(".comments-bar"));
   // Queued, so the host types it once Claude waits at its prompt, never into a question.
-  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "I reviewed the diff of this worktree and left a comment. Please address it.\n\na.ts:1-3\n> one\n> TWO\n> three\nKeep the case of these.");
+  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "I reviewed the diff of this worktree and left a comment. Please address it, then say what you changed, or why you did not.\n\na.ts:1-3\n> one\n> TWO\n> three\nKeep the case of these.");
   assert.equal(host.terminals.get(s.termId!)!.input ?? "", "", "nothing is typed past the host");
   assert.match((app.state.toast as { text: string }).text, /^1 comment: Sent to Moves\. Resolve each/);
   // Sent, it stays on its lines, says to whom, and is resolved rather than edited.
