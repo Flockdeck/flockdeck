@@ -35,4 +35,8 @@ func TestTreesReadsThisProcess(t *testing.T) {
 	if !ok || m.RSS == 0 || m.CPU == 0 {
 		t.Fatalf("this process read as %+v, %v", m, ok)
 	}
+	// The language servers' memory limit reads the same way.
+	if TreeMemory(pid) == 0 {
+		t.Fatal("this process's tree read as using no memory")
+	}
 }

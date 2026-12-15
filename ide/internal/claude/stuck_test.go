@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -208,14 +207,5 @@ func TestTheMarkGoesAtTheFirstSignOfLife(t *testing.T) {
 				t.Fatalf("marked again %s after %s", stuckIdleFor-stuckCheck, name)
 			}
 		})
-	}
-}
-
-// The sampler the host uses reads a real tree: this test's own process.
-func TestProcTreesReadsATree(t *testing.T) {
-	pid := os.Getpid()
-	tree := procTrees{}.Trees([]int{pid})[pid]
-	if _, ok := tree[pid]; !ok {
-		t.Fatalf("this process is not in its own tree: %v", tree)
 	}
 }

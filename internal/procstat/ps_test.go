@@ -5,16 +5,6 @@ import (
 	"time"
 )
 
-func TestTreeMemoryFromPS(t *testing.T) {
-	out := "    1     0   100\n   10     1  2000\n   11    10  3000\n   12    11     4\n   20     1  9999\nrubbish\n"
-	if got := psTreeKB(out, 10); got != 5004 {
-		t.Fatalf("%d", got)
-	}
-	if got := psTreeKB(out, 99); got != 0 {
-		t.Fatalf("%d", got)
-	}
-}
-
 // macOS's ps gives the CPU time as minutes past 59 with hundredths, and the
 // age with days and hours; a tree read from it starts at the root.
 func TestTreesFromPS(t *testing.T) {
