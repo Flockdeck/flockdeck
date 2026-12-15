@@ -1,4 +1,5 @@
 // Dialogs, the notification and the disconnected dialog.
+import { ToastWords } from "./toastWords.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
 import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
@@ -235,8 +236,12 @@ export function Disconnected() {
 // How long a notice stays up, in milliseconds.
 const toastTime = 8000;
 
-/** onOpen replaces how a toast's session is opened. */
-export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void } = {}) {
+/**
+ * onOpen replaces how a toast's session is opened. words: false leaves the
+ * words to a ToastWords the caller keeps on the page, where the toast itself
+ * is drawn only while there is one.
+ */
+export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void; words?: boolean } = {}) {
   const app = useApp();
   const [settings, setSettings] = useState(false);
   const { toast } = useAppPick("toast");
@@ -261,9 +266,7 @@ export function Toast({ onOpen, onReview }: { onOpen?: (sessionId: string) => vo
   return (
     <div class="toast-area">
       {/* Only the words are read out, from a region that is always there. */}
-      <p class="sr" aria-live="polite">
-        {toast ? `${toast.title}. ${toast.text}` : ""}
-      </p>
+      {words && <ToastWords />}
       {settings && <NotificationsDialog onClose={() => setSettings(false)} />}
       {toast && (
         <div

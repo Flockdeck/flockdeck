@@ -10,6 +10,7 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Announcer } from "../../app/announce.tsx";
+import { ToastWords } from "../../app/toastWords.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
@@ -330,8 +331,11 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       <SpawnAsk />
       <Announcer />
       <WhatsNewNotice onRead={showWhatsNew} />
+      {/* On the page before a notice, which is drawn only once there is one. */}
+      <ToastWords />
       <Overlay kind="toast">
         <Toast
+          words={false}
           onOpen={openSession}
           onReview={(id) => {
             const s = sessions?.find((x) => x.id === id);
