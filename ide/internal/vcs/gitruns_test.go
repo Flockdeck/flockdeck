@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -122,5 +124,24 @@ func TestTrackingAFolderOfReposStartsNoGit(t *testing.T) {
 		if got := w.projects["p"].trees[r.Path]; got == nil || got.common != want {
 			t.Errorf("%s: tracked %+v, git says %s", r.Path, got, want)
 		}
+	}
+}
+
+// A status is one control message, so one of more changes than it can hold
+// says there are too many rather than failing to send.
+func TestAStatusOfTooManyChangesSaysSo(t *testing.T) {
+	work, _ := repos(t)
+	g := statusRuns
+	g.status = func(context.Context, string) (string, error) {
+		var b strings.Builder
+		for i := range maxChanges + 1 {
+			fmt.Fprintf(&b, "? new%05d.txt\x00", i)
+		}
+		return b.String(), nil
+	}
+	_, err := statusWith(context.Background(), "p", work, g)
+	var e *proto.Error
+	if !errors.As(err, &e) || e.Code != proto.CodeTooLarge {
+		t.Fatalf("got %v", err)
 	}
 }
