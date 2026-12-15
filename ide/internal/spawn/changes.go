@@ -6,12 +6,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -23,13 +23,14 @@ type Checkout interface {
 	// Head is the commit checked out in dir, or "" when there is none.
 	Head(ctx context.Context, dir string) string
 	// Changes is the branch, and the commits and files changed since base.
-	// Untracked files count as changed.
-	Changes(dir, base string) (branch string, commits, files []string)
+	// Untracked files count as changed. An error says git could not be
+	// asked all of it, and what it did answer is returned with it.
+	Changes(ctx context.Context, dir, base string) (branch string, commits, files []string, err error)
 	// Hash is a hash of a file in dir named as Changes names it, or "" when it
 	// cannot be read.
 	Hash(dir, name string) string
 	// Made is the ids of the commits since base, at most 200.
-	Made(dir, base string) []string
+	Made(ctx context.Context, dir, base string) []string
 }
 
 // Git reads checkouts with git.
@@ -42,15 +43,22 @@ func (Git) Head(ctx context.Context, dir string) string {
 }
 
 // Changes asks git what a helper did since base, at most 200 of each.
-func (Git) Changes(dir, base string) (branch string, commits, files []string) {
+//
+// Each run of git has gitx's own bound. There was one of three seconds for
+// all of them as well, and on a busy machine it ran out part way: the
+// helper was then reported to have changed nothing, and a folder's own
+// changes were taken for none when a helper started there.
+func (Git) Changes(ctx context.Context, dir, base string) (branch string, commits, files []string, err error) {
 	commits, files = []string{}, []string{}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
 	// split reads git's output in parts ending in sep. Paths are read with -z,
-	// so that a name is as it is on disk and not quoted.
+	// so that a name is as it is on disk and not quoted. A listing over
+	// maxListing is left out, and is not a failure.
 	split := func(sep string, trim bool, args ...string) []string {
-		out, err := gitx.ReadOnlyCapped(ctx, dir, maxListing, args...)
-		if err != nil {
+		out, rerr := gitx.ReadOnlyCapped(ctx, dir, maxListing, args...)
+		if rerr != nil {
+			if !errors.Is(rerr, gitx.ErrTooLarge) && err == nil {
+				err = rerr
+			}
 			return nil
 		}
 		var l []string
@@ -91,13 +99,16 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 		}
 	}
 	files = append(files, split("\x00", false, "ls-files", "--others", "--exclude-standard", "-z")...)
-	return branch, commits, files
+	return branch, commits, files, err
 }
 
 // dirtyAt is what is already changed in dir since base, with a hash of each
 // file's content, so that a helper sharing the folder is not given it.
-func (t *Team) dirtyAt(dir, base string) map[string]string {
-	_, _, files := t.checkout.Changes(dir, base)
+func (t *Team) dirtyAt(ctx context.Context, dir, base string) map[string]string {
+	_, _, files, err := t.checkout.Changes(ctx, dir, base)
+	if err != nil {
+		t.log.Printf("spawn: what %s had changed before the helper could not all be read: %v", dir, err)
+	}
 	if len(files) == 0 {
 		return nil
 	}
@@ -109,9 +120,7 @@ func (t *Team) dirtyAt(dir, base string) map[string]string {
 }
 
 // Made runs git rev-list base..HEAD.
-func (Git) Made(dir, base string) []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
+func (Git) Made(ctx context.Context, dir, base string) []string {
 	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--max-count=200", base+"..HEAD", "--")
 	if err != nil {
 		return nil
