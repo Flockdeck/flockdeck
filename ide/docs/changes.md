@@ -8,6 +8,75 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.20 (15 December 2026)
+
+Security:
+
+- On macOS the process table is read from ps. The check that keeps
+  pairing links and join codes out of Flockdeck's own terminals walks it,
+  and before found nothing there, so a session could print a link and
+  read it.
+
+Stuck sessions:
+
+- A working session with no terminal output, no hook events and an idle
+  process tree for 7 minutes is marked "may be stuck", with Restart and
+  End on its tab and the phone.
+- After 10 minutes it is under Needs you in the tray, counted in the
+  badge, and pushed as a session that waits.
+- Any sign of life takes the mark away. It never acts on its own.
+
+Plain errors:
+
+- Go's url, exec, path, deadline, EOF and JSON errors are rewritten with
+  a next step, and a URL is named by its host only.
+- An internal fault says to try again and names its entry in the host
+  log.
+
+Local models:
+
+- Each Ollama refusal says its fix.
+- The Ollama form says where a model name comes from and that a longer
+  context needs more GPU memory.
+- Download model stays primary after a failed download.
+- A download is announced once to screen readers.
+- Move back tries every session and names each refusal.
+- The out-of-usage button names the provider picked.
+
+Diff navigation:
+
+- Ctrl+F7 and Alt+Down say which change or file they reached, of how
+  many, and Review says when there is no more that way.
+- The phone has Previous and Next change and file under an open diff in
+  Review, grouped Review included.
+
+Performance:
+
+- The phone's first load is 58.8 KB, down from 60.3 KB, and the entry
+  chunk 41.6 KB, down from 45.4 KB. Panes, tab layouts and dock shells
+  load only with the desktop window.
+- Editors and the status bar redraw only for their own diagnostics: 32
+  renders instead of 900 for 100 events. A burst of diagnostics applies
+  as one change: 3,000 files in 79 ms instead of 4.1 s.
+- Review counts a diff's hunks once.
+
+macOS:
+
+- Session CPU and memory and the stuck detector read process trees from
+  one ps run.
+- Ending a debug session ends the adapter and the program.
+
+Fixes:
+
+- A merge whose worktree removal failed says it merged.
+- A refused hunk action is forgotten.
+- Rename project closes on success.
+- A usage-limited session counts as waiting everywhere.
+- Test runs and debug sessions started together no longer leak one.
+- A crashed debug adapter ends the session saying so.
+- Controlled folder access is named when it blocks a save.
+- An env file with a byte order mark is read.
+
 ## v1.0.19 (15 December 2026)
 
 Pairing by email:
