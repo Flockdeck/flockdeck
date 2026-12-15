@@ -3,6 +3,8 @@ package files
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -26,10 +28,24 @@ func TestSearchThroughGitFindsWhatReadingEveryFileFinds(t *testing.T) {
 	put(t, dir, ".gitignore", "ignored/\n")
 	put(t, dir, "ignored/c.txt", "needle\n")
 	put(t, dir, "web/app.ts", "const needle = run;\n")
+	put(t, dir, "web/was.ts", "const needle = run_it();\n")
+	put(t, dir, "src/gone.go", "parseHeaderError RUN_it( needle\n")
 	git(t, dir, "add", "-A")
 	git(t, dir, "commit", "-q", "-m", "fixture")
 	put(t, dir, "new/u.txt", "needle, untracked\n")
 	put(t, dir, "src/b.txt", "Needle, needle! NEEDLE\nchanged since: needle\n")
+	// What the index holds differs from these files: git looking in the index
+	// must not answer for them.
+	put(t, dir, "web/was.ts", "const nothing = run;\n")
+	put(t, dir, "src/staged.txt", "needle, staged\n")
+	git(t, dir, "add", "src/staged.txt")
+	put(t, dir, "src/staged.txt", "taken out again\n")
+	put(t, dir, "src/later.txt", "nothing yet\n")
+	git(t, dir, "add", "src/later.txt")
+	put(t, dir, "src/later.txt", "needle, after it was staged\n")
+	if err := os.Remove(filepath.Join(dir, "src", "gone.go")); err != nil {
+		t.Fatal(err)
+	}
 
 	skipB := func(rel string) bool { return rel == "src/b.txt" }
 	for _, c := range []struct {

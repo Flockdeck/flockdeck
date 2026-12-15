@@ -41,7 +41,7 @@ func TestTheBranchesSayWhatTheyHold(t *testing.T) {
 	m, _ := localNamed(r, "main")
 	old, _ := localNamed(r, "old")
 	s, _ := localNamed(r, "side")
-	if m.Upstream != "origin/main" || m.Worktree != "" || !old.Merged || s.Merged {
+	if m.Upstream != "origin/main" || old.Upstream != "" || m.Worktree != "" || !old.Merged || s.Merged {
 		t.Errorf("main %+v, old %+v, side %+v", m, old, s)
 	}
 	if filepath.Clean(s.Worktree) != filepath.Clean(side) {

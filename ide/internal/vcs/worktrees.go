@@ -25,6 +25,9 @@ import (
 // the square of them.
 const maxCompared = 8
 
+// snapshotsAtOnce is how many trees the forecast copies at the same time.
+const snapshotsAtOnce = 4
+
 // worktreeLists shares the reads of a repository's trees and their forecast:
 // each window reads them again within seconds of a file changing, and one
 // read runs git a few times for each tree and once for each pair that
@@ -138,17 +141,35 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 		path string
 		gitx.Snap
 	}
-	var snaps []snap
+	var wanted []proto.Worktree
 	for _, t := range trees {
-		if t.Prunable || len(snaps) == maxCompared || (!t.Main && t.Merged && t.Dirty == 0) {
-			continue
+		if !t.Prunable && (t.Main || !t.Merged || t.Dirty > 0) {
+			wanted = append(wanted, t)
 		}
-		s, err := gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0)
-		if err := unanswered(err); err != nil {
-			return out, order, err
+	}
+	// A few trees at a time, in order, until maxCompared differ: one after
+	// another, five checkouts of 100,000 files took 15 s, each git reading
+	// its own tree whole.
+	var snaps []snap
+	for len(wanted) > 0 && len(snaps) < maxCompared {
+		batch := wanted[:min(snapshotsAtOnce, len(wanted))]
+		wanted = wanted[len(batch):]
+		got := make([]gitx.Snap, len(batch))
+		errs := make([]error, len(batch))
+		waits := make([]func(), len(batch))
+		for i, t := range batch {
+			waits[i] = meanwhile(func() { got[i], errs[i] = gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0) })
 		}
-		if err == nil && !s.Empty {
-			snaps = append(snaps, snap{t.Path, s})
+		for _, wait := range waits {
+			wait()
+		}
+		for i, t := range batch {
+			if err := unanswered(errs[i]); err != nil {
+				return out, order, err
+			}
+			if errs[i] == nil && !got[i].Empty && len(snaps) < maxCompared {
+				snaps = append(snaps, snap{t.Path, got[i]})
+			}
 		}
 	}
 	for i, a := range snaps {

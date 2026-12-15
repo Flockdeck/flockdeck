@@ -204,15 +204,18 @@ type shield struct {
 	stateRead bool
 	// seen holds whether a folder is hidden.
 	seen map[string]bool
-	// leads holds, for a folder read whole, its entries that are folders or
-	// links, by folded name.
-	leads map[string]map[string]bool
+	// leads holds, for a folder read whole, the kinds of its entries that
+	// are folders or links, by folded name.
+	leads map[string]map[string]fs.FileMode
 	// asked counts the entries of a folder not yet read whole.
 	asked map[string]int
+	// inside says whether the state directory is in the checkout at all,
+	// once looked up: when it is not, no plain folder there is it.
+	inside, insideRead bool
 }
 
 func newShield(root string) *shield {
-	return &shield{root: root, seen: map[string]bool{}, leads: map[string]map[string]bool{}, asked: map[string]int{}}
+	return &shield{root: root, seen: map[string]bool{}, leads: map[string]map[string]fs.FileMode{}, asked: map[string]int{}}
 }
 
 // hides takes a path relative to the checkout.
@@ -225,8 +228,37 @@ func (s *shield) hides(rel string) bool {
 	if s.folderHidden(parent) {
 		return true
 	}
-	// Only a folder or a link can still be, or lead into, the directory.
-	return s.leadsOn(parent, full) && isProtected(full)
+	// Only a folder or a link can still be, or lead into, the directory. A
+	// plain folder under one that is not hidden is hidden only when it is the
+	// state directory: resolving the whole path of each of a listing's 1,000
+	// folders took 4.7 s on Windows.
+	switch mode := s.leadsOn(parent, full); {
+	case mode == 0:
+		return false
+	case mode.IsDir():
+		return s.stateInside() && s.isState(full)
+	default:
+		return isProtected(full)
+	}
+}
+
+// stateInside says whether the state directory is the checkout or in it.
+// A plain folder of the checkout is a folder of the checkout's real path,
+// so it can be the state directory only when the state directory's real
+// path is under that.
+func (s *shield) stateInside() bool {
+	if !s.insideRead {
+		s.insideRead = true
+		dir := protected.Load()
+		root, err := os.Stat(s.root)
+		at, ok := "", false
+		if dir != nil {
+			at, ok = resolve(*dir)
+		}
+		// Not knowing is taken as inside, which asks about each folder.
+		s.inside = err != nil || !ok || under(at, root)
+	}
+	return s.inside
 }
 
 // folderHidden is Protected for a folder of the checkout, or above it.
@@ -266,8 +298,9 @@ func (s *shield) isState(dir string) bool {
 	return s.state != nil && err == nil && os.SameFile(fi, s.state)
 }
 
-// leadsOn says whether full, an entry of parent, is a folder or a link.
-func (s *shield) leadsOn(parent, full string) bool {
+// leadsOn is the kind of full, an entry of parent, when it is a folder or a
+// link, and 0 when it is neither.
+func (s *shield) leadsOn(parent, full string) fs.FileMode {
 	leads, read := s.leads[parent]
 	if !read && s.asked[parent] > 0 {
 		leads, read = folderLeads(parent), true
@@ -279,23 +312,33 @@ func (s *shield) leadsOn(parent, full string) bool {
 	}
 	s.asked[parent]++
 	fi, err := os.Lstat(full)
-	return err == nil && leadsOut(fi.Mode())
+	if err != nil {
+		return 0
+	}
+	return leadsOut(fi.Mode())
 }
 
-// folderLeads is the entries of dir that are folders or links, by folded
-// name.
-func folderLeads(dir string) map[string]bool {
+// folderLeads is the kinds of the entries of dir that are folders or links,
+// by folded name.
+func folderLeads(dir string) map[string]fs.FileMode {
 	list, _ := os.ReadDir(dir)
-	out := map[string]bool{}
+	out := map[string]fs.FileMode{}
 	for _, d := range list {
-		if leadsOut(d.Type()) {
-			out[foldName(d.Name())] = true
+		if m := leadsOut(d.Type()); m != 0 {
+			out[foldName(d.Name())] = m
 		}
 	}
 	return out
 }
 
-func leadsOut(m fs.FileMode) bool { return m&(fs.ModeDir|fs.ModeSymlink|fs.ModeIrregular) != 0 }
+// leadsOut is the part of m that makes it a folder or a link: a link that
+// is also a folder, as a Windows junction can be, counts as a link.
+func leadsOut(m fs.FileMode) fs.FileMode {
+	if k := m & (fs.ModeSymlink | fs.ModeIrregular); k != 0 {
+		return k
+	}
+	return m & fs.ModeDir
+}
 
 // foldName is a name as this system compares it: Windows and macOS treat
 // names that differ only in letter case as one.
