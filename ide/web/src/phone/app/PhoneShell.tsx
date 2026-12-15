@@ -78,6 +78,7 @@ const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Hist
 // Shown over an open session only, which waits for its terminal's code anyway.
 const LimitNotice = lazy(() => import("../../limits/LimitNotice.tsx").then((m) => m.LimitNotice), "");
 const StuckNotice = lazy(() => import("../../sessions/StuckNotice.tsx").then((m) => m.StuckNotice), "");
+const HelpersLine = lazy(() => import("../../sessions/Helpers.tsx").then((m) => m.HelpersLine), "");
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
@@ -258,6 +259,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
           <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined }) }} />
           <StuckNotice session={open} />
+          <HelpersLine session={open} onOpen={openSession} onTeam={showTeam} />
           </>
         }
       />

@@ -18,7 +18,8 @@ export function helpersText(lead: string, sessions: readonly Session[]): string 
   return `${plural(mine.length, "helper")} running: ${parts.filter(Boolean).join(", ")}`;
 }
 
-export function HelpersLine({ session }: { session: Session }) {
+/** The line, with Open for the first waiting helper and Team; the desk's ways to them unless given. */
+export function HelpersLine({ session, onOpen, onTeam }: { session: Session; onOpen?: (id: string) => void; onTeam?: () => void }) {
   const app = useApp();
   const mine = useSelect(app.store, (st) => (st.sessions ?? []).filter((s) => s.parentId === session.id && s.state !== "exited"), (a, b) => a.length === b.length && a.every((s, i) => shallowEqual(s, b[i])));
   const text = helpersText(session.id, mine);
@@ -29,11 +30,11 @@ export function HelpersLine({ session }: { session: Session }) {
       <span class={first ? "is-waiting ellipsis" : "muted ellipsis"}>{text}</span>
       <span class="grow" />
       {first && (
-        <Button small variant="link" onClick={() => app.openSession(first.id)}>
+        <Button small variant="link" onClick={() => (onOpen ?? ((id) => app.openSession(id)))(first.id)}>
           Open {first.name}
         </Button>
       )}
-      <Button small variant="link" onClick={() => app.showTeamNode(session.id)}>
+      <Button small variant="link" onClick={() => (onTeam ?? (() => app.showTeamNode(session.id)))()}>
         Show in Team
       </Button>
     </div>
