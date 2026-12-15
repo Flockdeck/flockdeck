@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Provider, ProviderList } from "../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { errorText } from "../app/errors.ts";
+import { canRetry, errorText } from "../app/errors.ts";
 import type { Loaded } from "../app/load.ts";
 
 /**
@@ -15,11 +15,13 @@ export function useProviderList(): Loaded<ProviderList> {
   const app = useApp();
   const { providers } = useAppPick("providers", "conn");
   const [error, setError] = useState<string>();
+  const [retryable, setRetryable] = useState(true);
   const again = async () => {
     try {
       await app.readProviders();
       setError(undefined);
     } catch (e) {
+      setRetryable(canRetry(e));
       setError(errorText(e, app.machine));
     }
   };
@@ -31,6 +33,7 @@ export function useProviderList(): Loaded<ProviderList> {
   return {
     value: providers,
     error,
+    retryable,
     setError,
     set: (v) => app.store.set((state) => ({ providers: typeof v === "function" ? v(state.providers) : v })),
     again,

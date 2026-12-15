@@ -8,6 +8,8 @@ import { useState } from "preact/hooks";
 /** The part of a load that a failure needs: why it failed, and how to read again. */
 export interface Failed {
   error: string | undefined;
+  /** False when the machine refused, and would again: the message then says what to change, and there is no Try again. */
+  retryable?: boolean;
   again(): Promise<void>;
 }
 
@@ -24,7 +26,7 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
     // again keeps its own failure, for this to show.
     void p.load.again().finally(() => setBusy(false));
   };
-  const again = (
+  const again = p.load.retryable !== false && (
     <Button small busyLabel={busy ? "Trying again..." : undefined} onClick={retry}>
       Try again
     </Button>
@@ -33,7 +35,7 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
     return (
       <Banner tone="error" title={p.title}>
         <p>{p.load.error}</p>
-        <div class="actions">{again}</div>
+        {again && <div class="actions">{again}</div>}
       </Banner>
     );
   return (

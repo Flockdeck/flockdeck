@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useCurrent } from "./store.ts";
 import { coalesce, followGap, shared } from "./reads.ts";
 import { useApp, useAppPick, useLatest } from "./ctx.ts";
-import { errorText } from "./errors.ts";
+import { canRetry, errorText } from "./errors.ts";
 
 export interface Loaded<T> {
   /** The last value read. A failed read keeps it, so a view can show both. */
   value: T | undefined;
   /** Why the last read failed. A read that works clears it. */
   error: string | undefined;
+  /** Whether reading again could work: false for a refusal the machine would give again. */
+  retryable: boolean;
   setError(error: string | undefined): void;
   /** Puts in a value the view already has, such as the list an action replied with. */
   set(value: T | ((was: T | undefined) => T)): void;
@@ -42,6 +44,7 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   const { conn } = useAppPick("conn");
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
+  const [retryable, setRetryable] = useState(true);
   const ask = useLatest();
   // An event that comes later reads with the view's latest read, not the one of its render.
   const reader = useCurrent(read);
@@ -58,7 +61,9 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
       setValue(() => found);
       setError(undefined);
     } catch (e) {
-      if (wanted()) setError(errorText(e, app.machine));
+      if (!wanted()) return;
+      setRetryable(canRetry(e));
+      setError(errorText(e, app.machine));
     }
   };
   useEffect(() => {
@@ -79,5 +84,5 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
     missed.current = false;
     void again();
   }, [options.paused]);
-  return { value, error, setError, set: (v) => setValue(v as T), again };
+  return { value, error, retryable, setError, set: (v) => setValue(v as T), again };
 }

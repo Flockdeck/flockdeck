@@ -44,3 +44,16 @@ for (const v of views) {
     assert.ok(view.root.textContent!.includes(v.shown), view.root.textContent!);
   });
 }
+
+test("a read the machine refuses for what is there says what to change, and offers no Try again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.refusing.set("vcs.pushPlan", { code: "conflict", message: "there is no remote to push to, or more than one and none called origin" });
+  const app: Controller = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(PushDialog, { close: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /no remote to push to/i.test(view.root.textContent!));
+  assert.ok(!hasButton(view.root, "Try again"), "trying again would be refused again");
+});

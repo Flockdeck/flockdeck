@@ -59,3 +59,10 @@ export function withDetail(e: unknown, machine: string): string {
   const lines = new Set(message.split("\n").flatMap((l) => [l.trim(), l.replace(/^git [^:]*: /, "").trim()]));
   return [said, ...detail.split("\n").filter((l) => !lines.has(l.trim()))].join("\n");
 }
+
+// What the machine refuses for what is there, which it would refuse again:
+// its message says what to change first.
+const refusals = new Set(["unauthorized", "forbidden", "conflict", "not_found", "invalid", "too_large"]);
+
+/** Whether a read that failed with e could work if tried again: it timed out, the link dropped, or the machine was busy. */
+export const canRetry = (e: unknown): boolean => !refusals.has((e as { code?: string }).code ?? "");
