@@ -57,3 +57,21 @@ test("a read the machine refuses for what is there says what to change, and offe
   await until(() => /no remote to push to/i.test(view.root.textContent!));
   assert.ok(!hasButton(view.root, "Try again"), "trying again would be refused again");
 });
+
+test("in a folder with no git, a git view offers to make it a repository, not Try again", { timeout: 20000 }, async (t) => {
+  for (const minor of [17, undefined]) {
+    const host = new FakeHost();
+    if (minor) host.minor = minor;
+    host.addProject("orchard", "/work/orchard");
+    host.notGit = true;
+    host.refusing.set("vcs.log", { code: "not_found", message: "this folder is not a git repository", reason: "not_repo" });
+    const app: Controller = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+    const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+    t.after(() => view.unmount());
+    await until(() => view.root.textContent!.includes("This folder is not a git repository")).catch(() => assert.fail(`minor ${minor}: ${view.root.textContent}`));
+    assert.ok(hasButton(view.root, "Create a git repository"));
+    assert.ok(!hasButton(view.root, "Try again"));
+  }
+});

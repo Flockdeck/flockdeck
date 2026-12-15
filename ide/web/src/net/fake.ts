@@ -360,7 +360,7 @@ export class FakeHost {
   /** Methods that fail with unavailable, as a host that is busy or going away. */
   failing = new Set<string>();
   /** Methods the machine refuses, with what it says, as it does for what is there (a push with no remote). */
-  refusing = new Map<string, { code: Code; message: string }>();
+  refusing = new Map<string, { code: Code; message: string; reason?: Reason }>();
   #links = new Set<Link>();
   #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
   #nextStream = 1;
@@ -604,7 +604,7 @@ export class FakeHost {
         if (need === "owner" && this.role !== "owner") throw this.#refusal("forbidden", "This device can only watch", "watch_only");
         if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
         const refused = this.refusing.get(method);
-        if (refused) throw new HostError(refused.code, refused.message);
+        if (refused) throw refused.reason ? this.#refusal(refused.code, refused.message, refused.reason) : new HostError(refused.code, refused.message);
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);

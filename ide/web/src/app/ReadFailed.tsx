@@ -4,12 +4,14 @@ import { Banner } from "../controls/Banner.tsx";
 import { Button } from "../controls/Button.tsx";
 import { ErrorText } from "../controls/Notes.tsx";
 import { useState } from "preact/hooks";
+import type { FailKind } from "./errors.ts";
+import { NotARepo } from "../changes/MakeRepo.tsx";
 
 /** The part of a load that a failure needs: why it failed, and how to read again. */
 export interface Failed {
   error: string | undefined;
-  /** False when the machine refused, and would again: the message then says what to change, and there is no Try again. */
-  retryable?: boolean;
+  /** What kind of failure it was: only one that reading again could mend offers Try again. */
+  failed?: FailKind;
   again(): Promise<void>;
 }
 
@@ -26,7 +28,9 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
     // again keeps its own failure, for this to show.
     void p.load.again().finally(() => setBusy(false));
   };
-  const again = p.load.retryable !== false && (
+  // In a folder with no git, the way on is to make it a repository.
+  if (p.load.failed === "notRepo") return <NotARepo />;
+  const again = (p.load.failed ?? "again") === "again" && (
     <Button small busyLabel={busy ? "Trying again..." : undefined} onClick={retry}>
       Try again
     </Button>
