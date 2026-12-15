@@ -6,7 +6,7 @@ import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
-import { withDetail } from "../app/errors.ts";
+import { errorText, withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
@@ -155,7 +155,7 @@ export class Git {
     } catch (e) {
       const err = e as HostError;
       const text = withDetail(err, this.#w.machine());
-      if (!here()) this.#w.say(err.message);
+      if (!here()) this.#w.say(errorText(err, this.#w.machine()));
       else if (what === "push" && err.code === "conflict" && err.detail) {
         const risk = err.detail;
         store.set({

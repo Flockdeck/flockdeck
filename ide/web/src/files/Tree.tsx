@@ -136,8 +136,8 @@ export function FileTree() {
           return next;
         });
       },
-      (e: Error) => {
-        // The folder itself gone says so, with what to do; anything else is the host's own words.
+      (e: unknown) => {
+        // The folder itself gone says so, with what to do; anything else as errorText words it.
         const text = dir === "" && e instanceof HostError && e.code === "not_found" ? goneText(checkout || project?.root || "") : errorText(e, app.machine);
         if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: text } }));
       },

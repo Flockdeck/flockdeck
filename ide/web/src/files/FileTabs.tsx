@@ -273,7 +273,7 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
     }
     app.transport.call("vcs.blame", { projectId: projectId!, ...at }).then(
       (blame) => current && setRead({ blame, text }),
-      (e: Error) => {
+      (e: unknown) => {
         if (!current) return;
         app.say(errorText(e, app.machine));
         off();

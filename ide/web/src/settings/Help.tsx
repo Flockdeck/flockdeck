@@ -7,6 +7,7 @@ import { readAll } from "../net/transport.ts";
 import { Row } from "./Row.tsx";
 import { saveFile } from "./download.ts";
 import { CheckComputer } from "./Doctor.tsx";
+import { errorText } from "../app/errors.ts";
 
 export const docs = "https://docs.flockdeck.ai";
 
@@ -17,7 +18,7 @@ function useLog(later = false) {
   const load = () =>
     void app.transport.call("host.logs", {}).then(
       (r) => setLines(r.lines),
-      (e: Error) => setLines(e.message),
+      (e: unknown) => setLines(errorText(e, app.machine)),
     );
   useEffect(() => void (later || load()), []);
   return { lines, load };

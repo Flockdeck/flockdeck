@@ -900,7 +900,7 @@ test("on the remote page, a Forget that fails keeps the desktop and says why, in
   await settled(() => button(view.root, "Forget jim-pc")!.click());
   await settled(() => button(view.root, "Forget")!.click());
   await until(() => !!view.root.querySelector('[role="alert"]'));
-  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device: storage is closed to this page");
+  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device. Storage is closed to this page.");
   assert.ok(button(view.root, "Open jim-pc"), "it is still listed");
   assert.ok(button(view.root, "Forget"), "and Forget can be tried again");
 });

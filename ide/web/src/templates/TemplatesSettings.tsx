@@ -9,6 +9,7 @@ import { sentence, visible } from "../app/text.ts";
 import { Announce, Button, Input, Select, TextArea } from "../controls/index.ts";
 import { builtInTemplates } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { errorText } from "../app/errors.ts";
 
 const languages = [
   { value: "", label: "Every language" },
@@ -111,6 +112,7 @@ export function TemplatesSettings() {
 }
 
 function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promise<void>; onDone: () => void }) {
+  const app = useApp();
   const [t, setT] = useState<LiveTemplate>(p.start);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -125,7 +127,7 @@ function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promi
       await p.save(out);
       p.onDone();
     } catch (e) {
-      setError(sentence((e as Error).message));
+      setError(sentence(errorText(e, app.machine)));
     } finally {
       setBusy(false);
     }
