@@ -326,7 +326,7 @@ const outputEvery = 16 * time.Millisecond
 
 // NextPaced is Next, given at most once every outputEvery.
 func (r *Reader) NextPaced(ctx context.Context) ([]byte, error) {
-	if wait := outputEvery - time.Since(r.paced); wait > 0 {
+	if wait := r.pause(time.Now()); wait > 0 {
 		t := time.NewTimer(wait)
 		select {
 		case <-t.C:
@@ -338,6 +338,12 @@ func (r *Reader) NextPaced(ctx context.Context) ([]byte, error) {
 	p, err := r.Next(ctx)
 	r.paced = time.Now()
 	return p, err
+}
+
+// pause is how long NextPaced, called at now, waits before it gives output:
+// nothing once outputEvery has passed since it last gave any.
+func (r *Reader) pause(now time.Time) time.Duration {
+	return outputEvery - now.Sub(r.paced)
 }
 
 // Close stops the Reader.

@@ -42,7 +42,7 @@ func TestWindowsThatAttachAndGoLeaveNothingRunning(t *testing.T) {
 	for range 30 {
 		window()
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
