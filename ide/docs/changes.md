@@ -8,6 +8,30 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.26 (15 December 2026)
+
+Team:
+
+- A running session's detail in Team has a message box; what is sent is
+  typed in once it waits at its prompt.
+- An ended manager says its helpers are still at work and their answers
+  kept for when it is resumed, not "waiting on" them.
+- A closed manager stays in the tree as "A closed session", with its
+  helpers and their answers.
+
+Phone:
+
+- A helper's row in the team has the message box and End.
+- Choosing a role that can start helpers on Start says it starts a team
+  and turns New worktree off.
+
+Windows:
+
+- OneDrive and other cloud files are read as files; search, folder
+  compare and history snapshots pass over online-only ones.
+- A folder past 258 characters, where Windows starts no program, says
+  so with the length and to move the project.
+
 ## v1.0.25 (15 December 2026)
 
 Out of Claude usage:
