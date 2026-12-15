@@ -330,7 +330,7 @@ export class Controller {
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
-      transport.on("usage.changed", (usage) => this.store.set({ usage })),
+      transport.on("usage.changed", (usage) => this.#setUsage(this.#usage.ask(), usage)),
       transport.on("providers.changed", (providers) => this.store.set({ providers })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
       transport.on("request.changed", (r) => this.#requests.changed(r)),
@@ -654,10 +654,7 @@ export class Controller {
         opened(),
         sessions(),
         this.#checkSignIn(),
-        this.transport.call("usage.get", {}).then(
-          (usage) => this.store.set({ usage }),
-          () => this.store.set({ usage: undefined }),
-        ),
+        this.#readUsage(),
         // A view that shows the list says why it could not be read.
         this.readProviders().catch(() => undefined),
         // Only an owner may read them; a watcher keeps the defaults.
@@ -680,7 +677,25 @@ export class Controller {
   }
 
   async setStatusLine(on: boolean): Promise<void> {
-    await this.attempt(async () => this.store.set({ usage: await this.transport.call("usage.setStatusLine", { on }) }));
+    await this.attempt(async () => {
+      const take = this.#usage.ask();
+      this.#setUsage(take, await this.transport.call("usage.setStatusLine", { on }));
+    });
+  }
+
+  // A usage.changed that comes while a read is on its way is newer than its answer.
+  #usage = ordered();
+
+  #readUsage(): Promise<void> {
+    const take = this.#usage.ask();
+    return this.transport.call("usage.get", {}).then(
+      (usage) => this.#setUsage(take, usage),
+      () => this.#setUsage(take, undefined),
+    );
+  }
+
+  #setUsage(take: () => boolean, usage: State["usage"]): void {
+    if (take()) this.store.set({ usage });
   }
 
   /** Lists a session the host has just started or resumed, so it can be
