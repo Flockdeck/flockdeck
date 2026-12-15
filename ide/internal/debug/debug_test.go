@@ -719,3 +719,41 @@ func TestSessionsStartedTogetherLeaveOne(t *testing.T) {
 		t.Fatalf("%d sessions running after two started together, want 1", live)
 	}
 }
+
+// An adapter that crashes, dropping its connection with no terminated event,
+// ends the session saying so, and not as a program that ended. A session the
+// user stops ends with no error.
+func TestACrashedAdapterEndsTheSessionSayingSo(t *testing.T) {
+	command := "go run -tags dev ./cmd/server -port 8080"
+	f := newFixture(t, command)
+	if _, err := f.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5)}); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.adapter.CrashOn = "next"
+	started := f.start(t, command)
+	f.until(t, proto.DebugStopped)
+	s, err := f.g.session(started.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.step(context.Background(), "next", 1)
+	end := f.until(t, proto.DebugEnded)
+	if end.Error != "the debugger stopped unexpectedly" {
+		t.Fatalf("ended %+v", end)
+	}
+
+	g := newFixture(t, command)
+	if _, err := g.g.SetBreakpoints(context.Background(), proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5)}); err != nil {
+		t.Fatal(err)
+	}
+	stopped := g.start(t, command)
+	g.until(t, proto.DebugStopped)
+	s, err = g.g.session(stopped.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.stop()
+	if end := g.until(t, proto.DebugEnded); end.Error != "" {
+		t.Fatalf("a session the user stopped ended with %q", end.Error)
+	}
+}

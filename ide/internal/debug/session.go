@@ -48,6 +48,10 @@ type session struct {
 	stops  int // counts stops and resumes, so a late stop does not win
 	ended  bool
 	exit   *int
+	// terminated is set when the adapter said the session is over, and
+	// stopping when the user or a new start ends it: without either, a
+	// connection that closes is an adapter that crashed.
+	terminated, stopping bool
 	// unplaced is, by path, the breakpoints the adapter did not take.
 	unplaced map[string][]proto.DebugUnplaced
 	// placedAs is, for each connection, the file and line of each
@@ -300,6 +304,9 @@ func (s *session) follow(p *proc) {
 			s.mu.Unlock()
 		case "terminated":
 			if p.n == 0 {
+				s.mu.Lock()
+				s.terminated = true
+				s.mu.Unlock()
 				go s.stop()
 			} else {
 				c.close(nil)
@@ -312,13 +319,17 @@ func (s *session) follow(p *proc) {
 	}
 	err := c.failure()
 	s.mu.Lock()
-	stopping := s.ended
+	over := s.ended || s.stopping
+	terminated := s.terminated
 	s.mu.Unlock()
-	if !stopping && errors.Is(err, errTooLarge) {
+	switch {
+	case !over && errors.Is(err, errTooLarge):
 		s.end(err)
-		return
+	case !over && !terminated:
+		s.end(errAdapterGone)
+	default:
+		s.end(nil)
 	}
-	s.end(nil)
 }
 
 // drop forgets a child session that has ended.
@@ -428,6 +439,7 @@ func (s *session) end(err error) {
 func (s *session) stop() {
 	s.mu.Lock()
 	p, ended := s.parent, s.ended
+	s.stopping = true
 	s.mu.Unlock()
 	if ended {
 		return
