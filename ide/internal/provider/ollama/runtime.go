@@ -145,7 +145,15 @@ type server struct {
 	// pulling says a download is under way: nothing may stop or restart
 	// the server meanwhile.
 	pulling bool
+	// restarted is when the server was last started again after it
+	// stopped under its sessions, so that one that keeps stopping is not
+	// started over and over.
+	restarted time.Time
 }
+
+// restartEvery is how often a server that stops under its sessions is
+// started again for them: once a minute at most.
+const restartEvery = time.Minute
 
 // lock takes prep, or gives up when ctx ends first.
 func (s *server) lock(ctx context.Context) error {
@@ -434,7 +442,44 @@ func (s *server) watch(proc *serveProcess) {
 	}
 	s.proc = nil
 	s.loaded = false
-	s.setLocked(Status{State: Refused, Reason: proc.exitError().Error()})
+	// Sessions on it would fail each turn from now: it is started again for
+	// them, unless it stopped as soon as it was started again.
+	again := s.refs > 0 && time.Since(s.restarted) >= restartEvery && s.rt.ctx.Err() == nil
+	why := "Ollama stopped by itself"
+	if last := lastLine(proc.output.String()); last != "" {
+		why += " (it said: " + last + ")"
+	}
+	switch {
+	case again:
+		s.restarted = time.Now()
+		s.setLocked(Status{State: Starting, Reason: why + ". Starting it again for the sessions using it."})
+		go s.restart()
+	case s.refs > 0:
+		s.setLocked(Status{State: Refused, Reason: why + ", again within a minute of starting. Its sessions cannot go on until it runs: check Ollama, then restart them."})
+	default:
+		s.setLocked(Status{State: Stopped, Reason: why + ". It starts again with the next session."})
+	}
+}
+
+// restart starts the server again for the sessions still using it, after
+// it stopped by itself.
+func (s *server) restart() {
+	ctx, cancel := s.rt.bound(context.Background())
+	defer cancel()
+	if s.lock(ctx) != nil {
+		return
+	}
+	defer s.unlock()
+	s.mu.Lock()
+	spec, users, running := s.spec, s.refs, s.proc != nil
+	s.mu.Unlock()
+	if users == 0 || running {
+		return
+	}
+	if err := s.bringUp(ctx, spec); err != nil {
+		// fail leaves a server in use alone; this one is no use to them.
+		s.set(Status{State: Refused, Reason: "Ollama stopped by itself and could not be started again. " + explain(err), Code: codeOf(err)})
+	}
 }
 
 // probe asks the server for its version once, briefly.

@@ -443,3 +443,42 @@ func TestAStartWaitingForTheServerGivesUp(t *testing.T) {
 		t.Errorf("Prepare = %v, want it to give up", err)
 	}
 }
+
+// TestAServerThatStopsUnderItsSessionsStartsAgain covers Ollama crashing or
+// being stopped mid-turn: its sessions failed every turn after, and the
+// status said only "Ollama stopped (exit status 1)".
+func TestAServerThatStopsUnderItsSessionsStartsAgain(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	kill := func() {
+		s := r.rt.servers[r.spec.ID]
+		s.mu.Lock()
+		p := s.proc
+		s.mu.Unlock()
+		if err := p.cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	until := func(what string, ok func(Status) bool) Status {
+		t.Helper()
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			if st := r.rt.Status(r.spec.ID); ok(st) {
+				return st
+			}
+		}
+		t.Fatalf("%s: status %+v", what, r.rt.Status(r.spec.ID))
+		return Status{}
+	}
+	kill()
+	until("noticed", func(st Status) bool { return st.State != Ready || r.starts() == 2 })
+	until("started again", func(st Status) bool { return st.State == Ready && r.starts() == 2 })
+	if !r.answering() || r.starts() != 2 {
+		t.Fatalf("answering %v, starts %d", r.answering(), r.starts())
+	}
+	// Stopping again at once is not met by starting it over and over.
+	kill()
+	st := until("refused", func(st Status) bool { return st.State == Refused })
+	if !strings.Contains(st.Reason, "Ollama stopped by itself") || !strings.Contains(st.Reason, "again within a minute") || r.starts() != 2 {
+		t.Fatalf("status %+v after %d starts", st, r.starts())
+	}
+}
