@@ -65,7 +65,8 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		// What the reader holds is counted as it grows, so that a connection
 		// can attach many terminals and only the ones behind use memory.
 		// Attached here, so that the replay length given is what is sent.
-		// A remote viewer skips ahead rather than fall behind a busy terminal.
+		// A remote viewer starts with less, and skips ahead rather than fall
+		// behind a busy terminal.
 		r, replay, err := t.AttachBudget(Budget(c.Reserve), c.Remote())
 		if err != nil {
 			return res, err

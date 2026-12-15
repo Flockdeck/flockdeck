@@ -332,6 +332,27 @@ func TestAReaderThatSkipsAheadGetsTheLatestOutput(t *testing.T) {
 	}
 }
 
+// A remote viewer starts with the last 64 KiB from a line start, saying
+// earlier output was left out, and with all of a short replay.
+func TestARemoteReaderStartsWithTheLatestReplay(t *testing.T) {
+	o := &output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}}
+	o.publish([]byte("$ make\r\n"))
+	if _, n, _ := o.attach(nil, true); n != len("$ make\r\n") {
+		t.Errorf("a short replay gave %d bytes", n)
+	}
+	for i := range remoteReplay / 9 * 2 {
+		o.publish(fmt.Appendf(nil, "%07d\r\n", i))
+	}
+	r, n, _ := o.attach(nil, true)
+	p, _ := r.Next(context.Background())
+	if n != len(p) || n > len(notLoaded)+remoteReplay || !bytes.HasPrefix(p, []byte(notLoaded)) || (n-len(notLoaded))%9 != 0 {
+		t.Fatalf("started with %d bytes (said %d): %.60q", len(p), n, p)
+	}
+	if last := fmt.Sprintf("%07d\r\n", remoteReplay/9*2-1); !bytes.HasSuffix(p, []byte(last)) {
+		t.Errorf("the replay ends %q, want the latest line", p[len(p)-9:])
+	}
+}
+
 func TestTerminalsAreMarkedAndListed(t *testing.T) {
 	m := NewManager()
 	defer m.CloseAll()
