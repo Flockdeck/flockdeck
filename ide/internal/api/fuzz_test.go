@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"strconv"
 	"testing"
@@ -52,6 +53,51 @@ func FuzzRequests(f *testing.F) {
 		}
 		served := make(chan struct{})
 		go func() { defer close(served); _ = s.ServeConn(context.Background(), p, proto.RoleWatch) }()
+		select {
+		case <-served:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the connection did not end with its input")
+		}
+	})
+}
+
+// FuzzFrames feeds raw frames, one per line, through a whole connection that
+// has said hello and has a method that opens a stream, echoing what it reads,
+// so that data, window, close and reset frames reach a live stream. The
+// connection must end once its input does.
+func FuzzFrames(f *testing.F) {
+	hello, _ := json.Marshal(proto.Request{ID: 1, Method: "hello", Params: json.RawMessage(`{"major":` + strconv.Itoa(proto.Major) + `}`)})
+	open, _ := json.Marshal(proto.Request{ID: 2, Method: "files.read", Params: json.RawMessage("{}")})
+	frame := func(fr proto.Frame) []byte {
+		b, err := fr.Encode()
+		if err != nil {
+			f.Fatal(err)
+		}
+		return b
+	}
+	f.Add(bytes.Join([][]byte{
+		frame(proto.Frame{Type: proto.FrameData, Stream: 1, Payload: []byte("abc")}),
+		frame(proto.Window(1, 3)),
+		frame(proto.Frame{Type: proto.FrameClose, Stream: 1}),
+	}, []byte("\n")))
+	f.Add(frame(proto.Frame{Type: proto.FrameReset, Stream: 1, Payload: []byte("x")}))
+	f.Add([]byte{0, 0, 0})
+	f.Fuzz(func(t *testing.T, input []byte) {
+		s := New(Options{})
+		s.Handle("files.read", Func(func(ctx context.Context, c *Conn, _ proto.Empty) (proto.StreamResult, error) {
+			id, err := c.Stream(ctx, func(st *Stream) error {
+				_, err := io.Copy(st, st)
+				return err
+			})
+			return proto.StreamResult{Stream: id}, err
+		}))
+		p := &script{s: s, msgs: [][]byte{
+			frame(proto.Frame{Type: proto.FrameControl, Payload: hello}),
+			frame(proto.Frame{Type: proto.FrameControl, Payload: open}),
+		}}
+		p.msgs = append(p.msgs, bytes.Split(input, []byte("\n"))...)
+		served := make(chan struct{})
+		go func() { defer close(served); _ = s.ServeConn(context.Background(), p, proto.RoleOwner) }()
 		select {
 		case <-served:
 		case <-time.After(10 * time.Second):
