@@ -2,6 +2,8 @@
 // in a group of its own, as JetBrains shows several version control roots.
 // One message commits the checked files of each repository there; Fetch,
 // Pull and Push act on each repository that has something to do.
+import { Writers } from "../changes/Writers.tsx";
+import { SubjectHint } from "../changes/SubjectHint.tsx";
 import { useEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { Change, Repo } from "../../../proto/ts/proto.ts";
@@ -110,6 +112,8 @@ export function AllChanges(p: { header: ComponentChildren }) {
             }
           }}
         />
+        <SubjectHint message={x.message} />
+        <Writers />
         <div class="commit-options">
           <button
             type="button"

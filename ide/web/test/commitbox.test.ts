@@ -10,7 +10,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { commitBlocked, noChangesText } from "../src/changes/git.ts";
 import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, window, isOff } from "./dom.ts";
+import { subjectFits, subjectHint } from "../src/changes/SubjectHint.tsx";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
 
 const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
@@ -243,4 +244,41 @@ test("Ctrl+Enter from the changed files goes to the commit message, past each ro
   await settled(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })));
   assert.equal(document.activeElement?.getAttribute("aria-label"), "Commit message");
   assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 0, "it does not commit from the list");
+});
+
+test("a first line longer than tools show is said under the commit box, as it is typed", async (t) => {
+  assert.equal(subjectHint("Fix the orchard gate\n\n" + "x".repeat(200)), undefined, "the body is any length");
+  assert.equal(subjectHint("x".repeat(subjectFits)), undefined);
+  assert.equal(subjectHint("é".repeat(subjectFits + 1)), `The first line is ${subjectFits + 1} characters. Git log and most tools show about ${subjectFits}; the rest can go below a blank line.`);
+  const x = await fakeDesk();
+  t.after(x.done);
+  await x.app.switchProject(x.p.id);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const hint = () => view.root.querySelector(".commit [aria-live]")!.textContent;
+  assert.equal(hint(), "");
+  await settled(() => x.app.store.set({ commitMessage: "y".repeat(80) }));
+  assert.match(hint()!, /^The first line is 80 characters\./);
+});
+
+test("the commit box says when a session is working in the same checkout, and not one working elsewhere", async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  const here = x.host.addSession(x.p.id, "Fix login");
+  const docs = x.host.addSession(x.p.id, "Docs", { checkout: "/o-docs" });
+  // Added after the page connected, they reach it as changes.
+  x.host.setSession(here.id, { state: "idle" });
+  x.host.setSession(docs.id, { state: "working" });
+  await x.app.switchProject(x.p.id);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const said = () => view.root.querySelector(".commit .is-waiting")?.textContent;
+  await until(() => x.app.state.sessions?.length === 2);
+  await settled();
+  assert.equal(said(), undefined, "an idle session in this checkout and one working in another say nothing");
+  await settled(() => x.host.setSession(here.id, { state: "working" }));
+  await until(() => !!said());
+  assert.equal(said(), "Fix login is working in this checkout. A file being written now would be committed half done: check the diff, or commit once it stops.");
+  await settled(() => x.host.setSession(here.id, { state: "waiting" }));
+  await until(() => !said());
 });

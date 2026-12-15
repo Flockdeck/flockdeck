@@ -1,5 +1,7 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
+import { Writers } from "./Writers.tsx";
+import { SubjectHint } from "./SubjectHint.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
@@ -308,6 +310,8 @@ export function ChangesTool() {
             }
           }}
         />
+        <SubjectHint message={message} />
+        <Writers />
         <div class="commit-options">
           <Checkbox
             label="Amend last commit"
