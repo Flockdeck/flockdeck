@@ -8,6 +8,24 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.29 (15 December 2026)
+
+Reviews:
+
+- A review over 1,500 lines draws files as they come near: 1,000 files
+  open in 0.7 s instead of 3.4 s. Ctrl+F draws it all.
+- Comments follow moved lines and are outdated only when their lines
+  change; a draft on a file that left the change is listed as outdated.
+- Previous comment and Next comment, with "Comment N of M", and
+  Alt+Shift+Down and Alt+Shift+Up, on the computer and the phone.
+
+Starting up:
+
+- Folders of repositories resolve without git: a 20-project first
+  screen in about 800 ms instead of about 950 ms, 22 git runs from 30.
+- The local window retries its host at 0.25, 0.5 and 1 s after a
+  restart, not 1, 2 and 4 s.
+
 ## v1.0.28 (15 December 2026)
 
 Permission mode:
