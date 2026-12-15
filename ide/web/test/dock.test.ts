@@ -441,6 +441,9 @@ test("a terminal's input says how the keyboard leaves it, since it keeps Tab", {
   await new Promise<void>((r) => held.onReady(r));
   await until(() => !!held.term.textarea?.getAttribute("aria-describedby"));
   const input = held.term.textarea!;
+  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window. Ctrl+Shift+F finds in its output. To have its output read, turn on Screen reader mode in Settings, Terminal.");
+  // With it on, the line has no more to say of it.
+  await settled(() => app.store.set({ screenReader: true }));
   assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window. Ctrl+Shift+F finds in its output.");
 });
 
