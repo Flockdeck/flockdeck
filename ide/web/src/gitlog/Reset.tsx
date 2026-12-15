@@ -11,6 +11,7 @@ import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { operate } from "./ops.ts";
 import { shortId } from "./model.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export interface ResetSpec {
   checkout: string;
@@ -67,7 +68,7 @@ export function ResetDialog({ spec, close }: { spec: ResetSpec; close: () => voi
       }
     >
       <Segmented label="How the files are left" value={mode} onChange={setMode} options={modes} />
-      {preview.error && <ErrorText>{preview.error}</ErrorText>}
+      <ReadFailed load={preview} />
       {!preview.value && !preview.error && <Loading text="Reading what the reset changes..." />}
       {preview.value && (
         <div class="reset-text" aria-live="polite">

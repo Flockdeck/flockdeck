@@ -6,7 +6,7 @@ import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { plural, visible } from "../app/text.ts";
-import { errorText, refusedFor, withDetail } from "../app/errors.ts";
+import { errorText, isNotRepo, withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
@@ -170,7 +170,7 @@ export class Git {
       const err = e as HostError;
       if (!here() || !take() || saidByDialog(err, store.get().conn)) return;
       // A folder outside git is an answer, and only the host's words tell it from a missing project.
-      if (refusedFor(err, "not_repo", (c, m) => c === "not_found" && /not a git/i.test(m))) store.set({ status: "nogit", statusError: undefined });
+      if (isNotRepo(err)) store.set({ status: "nogit", statusError: undefined });
       else store.set({ statusError: withDetail(err, this.#w.machine()) });
     }
   }

@@ -19,6 +19,7 @@ quote it, and the docs use these.
 | Uncommitted changes, to commit | Changes | Review |
 | A branch's work, to read and merge | Review | Changes |
 | A phone, tablet or browser paired to a machine | device | client |
+| Doing a failed read or connection once more | Try again | Retry |
 
 A button says what it does to what ("Reopen project", "Show in folder"),
 not "OK" or "Go". A message about something that failed says what to do

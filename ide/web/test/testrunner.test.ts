@@ -139,6 +139,19 @@ test("History lists the earlier runs, each with what failed newly, what was fixe
   assert.ok(dock.root.querySelector(".tests-history") === null);
 });
 
+test("History that could not be read offers Try again, which reads it", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  host.failing.add("tests.history");
+  const dock = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => dock.unmount());
+  const named = (label: string) => [...dock.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
+  await settled(() => named("History")!.click());
+  await until(() => dock.root.textContent!.includes("The earlier runs could not be read."));
+  host.failing.delete("tests.history");
+  await settled(() => named("Try again")!.click());
+  await until(() => dock.root.textContent!.includes("No test run has ended yet."));
+});
+
 test("a run of the history is compared with the run before it of the same configuration only", () => {
   const e = (config: string | undefined, title: string, failed: string[]) => ({ summary: { projectId: "", run: title + failed.join(), state: "done", title, counts: { passed: 0, failed: 0, skipped: 0, running: 0 } }, ...(config && { config }), started: "", elapsed: 0, failed: failed.map((test) => ({ package: "p", test })), slowest: [] });
   const runs = [e("u", "unit", ["A"]), e(undefined, "TestA", ["B"]), e("v", "other", ["C"]), e("u", "unit", ["C"])];

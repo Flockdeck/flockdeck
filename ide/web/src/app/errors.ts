@@ -59,3 +59,18 @@ export function withDetail(e: unknown, machine: string): string {
   const lines = new Set(message.split("\n").flatMap((l) => [l.trim(), l.replace(/^git [^:]*: /, "").trim()]));
   return [said, ...detail.split("\n").filter((l) => !lines.has(l.trim()))].join("\n");
 }
+
+// What the machine refuses for what is there, which it would refuse again:
+// its message says what to change first.
+const refusals = new Set(["unauthorized", "forbidden", "conflict", "not_found", "invalid", "too_large"]);
+
+/** Whether e says the project folder is in no git repository. Older hosts say so only in words. */
+export const isNotRepo = (e: unknown): boolean => refusedFor(e, "not_repo", (c, m) => c === "not_found" && /not a git/i.test(m));
+
+/**
+ * What kind of failure e is: again, which reading again could mend (it timed
+ * out, the link dropped, the machine was busy); notRepo, a folder with no git;
+ * or refused, which the machine would refuse again.
+ */
+export type FailKind = "again" | "refused" | "notRepo";
+export const failKind = (e: unknown): FailKind => (isNotRepo(e) ? "notRepo" : refusals.has((e as { code?: string }).code ?? "") ? "refused" : "again");

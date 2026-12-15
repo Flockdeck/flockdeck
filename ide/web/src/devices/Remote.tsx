@@ -28,7 +28,7 @@ interface RemoteInfo {
 export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
 
 /**
- * Forget, as a quiet link beside Retry, once the machine has turned this
+ * Forget, as a quiet link beside Try again, once the machine has turned this
  * device away for a while. The machine may yet take it back, so it is never
  * the headline.
  */

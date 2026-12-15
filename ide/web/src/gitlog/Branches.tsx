@@ -15,6 +15,7 @@ import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
 import { tagActions } from "./tagops.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -36,12 +37,12 @@ export function BranchesDialog({ close }: { close: () => void }) {
   const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(w, base, list, picked, close);
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
-      {refs.error && <ErrorText>{refs.error}</ErrorText>}
+      <ReadFailed load={refs} />
       {!list && !refs.error && <Loading text="Loading branches..." />}
       {list && (
         <>
           <Input label="Filter" query value={filter} onInput={setFilter} />
-          <BranchRows list={list} filter={filter} picked={picked} onPick={setPicked} />
+          <BranchRows list={list} filter={filter} clear={() => setFilter("")} picked={picked} onPick={setPicked} />
           {picked && (
             <div class="branch-actions" role="group" aria-label={`Actions for ${visible(picked.name)}`}>
               {actions.map((a) => {
@@ -61,7 +62,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   );
 }
 
-function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefined; onPick: (b: Picked) => void }) {
+function BranchRows(p: { list: RefList; filter: string; clear: () => void; picked: Picked | undefined; onPick: (b: Picked) => void }) {
   const wanted = (name: string) => name.toLowerCase().includes(p.filter.trim().toLowerCase());
   const local = p.list.local.filter((b) => wanted(b.name));
   const remote = p.list.remote.filter(wanted);
@@ -79,16 +80,19 @@ function BranchRows(p: { list: RefList; filter: string; picked: Picked | undefin
       </div>
     );
   };
+  const filtered = p.filter.trim() !== "";
+  if (filtered && local.length + remote.length + tags.length === 0)
+    return <Placeholder action={{ label: "Clear filter", run: p.clear }}>No branch or tag matches.</Placeholder>;
   return (
     <div class="diff-rows branch-list">
       <b>Local</b>
-      {local.length === 0 && <Placeholder>No local branch matches.</Placeholder>}
+      {local.length === 0 && <Placeholder>{filtered ? "No local branch matches." : "No local branches."}</Placeholder>}
       {local.map((b) => row({ name: b.name, remote: false }, visible(b.name), localNote(b, p.list.current)))}
       <b>Remote</b>
-      {remote.length === 0 && <Placeholder>No remote branch matches.</Placeholder>}
+      {remote.length === 0 && <Placeholder>{filtered ? "No remote branch matches." : "No remote branches."}</Placeholder>}
       {remote.map((name) => row({ name, remote: true }, visible(name), ""))}
       <b>Tags</b>
-      {tags.length === 0 && <Placeholder>No tag matches.</Placeholder>}
+      {tags.length === 0 && <Placeholder>{filtered ? "No tag matches." : "No tags."}</Placeholder>}
       {tags.map((t) => row({ name: t.name, remote: false, tag: true }, visible(t.name), tagNote(t)))}
       {p.list.moreTags && <Placeholder>Only the newest {p.list.tags.length} tags are listed.</Placeholder>}
     </div>

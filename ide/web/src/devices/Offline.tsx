@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { Banner, Button } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 
-// "Retry" stays disabled this long, in milliseconds.
+// "Try again" stays disabled this long, in milliseconds.
 const retryHold = 3000;
 
 /** The host is not on the relay. Everything on it still works. */
@@ -39,10 +39,10 @@ export function Offline() {
   };
   return (
     <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
-      <span class="grow">Other devices cannot connect. Retrying.</span>
+      <span class="grow">Other devices cannot connect. Trying again.</span>
       {!app.watchOnly && (
-        <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
-          Retry
+        <Button small busyLabel={busy ? "Trying again..." : undefined} onClick={() => void retry()}>
+          Try again
         </Button>
       )}
     </Banner>

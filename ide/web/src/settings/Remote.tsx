@@ -106,7 +106,7 @@ export function Remote() {
     return failed ? (
       <>
         <ErrorText as="p">{failed}</ErrorText>
-        <Button onClick={load}>Retry</Button>
+        <Button onClick={load}>Try again</Button>
       </>
     ) : (
       <Loading text="Loading..." />
@@ -180,7 +180,7 @@ export function Remote() {
       {state.accountError && (
         <>
           <ErrorText as="p">{sentence(state.accountError)}</ErrorText>
-          <Button onClick={load}>Retry</Button>
+          <Button onClick={load}>Try again</Button>
         </>
       )}
       {!account && !state.accountError && <p class="muted">Turn remote access on to register with the relay.</p>}

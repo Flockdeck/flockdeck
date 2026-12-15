@@ -13,6 +13,7 @@ import { isAnthropic } from "../../providers/model.ts";
 import { ProjectRunsOn, RoleRunsOn, roleRuns } from "../../providers/RunsOn.tsx";
 import { useProviders } from "../../providers/state.ts";
 import { whyNoProviders } from "../../providers/ProviderActions.tsx";
+import { ReadFailed } from "../../app/ReadFailed.tsx";
 
 /** What a Watch device is told the project runs on: it cannot read the providers' names. */
 export const watchRunsText = (p: { provider?: string; model?: string }) =>
@@ -46,7 +47,7 @@ export function RunsOn() {
           <div class="more-pad">
             <ProjectRunsOn project={project} providers={providers} save={(call) => void saving.run(call)} addHint="Add a local model or another service under Providers." />
             {saving.error && <ErrorText>{saving.error}</ErrorText>}
-            {roles.error && <ErrorText>{roles.error}</ErrorText>}
+            <ReadFailed load={roles} />
           </div>
           {roles.value?.map((r) => (
             <button key={r.id} type="button" class="phone-row" onClick={() => setEditing(r)}>

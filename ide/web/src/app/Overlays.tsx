@@ -201,10 +201,10 @@ export function Disconnected() {
           {(refused.current || retryHelps(remote?.trouble)) && (
             <Button
               variant="primary"
-              busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
+              busyLabel={conn.status === "connecting" ? "Trying again..." : undefined}
               onClick={refused.current ? connect : () => app.transport.retryNow()}
             >
-              {refused.current ? "Connect" : "Retry"}
+              {refused.current ? "Connect" : "Try again"}
             </Button>
           )}
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}

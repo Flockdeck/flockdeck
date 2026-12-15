@@ -1,6 +1,6 @@
 // The checkout's stashes: changes put aside, to bring back or drop.
 import type { Stash } from "../../../proto/ts/proto.ts";
-import { Banner, Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -8,6 +8,7 @@ import { useLoad } from "../app/load.ts";
 import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
 import { visible } from "../app/text.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 /** What Stashes says with none: what a stash is, and where one is made. */
 export const noStashesText = "No stashes. A stash sets changes aside without committing them. Stash files from Changes.";
@@ -21,7 +22,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
   });
   const action = useAction();
 
-  if (list.error) return <Banner tone="error" title="Cannot list the stashes">{list.error}</Banner>;
+  if (list.error) return <ReadFailed load={list} title="Cannot list the stashes" />;
   if (!list.value) return <Loading text="Loading stashes..." />;
   const why = app.whyReadOnly ?? (action.busy ? "Working..." : undefined);
   const unstash = (s: Stash, keep: boolean) =>

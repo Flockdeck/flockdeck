@@ -8,6 +8,7 @@ import { externalName, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { Viewer } from "./views.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 type External = Extract<Tab, { kind: "external" }>;
 
@@ -23,7 +24,7 @@ function ExternalFile({ tab }: { tab: External }) {
   const app = useApp();
   const file = useLoad(() => app.transport.call("lsp.external", { path: tab.path }), [tab.path]);
   const name = externalName(tab.path);
-  if (file.error) return <Banner tone="error" title={`Cannot show ${name}`}>{file.error}</Banner>;
+  if (file.error) return <ReadFailed load={file} title={`Cannot show ${name}`} />;
   if (!file.value) return <Loading text="Opening..." />;
   return (
     <div class="file-tab">

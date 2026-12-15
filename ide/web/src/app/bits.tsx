@@ -263,7 +263,7 @@ export function StatusError() {
     <Banner tone="error" title="The changes could not be read">
       <pre class="output">{statusError}</pre>
       <Button small onClick={() => void app.refreshStatus()}>
-        Retry
+        Try again
       </Button>
     </Banner>
   );
