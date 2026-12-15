@@ -330,3 +330,16 @@ test("Search has git's actions: commit is found by its name and the words for it
   await settled(() => box.row("Commit...")!.click());
   assert.ok(box.app.paneShown("changes"));
 });
+
+test("an action that cannot run now is listed with why, and choosing it says so and runs nothing", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t);
+  await box.type("commit");
+  const commit = box.row("Commit...")!;
+  assert.equal(commit.getAttribute("aria-disabled"), "true");
+  assert.match(commit.textContent!, /No changes to commit/);
+  await settled(() => commit.click());
+  assert.ok(!box.app.paneShown("changes"));
+  assert.ok(box.app.state.command, "the search stays open");
+  await box.type("stash");
+  assert.match(box.row("Stash changes...")!.textContent!, /No changes to stash/);
+});

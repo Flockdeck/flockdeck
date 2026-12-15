@@ -47,6 +47,8 @@ interface Row {
   run: () => void;
   /** The part of the label a text search matched, from and to. */
   mark?: [number, number] | undefined;
+  /** Why an action cannot run now: it is listed, with this, and not run. */
+  off?: string | undefined;
 }
 
 /** A row's label, with what a text search matched in it marked. */
@@ -74,8 +76,10 @@ function hitRow(app: Controller, h: SearchHit, q: Parameters<typeof hitMatch>[2]
 /** Search, opened to take a line number of the file on screen. */
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
-  const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
+  const add = (label: string, run: () => void, detail = "", off?: string) => out.push({ kind: "Action", label, detail, run, off });
   const keys = (id: Shortcut) => comboLabel(bindingOf(id, changedOn(app.state.settings)), isMac());
+  // Only an Owner can: listed for a Watch device too, with why.
+  const owner = app.whyReadOnly;
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("Projects", () => app.open({ kind: "projects" }));
@@ -86,7 +90,7 @@ function actions(app: Controller): Row[] {
   }
   add(label("goToSymbol"), () => app.store.set({ command: { chip: "Symbols" } }), keys("goToSymbol"));
   add(label("findInFiles"), () => app.store.set({ command: { chip: "Text in files" } }), keys("findInFiles"));
-  if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
+  add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"), owner);
   add("Needs you", () => app.showTool("needs", false));
   add(label("back"), () => app.desk.nav.go(-1), keys("back"));
   add(label("forward"), () => app.desk.nav.go(1), keys("forward"));
@@ -100,14 +104,11 @@ function actions(app: Controller): Row[] {
   add("Bookmarks view", () => (app.showDock("bookmarks"), focusResultsSoon()));
   add(label("problems"), () => (app.showDock("problems"), focusResultsSoon()), keys("problems"));
   add("Run configurations", () => app.open({ kind: "runs" }));
-  if (!app.readOnly) {
-    add(label("rerun"), () => void app.desk.runs.rerun(), keys("rerun"));
-    add(label("runToCursor"), () => void app.desk.debug.runToCursor(), keys("runToCursor"));
-    add(label("evaluate"), () => app.desk.debug.askEvaluate(""), keys("evaluate"));
-    for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command);
-  }
-  // One git cannot do now is left out.
-  for (const g of gitActions(app, isMac() ? "Cmd+Enter" : "Ctrl+Enter")) if (!g.off) add(g.label, g.run, g.detail);
+  add(label("rerun"), () => void app.desk.runs.rerun(), keys("rerun"), owner);
+  add(label("runToCursor"), () => void app.desk.debug.runToCursor(), keys("runToCursor"), owner);
+  add(label("evaluate"), () => app.desk.debug.askEvaluate(""), keys("evaluate"), owner);
+  for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command, owner);
+  for (const g of gitActions(app, isMac() ? "Cmd+Enter" : "Ctrl+Enter")) add(g.label, g.run, g.detail, g.off);
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("splitRight"), () => app.splitFocused(), keys("splitRight"));
   add("Keyboard shortcuts", () => perform(app, { type: "help" }), "F1");
@@ -122,11 +123,11 @@ function actions(app: Controller): Row[] {
   add(label("sessionPrev"), () => app.nextSession(-1), keys("sessionPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
-  if (!app.readOnly && app.state.projectId) add("New scratch file...", () => app.newScratch());
+  if (app.state.projectId) add("New scratch file...", () => app.newScratch(), "", owner);
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app), inDesktopWindow() ? comboLabel(goToLineKey(isMac()), isMac()) : "");
   const shownFile = app.activeTab();
   if (shownFile?.kind === "file") {
-    if (!app.readOnly) add(label("save"), () => perform(app, { type: "save" }), keys("save"));
+    add(label("save"), () => perform(app, { type: "save" }), keys("save"), owner);
     add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
     const line = app.state.cursor?.line ?? 1;
     add("Copy reference", () => void copyOrSay(reference(shownFile.path, line), (t) => app.say(t)), "path:line");
@@ -386,6 +387,8 @@ function Search({ docked }: { docked: boolean }) {
 
   const choose = (row: Row | undefined) => {
     if (!row) return;
+    // One that cannot run says why, and the search stays open.
+    if (row.off) return app.say(`${row.label}: ${row.off}.`);
     close();
     row.run();
   };
@@ -465,12 +468,13 @@ function Search({ docked }: { docked: boolean }) {
             role="option"
             tabIndex={-1}
             aria-selected={i === selected}
-            class={"command-row" + (i === selected ? " is-selected" : "")}
+            aria-disabled={row.off ? true : undefined}
+            class={"command-row" + (i === selected ? " is-selected" : "") + (row.off ? " is-off" : "")}
             onClick={() => choose(row)}
           >
             <span class="muted">{row.kind}</span>
             <RowLabel row={row} />
-            <span class="muted ellipsis">{row.detail}</span>
+            <span class="muted ellipsis">{row.off ?? row.detail}</span>
           </button>
         ))}
       </div>
