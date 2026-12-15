@@ -219,3 +219,23 @@ test("Worktrees in a folder without git says what it needs, with the way on, not
   assert.ok(button(v.root, "Create a git repository"));
   assert.doesNotMatch(v.root.textContent!, /fatal/);
 });
+
+test("a repository a stopped git left locked says so in Changes and on the phone's Review, and Unlock clears it", { timeout: 30000 }, async (t) => {
+  const { ChangesTool } = await import("../src/changes/Changes.tsx");
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  const { staleLockText } = await import("../src/changes/StaleLock.tsx");
+  for (const [width, view] of [[1440, ChangesTool], [390, Review]] as const) {
+    const host = new FakeHost();
+    host.staleLock = true;
+    host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+    const app = deskController(createClient(host.connect), memoryStorage(), width);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+    const v = await mount(h(App.Provider, { value: app }, h(view as (p: { onOpen: () => void }) => preact.JSX.Element, { onOpen: () => {} })));
+    t.after(() => v.unmount());
+    await until(() => v.root.textContent!.includes(staleLockText));
+    await settled(() => button(v.root, "Unlock").click());
+    await until(() => !v.root.textContent!.includes(staleLockText));
+    assert.ok(host.calls.some((c) => c.method === "vcs.unlock"), String(width));
+  }
+});

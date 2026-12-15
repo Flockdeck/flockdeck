@@ -12,3 +12,6 @@ func Parents() map[int]int { return nil }
 // SessionMembers cannot be listed here either, so End signals only the
 // process group of the process it ends.
 func SessionMembers(int) []int { return nil }
+
+// Running cannot tell here.
+func Running(string) (running, known bool) { return false, false }

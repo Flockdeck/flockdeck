@@ -241,7 +241,7 @@ func forWatch[R any](res R) R {
 		if st.Operation != proto.OperationMerge {
 			st.MergeMessage = ""
 		}
-		st.Operation, st.Progress = "", nil
+		st.Operation, st.Progress, st.StaleLock = "", nil, false
 		return any(st).(R)
 	}
 	return res
@@ -440,6 +440,10 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 	handle(srv, resolve, h, "vcs.init", none[proto.CheckoutParams], target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
 			return proto.Empty{}, Init(ctx, dir)
+		})
+	handle(srv, resolve, h, "vcs.unlock", none[proto.CheckoutParams], target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
+			return proto.Empty{}, Unlock(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
 	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],

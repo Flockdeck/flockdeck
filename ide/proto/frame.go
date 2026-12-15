@@ -28,9 +28,12 @@ import (
 //   - 8: push.showing's Focused, a window with the focus holding pushes.
 //   - 10: Session's Writes, the files it changed last and when.
 //   - 11: vcs.commit's Staged, a commit of what is staged of each path.
+//   - 12: vcs.init, a project folder in no repository made one.
+//   - 13: vcs.status's StaleLock and vcs.unlock, an index.lock a stopped
+//     git left removed.
 const (
 	Major = 1
-	Minor = 12
+	Minor = 13
 )
 
 // How a local client connects.
