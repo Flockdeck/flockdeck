@@ -165,6 +165,8 @@ export interface State {
   selectInFiles: { path: string; n: number; scratch?: boolean } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
+  /** Whether requests has been read since connecting, so that an empty list means none. */
+  requestsRead: boolean;
   /** What this window answered, by request id. */
   answers: Record<string, Answered>;
   notify: NotifySettings;
@@ -288,7 +290,7 @@ export class Controller {
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
-      requests: [], answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
+      requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
       cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;

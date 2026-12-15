@@ -934,3 +934,23 @@ test("a desktop paired by email is unconfirmed on this device until the codes ar
   assert.deepEqual(confirmed, ["m1"]);
   assert.doesNotMatch(view.root.textContent!, /Not confirmed/);
 });
+
+test("a push tap for a permission opens its card even when the requests are read after the sessions", { timeout: 20000 }, async (t) => {
+  fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.requests.push({ id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "rm -rf build" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  // On a slow link the list of requests comes after the sessions.
+  host.holding.add("requests.list");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions?.length);
+  await settled();
+  await settled(() => host.release());
+  await until(() => view.root.querySelector("h1")?.textContent === "Prunes");
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Allow"), 5000);
+});

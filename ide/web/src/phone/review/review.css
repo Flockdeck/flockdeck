@@ -73,12 +73,21 @@ button.phone-change {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A diff flows in the page, its long lines wrapped, so it is read with the
+   page's own scroll: no box that scrolls inside it, either way. */
 .phone-diff {
   margin: var(--s-6) 0;
-  max-height: 260px;
-  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   background: var(--ed);
   font-size: var(--fs-2);
+}
+/* While its diff is read, a file's row stays at the top, to fold it from there. */
+div.phone-change {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
 }
 .phone-diff .is-added {
   background: var(--add);

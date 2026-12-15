@@ -321,6 +321,12 @@ export function stateCounts(sessions: readonly (Pick<Session, "state"> & Partial
   return n;
 }
 
+/** With this many sessions or more, a list of them offers a way to find one: on the desk, the state filter and search. */
+export const filterFrom = 5;
+
+/** How many sessions a filter leaves, as read out. */
+export const shownText = (n: number): string => (n === 0 ? "No sessions match." : `${plural(n, "session")} shown.`);
+
 /** Whether every word of query is in the session's name, folder, state line or project's name, case aside. */
 export function sessionMatches(s: Session, query: string, project = ""): boolean {
   const text = `${s.name} ${checkoutName(s)} ${stateLine(s)} ${project}`.toLowerCase();

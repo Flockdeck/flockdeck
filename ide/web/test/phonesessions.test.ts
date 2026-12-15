@@ -126,3 +126,26 @@ test("Back from a conversation read on the phone returns to Earlier, on the row 
   assert.equal(button(again.root, "Earlier").getAttribute("aria-pressed"), "true");
   await until(() => window.document.activeElement?.getAttribute("aria-label") === "Read Second");
 });
+
+test("with many sessions the phone's list offers Find a session, which narrows the rows and says how many are shown", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  for (let i = 1; i <= 20; i++) host.addSession(p.id, i === 13 ? "Fix the login form" : `Session ${i}`, { state: "idle" });
+  const app = phone(t, host);
+  await until(() => app.state.sessions?.length === 20);
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  const rows = () => [...view.root.querySelectorAll(".phone-row b")].map((b) => b.textContent);
+  await until(() => rows().length === 20);
+  const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Find a session")!;
+  const field = view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`)!;
+  const region = view.root.querySelector(".phone-find [role=status]")!;
+  assert.equal(region.textContent, "");
+  const type = (v: string) => settled(() => ((field.value = v), field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)));
+  await type("login");
+  assert.deepEqual(rows(), ["Fix the login form"]);
+  assert.equal(region.textContent, "1 session shown.");
+  await type("nothing like it");
+  assert.deepEqual(rows(), []);
+  assert.equal(region.textContent, "No sessions match.");
+});

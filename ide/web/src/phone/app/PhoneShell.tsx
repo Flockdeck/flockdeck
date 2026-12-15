@@ -136,15 +136,17 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   // A tap for another machine is the remote window's to open.
   const machineId = useContext(RemoteContext)?.machineId;
   useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
+  // With the requests read too, so that a session waiting on one opens on its cards.
+  const { requestsRead } = useAppPick("requestsRead");
   useEffect(() => {
-    if (!tapped || !sessions) return;
+    if (!tapped || !sessions || !requestsRead) return;
     setTapped(false);
     // A Watch device, or a host without remote, has no devices to show.
     void app.transport.call("devices.list", {}).then(
       (l) => go(tapTarget(sessions, Date.now(), l.devices ?? [])),
       () => go(tapTarget(sessions)),
     );
-  }, [tapped, sessions]);
+  }, [tapped, sessions, requestsRead]);
   const go = (target: TapTarget | undefined) => {
     if (target?.kind === "devices") nav.set({ tab: "more", screen: undefined });
     else if (target?.kind === "session") openSession(target.sessionId);

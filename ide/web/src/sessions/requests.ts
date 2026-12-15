@@ -32,7 +32,7 @@ export function keepRequests(list: PendingRequest[]): PendingRequest[] {
 
 /** What the requests need from the window. */
 export interface RequestsWindow {
-  readonly store: Store<Pick<State, "requests" | "answers">>;
+  readonly store: Store<Pick<State, "requests" | "requestsRead" | "answers">>;
   readonly transport: Pick<Transport, "call">;
   /** Says what a call that went unanswered means for the person. */
   failed(what: string, e: unknown): void;
@@ -47,9 +47,9 @@ export class Requests {
 
   async load(): Promise<void> {
     await this.#w.transport.call("requests.list", {}).then(
-      (r) => this.#w.store.set({ requests: r.requests ?? [] }),
+      (r) => this.#w.store.set({ requests: r.requests ?? [], requestsRead: true }),
       (e) => {
-        this.#w.store.set({ requests: [] });
+        this.#w.store.set({ requests: [], requestsRead: true });
         this.#w.failed("Waiting permission requests could not be listed", e);
       },
     );

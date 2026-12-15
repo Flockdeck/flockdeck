@@ -4,7 +4,7 @@ import { useState } from "preact/hooks";
 import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { lazy } from "../app/lazy.tsx";
-import { Button } from "../controls/index.ts";
+import { Announce, Button } from "../controls/index.ts";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { dismiss, noticeText, unseen } from "./model.ts";
 
@@ -27,8 +27,10 @@ export function DevicesButton() {
   const added = first?.kind === "email" ? notices.devices.find((d) => d.id === first.deviceId) : undefined;
   return (
     <>
+      {/* There before a notice, so that one arriving is read out. */}
+      <Announce text={first ? noticeText(first, notices.devices) : ""} />
       {first && (
-        <span class="status-item is-waiting" role="status">
+        <span class="status-item is-waiting">
           {noticeText(first, notices.devices)}{" "}
           {added && (
             <Button variant="link" onClick={() => setOpen({ revoke: added })}>
