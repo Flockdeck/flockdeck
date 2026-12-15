@@ -11,7 +11,7 @@ import { changedKeys, hunkActions, pickRange, pickedByHunk, sideBySide, sidesOf 
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
-import { button, mount, settled } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 const change = (index: string, worktree: string, more: Partial<Change> = {}): Change => ({ path: "a.txt", index, worktree, conflict: false, ...more });
 
@@ -155,16 +155,23 @@ test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the
   const press = (init: KeyboardEventInit) =>
     settled(() => (document.activeElement && view.root.contains(document.activeElement) ? document.activeElement : view.root.querySelector(".diff")!).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
   const hunks = [...view.root.querySelectorAll(".diff-hunk")];
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => announcer.unmount());
+  const said = (text: string) => until(() => announcer.root.textContent === text);
   await press({ key: "F7", ctrlKey: true });
   assert.equal(document.activeElement, hunks[0]);
+  await said("Change 1 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
   assert.equal(document.activeElement, hunks[1]);
+  await said("Change 2 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
   assert.equal(app.state.toast?.text, "This is the last change.");
   await press({ key: "F7", ctrlKey: true, shiftKey: true });
   assert.equal(document.activeElement, hunks[0]);
 
   await press({ key: "ArrowDown", altKey: true });
+  await said("File 2 of 2: b.txt.");
   const diffs = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "diff").map((x) => x.kind === "diff" && x.path);
   assert.deepEqual(diffs, ["b.txt"], "the next file's diff takes this tab's place");
 });

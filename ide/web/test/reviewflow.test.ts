@@ -79,11 +79,20 @@ test("in a branch's diff each change is one Tab stop, and the keys go from chang
   const press = (key: string, mods: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean } = {}) =>
     settled(() => (window.document.activeElement as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, ...mods }) as unknown as Event));
   const focused = () => window.document.activeElement as unknown as HTMLElement;
+  // Each move says where it landed, and at either end that there is no more.
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => announcer.unmount());
+  const said = (text: string) => until(() => announcer.root.textContent === text);
   numbers[0]!.focus();
   await press("F7", { ctrlKey: true });
   assert.equal(focused(), numbers[3], "next change, in the same file");
+  await said("Change 2 of 3, in a.go.");
   await press("F7", { ctrlKey: true });
   assert.equal(focused(), numbers[5], "next change, in the next file shown");
+  await said("Change 3 of 3, in b.go.");
+  await press("F7", { ctrlKey: true });
+  await said("This is the last change.");
   await press("F7", { ctrlKey: true, shiftKey: true });
   assert.equal(focused(), numbers[3]);
   await press("ArrowDown");
@@ -95,6 +104,7 @@ test("in a branch's diff each change is one Tab stop, and the keys go from chang
   assert.match(focused().textContent!, /^package-lock\.json/, "next file, a generated one too");
   await press("ArrowDown", { altKey: true });
   assert.match(focused().textContent!, /^b\.go/);
+  await said("File 3 of 3: b.go.");
   await press("ArrowUp", { altKey: true });
   await press("ArrowUp", { altKey: true });
   assert.match(focused().textContent!, /^a\.go/);

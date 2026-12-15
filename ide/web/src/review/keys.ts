@@ -28,6 +28,13 @@ export function diffMove(e: DiffKey, mac: boolean, onLine: boolean): DiffMove | 
   return onLine ? { to: "line", step } : undefined;
 }
 
+/** What a move between the changes or files of a diff says: where it landed, or that there is no more that way. */
+export function placeText(to: "change" | "file", at: number, of: number, file: string): string {
+  if (at < 1) return `This is the first ${to === "change" ? "change" : "changed file"}.`;
+  if (at > of) return `This is the last ${to === "change" ? "change" : "changed file"}.`;
+  return to === "change" ? `Change ${at} of ${of}, in ${file}.` : `File ${at} of ${of}: ${file}.`;
+}
+
 /** The keys, for the shortcuts list. */
 export const diffKeys = (mac: boolean): [string, string][] => [
   [mac ? "Cmd+F7 / Cmd+Shift+F7" : "Ctrl+F7 / Ctrl+Shift+F7", "Next or previous change, in a diff"],

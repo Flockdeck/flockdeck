@@ -19,7 +19,8 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
-import { diffMove, focusAgainst, stepFrom } from "./keys.ts";
+import { diffMove, focusAgainst, placeText, stepFrom } from "./keys.ts";
+import { announce } from "../app/announce.tsx";
 import { isMac } from "../app/ctx.ts";
 import { shortId } from "../gitlog/model.ts";
 import "./review.css";
@@ -248,6 +249,8 @@ function moveInDiff(e: KeyboardEvent) {
   }
   const targets = [...rows.querySelectorAll<HTMLElement>(move.to === "change" ? ".branch-line[data-hunk]" : ".diff-file-head")];
   const to = stepFrom(targets, focusAgainst, move.step);
+  const at = to ? targets.indexOf(to) + 1 : move.step === 1 ? targets.length + 1 : 0;
+  announce(placeText(move.to, at, targets.length, visible(to?.closest("section")?.querySelector("[data-review-file]")?.getAttribute("data-review-file") ?? "")));
   if (move.to === "change") focusLine(to);
   else if (to) {
     to.focus();

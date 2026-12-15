@@ -8,7 +8,8 @@ import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { isMac } from "../app/ctx.ts";
-import { diffMove, focusAgainst, stepFrom } from "../review/keys.ts";
+import { diffMove, focusAgainst, placeText, stepFrom } from "../review/keys.ts";
+import { announce } from "../app/announce.tsx";
 import { changedKeys, diffLine, hunkActions, lineKey, pickRange, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
@@ -115,8 +116,10 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
       return;
     }
     if (move.to === "change") {
-      const to = stepFrom([...box.current.querySelectorAll<HTMLElement>(".diff-hunk")], focusAgainst, move.step);
+      const hunks = [...box.current.querySelectorAll<HTMLElement>(".diff-hunk")];
+      const to = stepFrom(hunks, focusAgainst, move.step);
       if (!to) return app.say(move.step === 1 ? "This is the last change." : "This is the first change.");
+      announce(placeText("change", hunks.indexOf(to) + 1, hunks.length, visible(tab.path)));
       to.focus();
       to.scrollIntoView?.({ block: "start" });
       return;
@@ -124,6 +127,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     const files = status?.changes ?? [];
     const next = files[files.findIndex((c) => c.path === tab.path) + move.step];
     if (tab.commit || !next) return app.say(tab.commit ? "A commit's files are listed in Show commit." : move.step === 1 ? "This is the last changed file." : "This is the first changed file.");
+    announce(placeText("file", files.indexOf(next) + 1, files.length, visible(next.path)));
     const was = app.state.layout;
     open(next.conflict ? { kind: "conflict", path: next.path, checkout: tab.checkout } : { kind: "diff", path: next.path, checkout: tab.checkout });
     // In this tab's place, so going through the files does not pile up tabs.
