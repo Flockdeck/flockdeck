@@ -256,7 +256,7 @@ export function General() {
       )}
 
       <h3>Local history</h3>
-      <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
+      <p class="muted">Earlier versions of the text files in your projects, kept on this machine. Open one from a file's tab menu or the file tree.</p>
       <Select
         label="Keep versions for"
         value={String(h.keepDays)}

@@ -40,7 +40,7 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
-  assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
+  assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on box/);
 });
 
 test("a Claude Code too old to run is said before New session, with claude update, signed in or not", () => {
@@ -201,7 +201,7 @@ test("on the phone with no project, Sessions says so and its button goes to Star
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Start session"), "no session form before a project");
   // Review sends the reader to Start too.
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-tabs button")].find((b) => b.textContent === "Review")!.click());
-  await until(() => /Open a folder of code/.test(view.root.textContent!));
+  await until(() => /Open one in Start/.test(view.root.textContent!));
   await settled(() => button(view.root, "Open a project").click());
   await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
 });

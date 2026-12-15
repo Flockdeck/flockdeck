@@ -21,7 +21,7 @@ export function errorText(e: unknown, machine: string): string {
   if (code === "forbidden" && /\bwatch/i.test(message ?? "")) return ownerOnly;
   // The host logged what failed under the id in detail; the log is where to look.
   if (code === "internal")
-    return `Something went wrong on ${machine}. Try again. If it happens again, the host log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
+    return `Something went wrong on ${machine}. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
   // The host's "this computer" is itself: from another device, the person's own is meant.
   if (code === "forbidden" && message === atThisComputer) return `Only a window on ${machine} itself can do this`;
   // An error of the window's own is already worded for the person.

@@ -90,7 +90,7 @@ export class Buffers {
   /** The files whose save was stopped by the connection going, to save once it is back. */
   #unsent = new Set<string>();
 
-  constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the host")) {
+  constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the machine")) {
     this.#transport = transport;
     this.#say = say;
     // A save the lost connection stopped goes once it is back, over the version it was made on.

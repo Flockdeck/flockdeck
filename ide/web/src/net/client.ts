@@ -246,7 +246,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       const have = kept ? `,"have":${JSON.stringify(kept.digest)}` : "";
       const payload = utf8(`{"id":${id},"method":${JSON.stringify(method)}${p === undefined ? "" : `,"params":${p}`}${have}}`);
       // The host reads no larger frame, and closes the connection on one.
-      if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the host at once"));
+      if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the machine at once"));
       const again = () => {
         answers.delete(key);
         return request(link, method, params);
@@ -286,7 +286,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     else if (msg.same) {
       // Read again from the text, so no one shares the object with its next caller.
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
-      else p.reject(new HostError("internal", "The reply from the host was lost. Try again."));
+      else p.reject(new HostError("internal", "The reply from the machine was lost. Try again."));
     } else if (msg.patch) {
       // Used only once it is what the host has, written as the host checks it:
       // a patch that went wrong anywhere reads the whole answer instead.

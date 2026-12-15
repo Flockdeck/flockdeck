@@ -102,7 +102,7 @@ test("a configuration's env file and variables are edited in its dialog and show
   const d = dialog(view.root);
   // What the command can do besides run is said as it is typed.
   assert.match(d.textContent!, /It can be debugged\. Only a go test, node --test, vitest or pytest command runs in the test runner\./);
-  assert.ok(field(d, "Folder to run in, inside the checkout"));
+  assert.ok(field(d, "Folder to run in, from the top of the project"));
   await settled(() => typeIn(field(d, "Env file in this folder"), ".env"));
   await settled(() => typeIn(field(d, "Environment variables, one NAME=value a line"), "PORT=8080\nnot a line"));
   assert.ok(d.textContent!.includes("Line 2 is not NAME=value"));

@@ -13,8 +13,8 @@ test("a Watch device's refusal and a host fault say what happened; any other hos
     [new HostError("forbidden", "this can only be done on this computer"), "Only a window on build-01 itself can do this"],
     [new HostError("forbidden", "pairing by email can be turned on only at this computer"), "Pairing by email can be turned on only at this computer"],
     // A fault says what to do next, and the id to find it by in the log.
-    [new HostError("internal", "panic", "a1b2c3d4"), "Something went wrong on build-01. Try again. If it happens again, the host log, under Settings, Help and logs, has error a1b2c3d4"],
-    [new HostError("internal", "panic"), "Something went wrong on build-01. Try again. If it happens again, the host log, under Settings, Help and logs, says what failed"],
+    [new HostError("internal", "panic", "a1b2c3d4"), "Something went wrong on build-01. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, has error a1b2c3d4"],
+    [new HostError("internal", "panic"), "Something went wrong on build-01. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, says what failed"],
     [new HostError("conflict", "The branch moved"), "The branch moved"],
     // Log-style and sentence-style host messages read the same.
     [new HostError("not_found", "that session is gone"), "That session is gone"],

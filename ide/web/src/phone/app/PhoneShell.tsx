@@ -428,7 +428,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; badge?: ComponentChil
 export function linkWord(offline: boolean, remote: boolean, host: string): string {
   if (offline) return "offline";
   if (remote) return "encrypted";
-  return host === "localhost" || host === "[::1]" || host.startsWith("127.") ? "this computer" : "this network";
+  return host === "localhost" || host === "[::1]" || host.startsWith("127.") ? "this machine" : "this network";
 }
 
 /** The data-focus-key of the control target is in, if any. */

@@ -106,7 +106,7 @@ export function tabTitle(app: Controller, tab: Tab): TabTitle {
     case "settings":
       return { title: "Settings" };
     case "log":
-      return { title: "Host log" };
+      return { title: "Flockdeck log" };
     case "pane":
       return { title: paneNames[tab.pane] };
   }

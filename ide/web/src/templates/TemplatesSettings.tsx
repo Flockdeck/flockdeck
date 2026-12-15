@@ -50,7 +50,7 @@ export function TemplatesSettings() {
       <h3>Live templates</h3>
       <p class="muted">
         Type a template's abbreviation and press Tab to write it. Tab and Shift+Tab then move between its fields. In a template, <code>{"${1:name}"}</code> is a field with
-        the text it starts with, and <code>{"${}"}</code> is where the caret ends. Your templates are kept on the host, and one of yours comes before the editor's own.
+        the text it starts with, and <code>{"${}"}</code> is where the caret ends. Your templates are kept on the machine, and one of yours comes before the editor's own.
       </p>
       {unreadable && <p class="muted">Your templates file could not be read and was moved to {unreadable}.</p>}
       {mine.length > 0 && (

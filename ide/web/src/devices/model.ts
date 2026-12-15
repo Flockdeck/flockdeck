@@ -47,13 +47,13 @@ export const emailPairingText = (on: boolean, machine: string): string =>
 
 /** What raising a device paired by email is called, and why only the computer can. */
 export const compareThenOwner = "Compare codes, then make Owner";
-export const ownerAtComputer = "A device paired by email is made an Owner at the computer";
-export const confirmAtComputer = "A device paired by email is confirmed at the computer";
+export const ownerAtComputer = "A device paired by email is made an Owner at the machine";
+export const confirmAtComputer = "A device paired by email is confirmed at the machine";
 /** How a device paired by email is marked until its safety code is compared at the computer. */
 export const addedByEmail = "added by email";
 
 /** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
-export const turnOnAtComputer = "Turn this on at the computer";
+export const turnOnAtComputer = "Turn this on at the machine";
 
 export { inDesktopWindow } from "../app/inwindow.ts";
 

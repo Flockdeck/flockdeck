@@ -182,7 +182,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         kind: "confirm",
         title: `Merge ${visible(shown.branch)} into ${visible(shown.into)}?`,
         text: "",
-        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer", checks),
+        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this machine", checks),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         ...(removable && {
           check: {

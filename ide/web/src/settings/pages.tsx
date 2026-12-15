@@ -156,7 +156,7 @@ export const pages: {
     label: "Help and logs",
     page: lazy(() => import("./Help.tsx").then((m) => m.Help)),
     keptBy: "host",
-    settings: ["Help", "What's new", "Host log", "Check this computer", "Install Flockdeck on another machine"],
-    aliases: { "Host log": ["logs", "errors", "diagnostics"], "What's new": ["release notes", "changelog"], "Check this computer": ["doctor", "troubleshoot"] },
+    settings: ["Help", "What's new", "Flockdeck log", "Check this machine", "Install Flockdeck on another machine"],
+    aliases: { "Flockdeck log": ["logs", "errors", "diagnostics", "host log"], "What's new": ["release notes", "changelog"], "Check this machine": ["doctor", "troubleshoot", "computer"] },
   },
 ];

@@ -492,11 +492,11 @@ test("the limits are the host's, and the computer's is said only when it is the 
   const all = [...mine, { ...session("far"), projectId: "q" }, ...others];
   const helpers8 = [...["a", "b", "c"].map((id) => helper(id, "lead")), ...others.map((o) => helper(o.id, "far"))];
   const lead = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 })[0]!;
-  assert.match(nodeLine(lead, "manager"), /, 8 of 8 helpers on this computer, the most at once: another starts when one is ended$/);
+  assert.match(nodeLine(lead, "manager"), /, 8 of 8 helpers on this machine, the most at once: another starts when one is ended$/);
   // At its own limit too, its own is said: that one names what to end.
   assert.match(nodeLine(tree(all, helpers8, "p", { perSession: 3, onComputer: 8 })[0]!, "manager"), /3 of 3 helpers running/);
   // One fewer on the computer, nothing.
-  assert.doesNotMatch(nodeLine(tree(all, helpers8.slice(0, 7), "p", { perSession: 4, onComputer: 8 })[0]!, "manager"), /on this computer/);
+  assert.doesNotMatch(nodeLine(tree(all, helpers8.slice(0, 7), "p", { perSession: 4, onComputer: 8 })[0]!, "manager"), /on this machine/);
 });
 
 test("on the desk a helper moved to a local model says so in Team, and loses the mark when it moves back", { timeout: 20000 }, async (t) => {

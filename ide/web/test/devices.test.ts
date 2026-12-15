@@ -224,7 +224,7 @@ test("Allow pairing by email shows the host's setting, turns it off and on, and 
   assert.doesNotMatch(view.root.querySelector(".devices-email")!.textContent!, /only at this computer/, "a later success clears the error");
 });
 
-test("a device paired by email is made an Owner at the computer only with the fingerprint of the code compared", async (t) => {
+test("a device paired by email is made an Owner at the machine only with the fingerprint of the code compared", async (t) => {
   const host = new FakeHost();
   const d = host.emailDevice("Pixel");
   const app = deskController(createClient(host.connect), memoryStorage());
@@ -250,7 +250,7 @@ test("a device paired by email is made an Owner at the computer only with the fi
   assert.equal(host.devices[0]!.needsCode, undefined, "the code counts as compared");
 });
 
-test("a device paired by email is listed as added by email until it is confirmed at the computer, and stays Watch", async (t) => {
+test("a device paired by email is listed as added by email until it is confirmed at the machine, and stays Watch", async (t) => {
   const host = new FakeHost();
   const d = host.emailDevice("Pixel");
   const app = deskController(createClient(host.connect), memoryStorage());

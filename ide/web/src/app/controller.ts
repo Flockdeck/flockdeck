@@ -497,7 +497,7 @@ export class Controller {
 
   get machine(): string {
     const c = this.state.conn;
-    return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this computer");
+    return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this machine");
   }
   #machine: string | undefined;
   /** Whether the window reaches its host from another device, through the relay. */
@@ -1477,14 +1477,14 @@ export class Controller {
           (r) => r.projects.find((p) => p.id === s.projectId),
           () => undefined,
         );
-    if (!known) return this.say(`Open the project folder again to reach ${s.name}.`);
+    if (!known) return this.say(`Open the project again to reach ${s.name}.`);
     this.store.set({
       dialog: {
         kind: "confirm",
         title: `Reopen ${known.name}?`,
-        text: `${s.name} runs in a project that was closed. Opening its folder again brings its sessions back.`,
+        text: `${s.name} runs in a project that was closed. Opening it again brings its sessions back.`,
         facts: [["Folder", known.root]],
-        action: "Reopen folder",
+        action: "Reopen project",
         busy: "Opening...",
         run: async () => {
           const error = await this.openProject(known.root);
@@ -1767,7 +1767,7 @@ export class Controller {
         dialog: {
           kind: "confirm",
           title: `Close ${name}?`,
-          text: `Still running: ${what}. If you keep them running, they are there when you reopen the folder.`,
+          text: `Still running: ${what}. If you keep them running, they are there when you reopen the project.`,
           action: "Close, keep running",
           busy: "Closing...",
           run: () => unsaved(remove),
