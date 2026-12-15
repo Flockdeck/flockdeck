@@ -674,3 +674,34 @@ func TestASessionStartedAgainAsTheHostStopsIsLeftToTheNextHost(t *testing.T) {
 		t.Errorf("the next host started %v", got)
 	}
 }
+
+// A session whose folder was removed while it ran, as by git worktree remove
+// or by hand, is not started in a folder that is gone: after an unexpected
+// end it is left stopped, saying why, and a restart by hand is refused,
+// saying why, where both said only that Claude could not be started.
+func TestASessionWhoseFolderIsGoneIsNotStartedInIt(t *testing.T) {
+	f := newFixtureAt(t, filepath.Join(t.TempDir(), "tree"))
+	if err := os.Mkdir(f.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.reviveAfter = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{Name: "in a removed tree"})
+	started(t, f.Manager, s.ID)
+	if err := os.RemoveAll(f.root); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.started[0].code = 1
+	f.terms.started[0].Close()
+	want := "Flockdeck did not start this session again: its folder is gone."
+	waitFor(t, "the notice", func() bool { return f.get(t, s.ID).Notice == want })
+	if n := f.terms.launches(); n != 1 {
+		t.Fatalf("%d launches, want only the first", n)
+	}
+	_, err := f.Restart(context.Background(), s.ID)
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeNotFound || pe.Message != "its folder is gone" {
+		t.Fatalf("the restart gave %v", err)
+	}
+	if n := f.terms.launches(); n != 1 {
+		t.Fatalf("%d launches after the restart, want only the first", n)
+	}
+}

@@ -467,6 +467,13 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		defer m.mu.Unlock()
 		s.busy = false
 	}
+	// Its folder may have been removed while it ran, by git worktree remove
+	// or by hand. It is not started in one that is gone, which only says that
+	// Claude could not be started.
+	if !isDir(s.Checkout) {
+		release()
+		return proto.Session{}, api.Errorf(proto.CodeNotFound, "its folder is gone")
+	}
 	exe, err := m.program(ctx)
 	if err != nil {
 		release()

@@ -108,8 +108,6 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 		// Started by hand meanwhile, so it runs already.
 	case !m.projectOpen(s.ProjectID):
 		why = "its project is closed"
-	case !isDir(s.Checkout):
-		why = "its folder is gone"
 	default:
 		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
 			if ctx.Err() != nil {
