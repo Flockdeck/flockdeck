@@ -611,3 +611,25 @@ test("a merge the project folder blocks leads to its changes, and one blocked by
     assert.equal(blockedInFolder({ ...host.merge, ...own }), false, own.blocked);
   assert.ok(blockedInFolder({ ...host.merge, blocked: "A merge is already under way in main; commit it or abort it first." }));
 });
+
+test("a rebase of a worktree that stops on conflicts opens the worktree's Changes at the first one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push({ path: checkout, branch: "side", behind: 2, ahead: 1 });
+  host.merge = { ...host.merge, conflicts: ["a.txt"] };
+  host.stopOn = ["a.txt"];
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const v = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout }), h(Dialogs, {})]));
+  t.after(() => v.unmount());
+  const rebase = () => [...v.root.querySelectorAll("button")].find((b) => b.textContent === "Rebase onto main...");
+  await until(() => !!rebase());
+  await settled(() => rebase()!.click());
+  await settled(() => button(v.root.querySelector<HTMLElement>('[role="dialog"]')!, "Rebase").click());
+  await until(() => app.state.checkout === checkout);
+  assert.ok(app.paneShown("changes"));
+  const conflicts = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "conflict");
+  assert.deepEqual(conflicts.map((x) => [x.kind === "conflict" && x.path, x.kind === "conflict" && x.checkout]), [["a.txt", checkout]]);
+});
