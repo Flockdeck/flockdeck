@@ -33,6 +33,7 @@ Sessions:
   count it; the Show filter has it while any session may be stuck.
 - A session's tab says "may be stuck" or "exited".
 - Team shows the helper-limit line only on sessions that start helpers.
+- The Team tool window can show every open project's team.
 
 Local models:
 
