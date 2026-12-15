@@ -13,6 +13,7 @@ import { whyHostCannot } from "../app/hostcaps.ts";
 import { anthropicId, providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
 import { queuedLost } from "./actions.ts";
+import { betweenTurns } from "../limits/model.ts";
 
 export { pickIn } from "./pick.ts";
 import type { Picked } from "./pick.ts";
@@ -47,16 +48,22 @@ export function removePlan(picked: readonly Session[]): Plan {
   return { apply: picked.filter(exited), left: leftOut([[running, "still runs: end it instead", "still run: end them instead"]]) };
 }
 
-/** Moving starts a session again on to; one that has exited, or is on to already, stays. */
+/**
+ * Moving starts a session again on to. One that has exited, or is on to
+ * already, stays; so does one in a turn, as Move back waits for it, since a
+ * move would cut the turn short.
+ */
 export function movePlan(picked: readonly Session[], to: string, toName: string): Plan {
   const on = (s: Session) => (s.provider || anthropicId) === to;
   const gone = picked.filter(exited);
   const there = picked.filter((s) => !exited(s) && on(s));
+  const rest = picked.filter((s) => !exited(s) && !on(s));
   return {
-    apply: picked.filter((s) => !exited(s) && !on(s)),
+    apply: rest.filter(betweenTurns),
     left: leftOut([
       [gone, "has exited", "have exited"],
       [there, `is on ${toName} already`, `are on ${toName} already`],
+      [rest.filter((s) => !betweenTurns(s)), "is in a turn: it can move once its turn ends", "are in a turn: they can move once their turns end"],
     ]),
   };
 }
@@ -146,7 +153,7 @@ export function PickedBar(p: { ids: readonly string[]; set: Dispatch<StateUpdate
               confirmEach(
                 app,
                 moving,
-                { title: `Move ${n(moving)} to ${toName}?`, text: "Each starts again there and resumes its conversation. A running turn is lost.", action: "Move sessions", busy: "Moving...", failed: "was not moved" },
+                { title: `Move ${n(moving)} to ${toName}?`, text: "Each starts again there and resumes its conversation.", action: "Move sessions", busy: "Moving...", failed: "was not moved" },
                 (s) => app.transport.call("sessions.moveTo", { id: s.id, provider: to }),
                 clear,
               )

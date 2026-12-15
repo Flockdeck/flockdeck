@@ -42,9 +42,10 @@ test("each action takes the picked sessions it fits and names the others with wh
   const remove = removePlan(list);
   assert.deepEqual(remove.apply.map((s) => s.name), ["Docs", "Old"]);
   assert.equal(remove.left, "Lead and Bench still run: end them instead.");
-  const move = movePlan(list, "loc", "Local");
-  assert.deepEqual(move.apply.map((s) => s.name), ["Lead"]);
-  assert.equal(move.left, "Docs and Old have exited. Bench is on Local already.");
+  // A move waits for the turn to end, as Move back does: one in a turn, working or waiting on you, stays.
+  const move = movePlan([...list, session("Ask", { state: "waiting" }), session("Out", { state: "limited" })], "loc", "Local");
+  assert.deepEqual(move.apply.map((s) => s.name), ["Out"]);
+  assert.equal(move.left, "Docs and Old have exited. Bench is on Local already. Lead and Ask are in a turn: they can move once their turns end.");
   assert.equal(movePlan([list[0]!], "anthropic", "Anthropic").left, "Lead is on Anthropic already.");
 });
 
@@ -86,14 +87,14 @@ test("Ctrl+click and Shift+click pick rows with a count, End asks once for the r
   await until(() => !view.root.querySelector(".session-picked"));
 });
 
-test("Remove from list is off with the running ones named, and Move takes only those on another provider", async (t) => {
+test("Remove from list is off with the running ones named, and Move takes only those between turns", async (t) => {
   const { host, app, view, click } = await desk(t);
   await click("Lead", { ctrlKey: true });
-  await click("Docs", { ctrlKey: true });
+  await click("Bench", { ctrlKey: true });
   await until(() => !!view.root.querySelector(".session-picked"));
   const remove = button(view.root, "Remove from list...");
   assert.ok(isOff(remove));
-  assert.equal(remove.getAttribute("title"), "Lead and Docs still run: end them instead.");
+  assert.equal(remove.getAttribute("title"), "Lead and Bench still run: end them instead.");
 
   const to = view.root.querySelector<HTMLSelectElement>(".session-picked select")!;
   assert.ok(isOff(button(view.root, "Move...")), "a provider is chosen first");
@@ -103,12 +104,13 @@ test("Remove from list is off with the running ones named, and Move takes only t
   });
   await settled(() => button(view.root, "Move...").click());
   const d = confirmDialog(app);
-  assert.equal(d.title, "Move 2 sessions to Local?");
-  assert.equal(d.note, undefined);
+  assert.equal(d.title, "Move 1 session to Local?");
+  assert.equal(d.text, "Bench. Each starts again there and resumes its conversation.");
+  assert.equal(d.note, "Left out: Lead is in a turn: it can move once its turn ends.");
   await d.run();
   assert.deepEqual(
-    host.calls.filter((c) => c.method === "sessions.moveTo").map((c) => c.params.provider),
-    ["loc", "loc"],
+    host.calls.filter((c) => c.method === "sessions.moveTo").map((c) => [c.params.id, c.params.provider]),
+    [[host.sessions.find((s) => s.name === "Bench")!.id, "loc"]],
   );
 });
 
