@@ -230,3 +230,17 @@ test("a failed push says why in plain words, and offers Pull, then push only whe
   assert.match(text(), /The remote has commits you do not have\. Pull them, then push\./);
   assert.ok(button(view.root, "Pull, then push"));
 });
+
+test("Ctrl+Enter from the changed files goes to the commit message, past each row's Tab stops", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change, { ...change, path: "b.txt" }]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const row = view.root.querySelector<HTMLButtonElement>(".change-path")!;
+  row.focus();
+  await settled(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })));
+  assert.equal(document.activeElement?.getAttribute("aria-label"), "Commit message");
+  assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 0, "it does not commit from the list");
+});

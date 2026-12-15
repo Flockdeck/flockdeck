@@ -75,6 +75,7 @@ export function ChangesTool() {
   // message or a status read that leaves a row as it was does not draw it again.
   const on = useRef(noHandlers);
   const list = useRef<HTMLDivElement>(null);
+  const messageBox = useRef<HTMLTextAreaElement>(null);
   const rowWindow = useRef<WindowControl>(undefined);
   // Typing a name moves to the file, drawn or not.
   const [typing] = useState(() => new TypeAhead());
@@ -215,7 +216,16 @@ export function ChangesTool() {
   return (
     <>
       {header}
-      <div class="tool-body changes-list" ref={list}>
+      {/* From the files, the key that commits goes to the message first: each row has several Tab stops. */}
+      <div
+        class="tool-body changes-list"
+        ref={list}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || !messageBox.current || messageBox.current.disabled) return;
+          e.preventDefault();
+          messageBox.current.focus();
+        }}
+      >
         {menu.node}
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
@@ -280,6 +290,7 @@ export function ChangesTool() {
       </div>
       <div class="tool-foot commit">
         <textarea
+          ref={messageBox}
           class="input"
           rows={1}
           aria-label="Commit message"
