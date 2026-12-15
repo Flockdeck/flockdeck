@@ -5,12 +5,12 @@ import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { onFilesChanged } from "../../compare/follow.ts";
-import { useLoad } from "../../app/load.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey } from "../../files/buffers.ts";
 import { useUnsaved } from "../../files/held.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
 import { useMask } from "../../search/mask.ts";
+import { useFileNames } from "../../search/names.ts";
 import { MaskField } from "../../search/MaskField.tsx";
 import { ProjectPick } from "./ProjectPick.tsx";
 import { visible } from "../../app/text.ts";
@@ -34,12 +34,11 @@ export function Search(p: {
   const [mask, setMask] = useMask(projectId);
 
   // A failed read shows no names, and the text search still works. Changes
-  // on disk read the names again once a search needs them.
-  const names = useLoad(
-    () => app.transport.call("files.names", { projectId: projectId!, checkout: "" }).then((r) => r.paths, () => []),
-    [projectId],
-    { skip: !projectId, paused: !query, follow: (again) => [onFilesChanged(app.transport, projectId, "", again)] },
-  ).value;
+  // on disk read an older host's names again once a search needs them.
+  const names = useFileNames(app, projectId, "", query, typingPause, {
+    paused: !query,
+    follow: (again) => [onFilesChanged(app.transport, projectId, "", again)],
+  }).value;
 
   useEffect(() => {
     if (!projectId || !query) return setFound(undefined);
