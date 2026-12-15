@@ -7,6 +7,7 @@ import { addNotice, type Notice } from "../notify/recent.ts";
 import { hostHas } from "./hostcaps.ts";
 import { shared } from "./reads.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
+import { announce } from "./spoken.ts";
 import { limitedText } from "../limits/text.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
@@ -239,6 +240,8 @@ export class Controller {
   #offs: (() => void)[] = [];
   /** The sessions the session notice on screen names, and when a system notification last showed. */
   #burst: Burst | undefined;
+  /** What was last told a screen reader of sessions on screen. */
+  #spoken: Burst | undefined;
   #lastAlert: number | undefined;
   /** The sessions the notification out now stands for, by the state it told of. */
   #alerted = new Map<string, string>();
@@ -762,6 +765,11 @@ export class Controller {
         this.store.set({
           toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
         });
+      } else if (visible) {
+        // On screen it needs no notice, but a screen reader may be reading
+        // another part of the window: it is told, those of a burst in one.
+        const b = (this.#spoken = joinBurst(this.#spoken, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
+        announce(b.ids.length > 1 ? burstText(b) : text);
       }
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       // One system notification for a burst: the text is the same each time.
