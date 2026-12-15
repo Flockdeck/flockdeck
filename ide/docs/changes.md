@@ -18,6 +18,10 @@ Accessibility:
 - Keyboard shortcuts names Shift+F10 or the Menu key, the tab strip's
   arrows, and Delete for tabs and bookmarks.
 
+Performance:
+
+- The desktop window's first load is 141.5 to 134.1 KB compressed.
+
 ## v1.0.35 (15 December 2026)
 
 Search:
