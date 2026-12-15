@@ -19,6 +19,8 @@ Views:
 - Team says when it cannot read what was returned to a helper.
 - On the phone, the devices list and Review's file changes show a
   failed read with Try again.
+- The phone's Queue, pairing's safety code and a manager are
+  explained where they first appear; Options says "your settings".
 - Git views in a folder without git offer Create a git repository.
 - Branches without a filter say "No remote branches." and "No tags.";
   empty filters offer Clear filter or Show all sessions.
@@ -29,7 +31,8 @@ Team:
 - A finished helper's tab says its answer went back to the manager,
   and offers Review its branch.
 - The Team tool's summary has Show in Team.
-- Review's empty Checks explains a check and offers Create checks.json.
+- Review's empty Checks explains a check and offers Create checks.json,
+  which makes the file in the project folder.
 - The spawn question says when a helper works on its manager's files.
 
 Undo:
@@ -50,6 +53,7 @@ Accessibility:
   watch row, moves the focus to the nearest control left.
 - Keyboard shortcuts names Shift+F10 or the Menu key, the tab strip's
   arrows, and Delete for tabs and bookmarks.
+- A screen reader reads a session's state once.
 
 Fixes:
 
