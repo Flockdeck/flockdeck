@@ -71,6 +71,14 @@ func TestACommitOfWhatIsStagedLeavesOtherStagedFilesStaged(t *testing.T) {
 	}
 	if staged := git(t, work, "diff", "--cached", "--name-only"); staged != "other.txt" {
 		t.Errorf("staged after the commit: %q", staged)
+	}	// The file taken whole is clean after: the checkout's index has what was
+	// committed, and git status shows neither a staged undo nor a change.
+	if st := git(t, work, "status", "--porcelain", "--", "whole.txt"); st != "" {
+		t.Errorf("whole.txt after the commit: %q", st)
+	}
+	// Only other.txt is staged (above), and only f.txt's unstaged hunk is left.
+	if unstaged := git(t, work, "diff", "--name-only"); unstaged != "f.txt" {
+		t.Errorf("unstaged after the commit: %q", unstaged)
 	}
 }
 
@@ -92,5 +100,27 @@ func TestAnAmendOfWhatIsStagedKeepsTheUnstagedChange(t *testing.T) {
 	}
 	if committed := git(t, work, "show", "HEAD:f.txt"); !strings.HasPrefix(committed, "FIRST\n") || strings.Contains(committed, "LAST") {
 		t.Errorf("committed:\n%s", committed)
+	}
+}
+
+// A commit of what is staged that git refuses leaves the checkout's index as
+// it was: a chosen file with nothing staged is not left staged.
+func TestARefusedCommitOfWhatIsStagedLeavesTheIndexAsItWas(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	write(t, work, "whole.txt", "one\n")
+	commitAll(t, work, "file")
+	twoHunks(t, work, "f.txt")
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "whole.txt", "two\n")
+	write(t, work, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n")
+	before := git(t, work, "diff", "--cached")
+	if _, err := CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "refused", "", false); err == nil {
+		t.Fatal("the hook's refusal was not reported")
+	}
+	if after := git(t, work, "diff", "--cached"); after != before {
+		t.Errorf("staged before:\n%s\nafter:\n%s", before, after)
 	}
 }

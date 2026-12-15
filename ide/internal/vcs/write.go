@@ -254,13 +254,12 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, err
 		}
 	}
-	toStage := changes
-	if ofIndex {
-		// What is staged goes as it is; a file with nothing staged goes whole.
-		toStage = slices.DeleteFunc(slices.Clone(changes), staged)
-	}
-	if err := stage(dir, toStage); err != nil {
-		return res, err
+	// A commit of the index stages in its copy (commitOfIndex), and leaves
+	// the checkout's index as it was should the commit fail.
+	if !ofIndex {
+		if err := stage(dir, changes); err != nil {
+			return res, err
+		}
 	}
 	// The message goes in a file: stdin carries the paths, and a command line
 	// has room for neither.
@@ -308,6 +307,13 @@ func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, chang
 		return gitFailed(err)
 	}
 	defer done()
+	// What is staged goes as it is; a file with nothing staged goes whole.
+	whole := slices.DeleteFunc(slices.Clone(changes), staged)
+	if spec := specs(whole, addable); spec != "" {
+		if err := gitx.WriteIndexIn(dir, index, spec, onStdin("add", "--all")...); err != nil {
+			return gitFailed(err)
+		}
+	}
 	chosen := map[string]bool{}
 	for _, c := range changes {
 		chosen[c.Path], chosen[c.From] = true, c.From != ""
@@ -331,7 +337,16 @@ func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, chang
 	if amend {
 		args = append(args, "--amend")
 	}
-	return gitx.WriteIndexIn(dir, index, "", args...)
+	if err := gitx.WriteIndexIn(dir, index, "", args...); err != nil {
+		return err
+	}
+	// The files taken whole are in the checkout's index as committed, as git
+	// commit --only leaves them: from the new commit, so a write since stays
+	// unstaged.
+	if spec := specs(whole, func(proto.Change, string) bool { return true }); spec != "" {
+		return gitFailed(gitx.WriteIndex(dir, spec, onStdin("restore", "--source=HEAD", "--staged")...))
+	}
+	return nil
 }
 
 // unresolved refuses a commit of changes that hold a merge conflict.
