@@ -48,6 +48,7 @@ func TestEachCheckSaysWhatItFound(t *testing.T) {
 		{"data folder read-only", DataFolder{fakeFolder{path: "/data", writable: errFake, private: true}}, []line{{proto.DoctorFail, "/data cannot be written"}}},
 		{"data folder open to others", DataFolder{fakeFolder{path: "/data"}}, []line{{proto.DoctorWarn, "other users can open /data"}}},
 		{"data folder permissions unread", DataFolder{fakeFolder{path: "/data", permissions: errFake}}, []line{{proto.DoctorWarn, "could not be read"}}},
+		{"data folder with a file moved aside", DataFolder{fakeFolder{path: "/data", private: true, aside: []string{"/data/sessions.json.damaged-1"}}}, []line{{proto.DoctorOK, "/data"}, {proto.DoctorWarn, "moved aside: /data/sessions.json.damaged-1"}}},
 
 		{"disk roomy", DiskSpace{roomy}, []line{{proto.DoctorOK, "50.0 GB free"}}},
 		{"disk low", DiskSpace{fakeFolder{free: 3 << 30}}, []line{{proto.DoctorWarn, "3.0 GB free"}}},

@@ -146,15 +146,34 @@ type Folder interface {
 	Private() (bool, error)
 	// Free is the space left on its drive, in bytes.
 	Free() (uint64, error)
+	// SetAside is the state files that could not be read and were moved aside
+	// as the host started.
+	SetAside() ([]string, error)
 }
 
 // DataFolder checks that the host can write its data folder and that others
-// cannot read it.
+// cannot read it, and names the state files the host moved aside because it
+// could not read them.
 type DataFolder struct{ Folder Folder }
 
 func (DataFolder) Name() string { return "Data folder" }
 
 func (d DataFolder) Run(context.Context) []proto.DoctorCheck {
+	checks := d.access()
+	aside, err := d.Folder.SetAside()
+	switch {
+	case err != nil:
+	case len(aside) == 1:
+		checks = append(checks, warn(d.Name(), "a file could not be read and was moved aside: "+aside[0],
+			"Flockdeck started without it. Open it if you need what it held, then delete it."))
+	case len(aside) > 1:
+		checks = append(checks, warn(d.Name(), fmt.Sprintf("%d files could not be read and were moved aside: %s", len(aside), strings.Join(aside, ", ")),
+			"Flockdeck started without them. Open them if you need what they held, then delete them."))
+	}
+	return checks
+}
+
+func (d DataFolder) access() []proto.DoctorCheck {
 	name := d.Name()
 	path := d.Folder.Path()
 	if err := d.Folder.Writable(); err != nil {
