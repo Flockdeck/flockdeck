@@ -47,8 +47,11 @@ export interface GitOptions {
   mode?: PullMode;
 }
 
-// Changes that arrive together are read once.
+// Changes that arrive together are read once. While they keep coming, as
+// when agents write, the status is read at most once every statusGap: each
+// read runs git on the host. The last change is always read.
 const statusDelay = 250;
+const statusGap = 2000;
 
 /** The commit being written and git's last words, as they are for a checkout just opened. */
 
@@ -72,6 +75,7 @@ export interface GitWindow {
 export class Git {
   #w: GitWindow;
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
+  #lastRead = -Infinity;
 
   constructor(w: GitWindow) {
     this.#w = w;
@@ -96,11 +100,24 @@ export class Git {
   }
 
   refreshStatusSoon(): void {
-    clearTimeout(this.#statusTimer);
-    this.#statusTimer = setTimeout(() => void this.refreshStatus(), statusDelay);
+    if (this.#statusTimer !== undefined) return;
+    const wait = Math.max(statusDelay, this.#lastRead + statusGap - Date.now());
+    this.#statusTimer = setTimeout(() => void this.refreshStatus(), wait);
+  }
+
+  /**
+   * The user saved, came back to the window or opened a review: a read that
+   * waits is made now, and the next change is read without the gap.
+   */
+  statusNow(): void {
+    this.#lastRead = -Infinity;
+    if (this.#statusTimer !== undefined) void this.refreshStatus();
   }
 
   async refreshStatus(): Promise<void> {
+    clearTimeout(this.#statusTimer);
+    this.#statusTimer = undefined;
+    this.#lastRead = Date.now();
     const { store, transport } = this.#w;
     const { projectId, checkout } = this.#at();
     if (!projectId) return;

@@ -517,6 +517,7 @@ export class Controller {
     }
     const saved = await this.buffers.save(key);
     if (saved && b) this.#desk?.saved(b.ref.projectId);
+    if (saved) this.statusNow();
     return saved;
   }
 
@@ -918,6 +919,11 @@ export class Controller {
   #readOpenAgain(): void {
     this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
     for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
+  }
+
+  /** Reads git's status without waiting out the gap kept while agents write: the user is looking. */
+  statusNow(): void {
+    void this.#gitOf().then((g) => g.statusNow());
   }
 
   refreshStatus(): Promise<void> {
