@@ -8,6 +8,25 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.32 (15 December 2026)
+
+Search:
+
+- Git's actions, found by their synonyms too (save, sync, history,
+  switch).
+- Actions that cannot run now are dimmed, with why.
+- The last 20 actions chosen come first.
+- Keyboard shortcuts lists every key, Find in terminal among them.
+
+Git repositories:
+
+- Create a git repository in Changes and the phone's Review (protocol
+  minor 12).
+- Worktrees in a folder without git says what it needs, not git's
+  error.
+- With nothing committed, a new session works in the project folder
+  and says why.
+
 ## v1.0.31 (15 December 2026)
 
 Commits:
