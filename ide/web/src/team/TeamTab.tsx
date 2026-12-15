@@ -1,8 +1,8 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
+import { Button, Placeholder, Segmented, TextArea, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -14,7 +14,7 @@ import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, projectTeams, teamRows, teamSummary, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import "./team.css";
@@ -229,9 +229,15 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
 type DrawnNode = Node & { dot: Dot; cost: string; provider: string | undefined };
 
 
+/** The team of one open project, as drawn. */
+type ProjectTeam = { id: string; name: string; nodes: DrawnNode[] };
+
+const sameTeams = (a: readonly ProjectTeam[], b: readonly ProjectTeam[]) => a.length === b.length && a.every((t, i) => t.id === b[i]!.id && t.name === b[i]!.name && sameNodes(t.nodes, b[i]!.nodes));
+
 /**
- * The roles of a project and the nodes of its team. Drawn again when a node
- * changes, not for every session's event: most sessions are not in a team.
+ * The roles of the open project, and the team of each open project that has
+ * one, nodes the open project's. Drawn again when a node changes, not for
+ * every session's event: most sessions are not in a team.
  */
 function useNodes() {
   const app = useApp();
@@ -240,22 +246,26 @@ function useNodes() {
   const read = useRoles([team], app.watchOnly);
   // Until the roles are read, none is known to start helpers, nor known not to.
   const roles = read ?? [];
-  const nodes = useSelect(
+  const teams = useSelect(
     app.store,
-    (st): DrawnNode[] => {
-      if (!projectId) return [];
+    (st): ProjectTeam[] => {
       const sessions = st.sessions ?? [];
-      return tree(sessions, team?.helpers ?? [], projectId, team).map((n) => {
-        const s = sessions.find((x) => x.id === n.id);
-        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)), provider: s?.provider };
-      });
+      return projectTeams(sessions, team?.helpers ?? [], st.projects ?? [], team).map((t) => ({
+        id: t.project.id,
+        name: t.project.name,
+        nodes: t.nodes.map((n) => {
+          const s = sessions.find((x) => x.id === n.id);
+          return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)), provider: s?.provider };
+        }),
+      }));
     },
-    sameNodes,
+    sameTeams,
   );
+  const nodes = teams.find((t) => t.id === projectId)?.nodes ?? [];
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
   // The tree is drawn from the sessions: until they are read, no helper is known to be missing.
   const sessionsRead = useSelect(app.store, (st) => st.sessions !== undefined);
-  return { team, roles, rolesRead: read !== undefined, sessionsRead, nodes, roleName, projectId };
+  return { team, roles, rolesRead: read !== undefined, sessionsRead, nodes, teams, roleName, projectId };
 }
 
 /** The sessions whose ended helpers are shown, not folded, what opens or folds them, and what opens them. */
@@ -284,13 +294,20 @@ function FoldRow(p: { fold: Extract<TeamRow, { fold: unknown }>["fold"]; class: 
 
 const noManagerText = 'No role can start helpers. Edit a role under Roles and tick "Can start helpers".';
 
-/** The Team tool window. Arrows move in it. */
+/**
+ * The Team tool window. Arrows move in it. Once another open project has a
+ * team too, it shows every project's team at once, each under its name.
+ */
 export function TeamTool() {
   const app = useApp();
   useAppPick("conn");
   const nodeMenu = useNodeMenu();
-  const { nodes, roleName, sessionsRead } = useNodes();
+  const { nodes, teams, roleName, sessionsRead, projectId } = useNodes();
   const [open, toggle] = useOpenFolds();
+  const [every, setEvery] = useState(false);
+  const others = teams.some((t) => t.id !== projectId);
+  const all = every && others;
+  const shown: ProjectTeam[] = all ? teams : [{ id: projectId ?? "", name: "", nodes }];
   const summary = teamSummary(nodes);
   const lines = useRef<HTMLDivElement>(null);
   useRoving(lines, ".team-line");
@@ -302,10 +319,23 @@ export function TeamTool() {
     <>
       <ToolHeader title="Team" />
       {nodeMenu.node}
+      {others && (
+        <div class="tool-bar tool-bar-start">
+          <Segmented
+            label="Show"
+            value={all ? "all" : "this"}
+            onChange={(v) => setEvery(v === "all")}
+            options={[
+              { value: "this", label: "This project" },
+              { value: "all", label: `All projects ${teams.length}` },
+            ]}
+          />
+        </div>
+      )}
       <div class="tool-body" ref={lines} onKeyDown={arrows}>
-        {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
+        {!all && nodes.length === 0 && <NoHelpers read={sessionsRead} />}
         {/* A row opens its session; the helpers' answers and branches are in the Team tab. */}
-        {summary && (
+        {!all && summary && (
           <div class="session-line">
             <p class="muted team-summary ellipsis">{summary}</p>
             <span class="grow" />
@@ -314,26 +344,43 @@ export function TeamTool() {
             </Button>
           </div>
         )}
-        {teamRows(nodes, open).map((r) =>
-          "fold" in r ? (
-            <FoldRow key={`fold-${r.fold.parent}`} fold={r.fold} class="row team-line" style={{ paddingLeft: `${10 + 16 * r.fold.depth}px` }} onToggle={toggle} />
-          ) : (
-            <button
-              key={r.node.id}
-              type="button"
-              class="row team-line"
-              data-key={r.node.id}
-              style={{ paddingLeft: `${10 + 16 * r.node.depth}px` }}
-              // An ended helper has no session to open: Team shows what it returned.
-              title={r.node.open ? undefined : "Show it in Team"}
-              onClick={() => (r.node.open ? app.openSession(r.node.id) : app.showTeamNode(r.node.id))}
-              onContextMenu={(e) => nodeMenu(e, r.node.id)}
-            >
-              <StateDot state={r.node.dot} />
-              <span class="ellipsis">{[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}</span>
-            </button>
-          ),
-        )}
+        {shown.map((t) => (
+          <Fragment key={t.id}>
+            {all && (
+              <div class="session-line team-project">
+                <h3 class="group-head ellipsis">{t.name}</h3>
+                <span class="muted ellipsis">{teamSummary(t.nodes)}</span>
+                <span class="grow" />
+                {t.id !== projectId && (
+                  <Button small variant="link" label={`Switch to ${t.name}`} onClick={() => app.switchProject(t.id)}>
+                    Switch to
+                  </Button>
+                )}
+              </div>
+            )}
+            {teamRows(t.nodes, open).map((r) =>
+              "fold" in r ? (
+                <FoldRow key={`fold-${r.fold.parent}`} fold={r.fold} class="row team-line" style={{ paddingLeft: `${10 + 16 * r.fold.depth}px` }} onToggle={toggle} />
+              ) : (
+                <button
+                  key={r.node.id}
+                  type="button"
+                  class="row team-line"
+                  data-key={r.node.id}
+                  style={{ paddingLeft: `${10 + 16 * r.node.depth}px` }}
+                  // An ended helper has no session to open: Team shows what it returned.
+                  title={r.node.open ? undefined : "Show it in Team"}
+                  // A session opens in its own project; an ended helper is shown in its project's Team.
+                  onClick={() => (r.node.open ? app.openSession(r.node.id) : app.switchProject(t.id, () => app.showTeamNode(r.node.id)))}
+                  onContextMenu={(e) => nodeMenu(e, r.node.id)}
+                >
+                  <StateDot state={r.node.dot} />
+                  <span class="ellipsis">{[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}</span>
+                </button>
+              ),
+            )}
+          </Fragment>
+        ))}
       </div>
       <div class="tool-foot tool-foot-ruled">
         <OwnerButton variant="primary" onClick={() => app.open({ kind: "newSession" })}>
