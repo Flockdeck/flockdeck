@@ -16,6 +16,7 @@ const since = {
   findFiles: 7,
   pushFocus: 8,
   stagedCommit: 11,
+  gitInit: 12,
 } as const;
 
 export type HostFeature = keyof typeof since;
@@ -40,6 +41,7 @@ const doing = {
   typedAnswers: "answer in your own words",
   providers: "run sessions on another provider",
   answers: "answer several questions from here",
+  gitInit: "make this folder a git repository",
 } satisfies Partial<Record<HostFeature, string>>;
 
 /** Why the host cannot do what feature needs, or undefined when it can. */

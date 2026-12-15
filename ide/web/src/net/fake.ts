@@ -724,6 +724,7 @@ export class FakeHost {
     };
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 12 && method === "vcs.init") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 7 && method === "files.find") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
@@ -1593,6 +1594,12 @@ export class FakeHost {
         if (!p.amend || this.ahead === 0) this.ahead++;
         return { commit: this.head };
       }
+      case "vcs.init":
+        if (!this.notGit) throw new HostError("conflict", "this folder is already in a git repository");
+        this.notGit = false;
+        // A new repository has nothing committed.
+        this.head = "";
+        return {};
       case "vcs.lastCommit":
         return {
           id: this.head,
