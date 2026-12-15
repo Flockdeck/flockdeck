@@ -60,7 +60,7 @@ test("a session continues on its project's provider when that is another, else o
   assert.equal(continueChoices([anthropic], undefined).first, undefined);
 });
 
-test("a session that ran out asks before it moves: Continue locally resumes it on the provider, Wait leaves it", async (t) => {
+test("a session that ran out asks before it moves: Continue on the provider picked resumes it there, Wait leaves it", async (t) => {
   const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
   const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   t.after(() => view.unmount());
@@ -74,8 +74,19 @@ test("a session that ran out asks before it moves: Continue locally resumes it o
 
   const again = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   t.after(() => again.unmount());
-  await until(() => again.root.textContent!.includes("Continue locally"));
-  await settled(() => button(again.root, "Continue locally").click());
+  await until(() => again.root.textContent!.includes("Continue on Local"));
+  // The button names the provider picked, a service as well as a local one.
+  const pick = (id: string) =>
+    settled(() => {
+      const label = [...again.root.querySelectorAll("label")].find((l) => l.textContent === "Continue on")!;
+      const field = again.root.querySelector<HTMLSelectElement>(`[id="${label.getAttribute("for")}"]`)!;
+      field.value = id;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await pick("svc");
+  assert.ok(button(again.root, "Continue on Service"));
+  await pick("loc");
+  await settled(() => button(again.root, "Continue on Local").click());
   await until(() => host.calls.some((c) => c.method === "sessions.moveTo"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.moveTo")!.params, { id: s.id, provider: "loc" });
   await until(() => host.sessions[0]!.provider === "loc" && host.sessions[0]!.movedFrom === "anthropic");

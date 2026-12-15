@@ -44,7 +44,7 @@ export function LimitChoice(p: LimitNoticeProps) {
             busyLabel={moving.busy ? "Starting..." : undefined}
             onClick={() => void moving.run(() => app.transport.call("sessions.moveTo", { id: s.id, provider: to! }))}
           >
-            {list.length === 1 ? `Continue on ${name}` : "Continue locally"}
+            {`Continue on ${name}`}
           </OwnerButton>
         )}
         <Button small onClick={() => setWaiting(true)}>
