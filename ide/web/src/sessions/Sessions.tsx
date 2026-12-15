@@ -28,14 +28,16 @@ import { ownerOnly } from "../devices/model.ts";
 import { useNow } from "../app/now.ts";
 import { keepGrouping, readGrouping } from "./grouping.ts";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
+import type { Picked } from "./pick.ts";
 
 interface RowHandlers {
-  open(id: string): void;
+  click(e: MouseEvent, id: string): void;
+  pick(id: string, how: { run?: boolean; add?: boolean; from?: string }): void;
   menu(e: Event, s: Session): void;
 }
 
 /** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
-const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; where?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; where?: string; offline: boolean; selected?: boolean; picked?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
   const s = p.session;
   const clashes = useSelect(app.forecast.store, (f) => {
@@ -45,18 +47,25 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
   return (
     <button
       type="button"
-      class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
+      class={"row list-row session-row" + (p.selected ? " is-selected" : "") + (p.picked ? " is-picked" : "")}
       data-key={s.id}
       data-menu-key={s.id}
       aria-current={p.selected ? "true" : undefined}
       // A helper sits a step in under the session that started it, a few steps at most; its line names that session.
       style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${Math.min(p.depth, maxIndent) * 16}px)` } : undefined}
-      onClick={() => p.on.current.open(s.id)}
+      onClick={(e) => p.on.current.click(e, s.id)}
       onContextMenu={(e) => p.on.current.menu(e, s)}
+      // Space picks the row, as in a file list; Enter opens it.
+      onKeyUp={(e) => e.key === " " && e.preventDefault()}
       onKeyDown={(e) => {
+        if (e.key === " ") {
+          e.preventDefault();
+          return p.on.current.pick(s.id, { add: true });
+        }
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        const next = arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        if (next && e.shiftKey) p.on.current.pick(next.dataset.key!, { run: true, from: s.id });
       }}
     >
       <StateDot state={dot(s)} />
@@ -64,6 +73,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {s.name}
         <ProviderBadge id={s.provider} />
         {s.pinned && <span class="muted"> (pinned)</span>}
+        {p.picked && <span class="sr">, selected</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
       <span class={s.state === "waiting" || mayBeStuck(s) ? "list-line is-waiting" : s.state === "exited" && !s.resuming ? "list-line is-bad" : "list-line"}>
@@ -351,13 +361,21 @@ export function SessionsTool() {
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
   useRoving(list, ".session-row");
-  const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
+  // Several picked, for the actions of PickedBar; a plain click opens one and lets them go.
+  const [picks, setPicks] = useState<Picked>(none);
+  // The rules load with PickedBar, at the first pick.
+  const choose: RowHandlers["pick"] = (id, how) => void loadBar().then((m) => setPicks((was) => m.pickIn(list.current!, was, id, how)));
+  const on = useCurrent<RowHandlers>({
+    click: (e, id) => (e.ctrlKey || e.metaKey || e.shiftKey ? choose(id, { run: e.shiftKey, add: e.ctrlKey || e.metaKey }) : (setPicks(none), app.openSession(id))),
+    pick: choose,
+    menu: (e, s) => menu.open(e, sessionMenu(app, s)),
+  });
   const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
   const offline = conn.status !== "connected";
   // Grouped by state, a row names its project when more than one is open.
   const where = (s: Session) => (grouping === "state" && projects.length > 1 ? projectName(s) : undefined);
   const row = ({ s, depth }: { s: Session; depth: number }) => (
-    <LiveSessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} on={on} />
+    <LiveSessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} picked={picks.ids.includes(s.id)} on={on} />
   );
   const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
@@ -413,6 +431,7 @@ export function SessionsTool() {
           </div>
         </div>
       )}
+      {picks.ids.length > 0 && <PickedBar ids={picks.ids} clear={() => setPicks(none)} />}
       <div class="tool-body" ref={list} onFocusIn={menu.hold}>
         {view === "earlier" ? (
           <Earlier />
@@ -476,6 +495,10 @@ export function SessionsTool() {
 }
 
 // The phone's card for a request, loaded the first time Needs you has a prompt to answer.
+const none: Picked = { ids: [] };
+// One loader for the bar and the rules of picking, which it holds.
+const loadBar = () => import("./PickedBar.tsx");
+const PickedBar = lazy(() => loadBar().then((m) => m.PickedBar));
 const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.RequestCard));
 
 export function NeedsYou() {
