@@ -38,6 +38,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const queueing = useAppPick("queueing").queueing === sessionId;
   const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
   const image = useSessionAttach();
+  const said = useSaidOnChange(s ? heardState(s) : "");
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -52,7 +53,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <ProviderBadge id={s.provider} />
           <span class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
           {/* Said as the state changes, so that a session that starts waiting is heard, and not at each tool it runs. */}
-          <Announce text={heardState(s)} />
+          <Announce text={said} />
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.open(e, sessionMenu(app, s))}>
@@ -243,4 +244,25 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
       )}
     </div>
   );
+}
+
+/**
+ * text while it is news: nothing at first, since the state is on the line
+ * beside it and would be read twice, then a change for a few seconds, long
+ * enough to be read out.
+ */
+function useSaidOnChange(text: string): string {
+  const first = useRef(text);
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (text === first.current) return;
+    // The state the session is first read with is not news.
+    const before = first.current;
+    first.current = text;
+    if (before === "") return;
+    setSaid(text);
+    const quiet = setTimeout(() => setSaid(""), 5000);
+    return () => clearTimeout(quiet);
+  }, [text]);
+  return said;
 }

@@ -175,8 +175,27 @@ test("a working session is heard as working, not at each tool it runs, and heard
   t.after(() => app.dispose());
   await until(() => app.state.sessions !== undefined);
   const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: m.id })));
-  assert.match(html, /<p role="status" class="sr">working<\/p>/);
+  // The state is on the line; the live region stays empty until it changes, so it is not read twice.
+  assert.match(html, /<p role="status" class="sr"><\/p>/);
   assert.match(html, /class="session-state muted">working: Bash</);
+  assert.equal(html.match(/>working/g)?.length, 1);
+});
+
+test("a session tab says its state once, on the line, and a change in the live region", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const m = host.addSession(p.id, "Moves", { state: "idle" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions !== undefined);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: m.id })));
+  t.after(() => view.unmount());
+  await settled();
+  const region = () => view.root.querySelector(".session-head [role=status]")!.textContent;
+  assert.equal(region(), "");
+  host.setSession(m.id, { state: "waiting", waitingFor: "question" });
+  await until(() => region() !== "");
+  assert.match(region()!, /^waiting/);
 });
 
 test("the toolbar's project and branch pickers say what they are and that they open a menu", () => {
@@ -192,7 +211,7 @@ test("a session's state is said as it changes, and an ended session offers Resum
   const app = deskController(createClient(host.connect), memoryStorage());
   await until(() => app.state.sessions !== undefined);
   const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
-  assert.match(html, /<p role="status" class="sr">exited<\/p>/);
+  assert.match(html, /<p role="status" class="sr"><\/p>/);
   assert.equal(html.match(/>Resume</g)?.length, 1);
   app.dispose();
 });
