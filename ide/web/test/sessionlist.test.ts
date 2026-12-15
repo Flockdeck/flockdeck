@@ -716,3 +716,17 @@ test("Start session waits for an attached image to upload, so the session starts
   await until(() => host.calls.some((c) => c.method === "sessions.start"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.start")!.params.images, ["/tmp/images/shot.png"]);
 });
+
+test("a session stopped at its usage limit waits for you everywhere its dot says so: the Waiting group, the count and Next waiting", async () => {
+  const { stateGroups, waitingCount, nextWaiting } = await import("../src/sessions/model.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const limited = host.addSession(p.id, "Prunes", { state: "limited", stateSince: "2026-12-05T09:00:00Z" });
+  const asking = host.addSession(p.id, "Grafts", { state: "waiting", waitingFor: "permission", stateSince: "2026-12-05T10:00:00Z" });
+  host.addSession(p.id, "Waters", { state: "working" });
+  const sessions = host.sessions;
+  const group = stateGroups(sessions, [p]).find((g) => g.state === "waiting")!;
+  assert.deepEqual(group.list.map((s) => s.name), ["Prunes", "Grafts"], "longest waiting first, and the limited one is listed");
+  assert.equal(waitingCount(sessions), 2);
+  assert.equal(nextWaiting(sessions, asking.id, 1)?.id, limited.id);
+});
