@@ -42,6 +42,8 @@ Local models:
 - Move back moves only sessions between turns.
 - A model download says how long it has left, and KV cache type has
   a hint.
+- Download model is off until Ollama is installed, and Flockdeck looks
+  for Ollama again with no restart.
 
 Fixes:
 
