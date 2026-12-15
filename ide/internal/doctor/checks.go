@@ -376,5 +376,5 @@ func (b Background) Run(context.Context) []proto.DoctorCheck {
 		return []proto.DoctorCheck{ok(b.Name(), "all running")}
 	}
 	return []proto.DoctorCheck{fail(b.Name(), "stopped after failing again and again: "+strings.Join(stopped, ", "),
-		"Restart Flockdeck to start it again, and send the host log to support.")}
+		"Restart Flockdeck to start it again, and send the Flockdeck log to support.")}
 }
