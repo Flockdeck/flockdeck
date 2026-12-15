@@ -28,3 +28,18 @@ func TestAFullDiskInGitIsSaidPlainly(t *testing.T) {
 		t.Errorf("another failure: code %s, want git", pe.Code)
 	}
 }
+
+// TestARefusedFileInGitIsNamedPlainly covers git refused a file by the
+// system: its own words were the message, with the path buried in them.
+func TestARefusedFileInGitIsNamedPlainly(t *testing.T) {
+	for out, want := range map[string]string{
+		"error: open(\"src/a.txt\"): Permission denied\nerror: unable to index file 'src/a.txt'": "git was not allowed to use src/a.txt. Check its permissions, then try again.",
+		"fatal: Unable to create '/r/.git/index.lock': Permission denied":                        "git was not allowed to use /r/.git/index.lock. Check its permissions, then try again.",
+		"fatal: cannot write: Permission denied":                                                 "git was not allowed to use a file of the repository. Check the permissions of its files and .git folder, then try again.",
+	} {
+		var pe *proto.Error
+		if !errors.As(gitFailed(errors.New(out)), &pe) || pe.Message != want || pe.Detail == "" {
+			t.Errorf("%q: got %+v, want %q with git's words as the detail", out, pe, want)
+		}
+	}
+}
