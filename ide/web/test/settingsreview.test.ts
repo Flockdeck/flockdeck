@@ -260,3 +260,22 @@ test("a typed setting says once it is saved, until typed in again, and the js-de
   assert.ok(words(view.root).includes("Saved. The next debug session uses js-debug-adapter from the PATH."));
   assert.ok(host.calls.some((c) => c.method === "settings.set"));
 });
+
+test("a page's Restore defaults puts its host settings back, says every device has them, and Undo puts them back", async (t) => {
+  const { app, host, done } = await fakeDesk();
+  t.after(done);
+  await app.saveSettings({ terminal: { fontSize: 16, scrollback: 50000, cursor: "bar", cursorBlink: false } });
+  app.setScreenReader(true);
+  const view = await mount(h(App.Provider, { value: app }, h(TerminalPage, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("select"));
+  await settled(() => button(view.root, "Restore this page's defaults").click());
+  await until(() => host.settings.terminal.fontSize === 12.5);
+  assert.deepEqual(host.settings.terminal, { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true });
+  assert.equal(app.state.screenReader, true, "each device's own stays as it is");
+  await until(() => words(view.root).includes(`Defaults restored, on every device that reaches ${app.machine}.`));
+  assert.equal(button(view.root, "Restore this page's defaults").title, "These are the defaults");
+  await settled(() => button(view.root, "Undo").click());
+  await until(() => host.settings.terminal.fontSize === 16);
+  assert.deepEqual(host.settings.terminal, { fontSize: 16, scrollback: 50000, cursor: "bar", cursorBlink: false });
+});
