@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h, render } from "preact";
 import { deskController } from "./deskapp.ts";
+import { HostError } from "../src/net/transport.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
@@ -551,4 +552,25 @@ test("a branch name that would reorder itself is shown with the character spelle
   assert.ok(dialog(view.root).textContent!.includes("Delete the branch fix\\u{202e}dlo?"));
   await settled(() => button(dialog(view.root), "Delete").click());
   assert.deepEqual(sent(host, "vcs.branchDelete").map((p) => p.name), ["fix‮dlo"]);
+});
+
+test("a checkout git refuses over uncommitted changes offers to stash them and check out", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  // The first switch is refused as git refuses it; the one after the stash goes through.
+  const call = app.transport.call.bind(app.transport);
+  let refused = false;
+  app.transport.call = (async (method: string, params: unknown) => {
+    if (method === "vcs.switch" && !refused) {
+      refused = true;
+      throw new HostError("git", "git switch failed", "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\nPlease commit your changes or stash them before you switch branches.");
+    }
+    return call(method as never, params as never);
+  }) as typeof app.transport.call;
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "idea").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Stash your changes and check out idea?"));
+  await settled(() => button(dialog(view.root), "Stash and check out").click());
+  await until(() => host.branch === "idea");
+  assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["Before checking out idea"]);
 });
