@@ -172,7 +172,7 @@ func (d *Desk) Sessions(all []proto.Session) {
 		if s.StuckLong {
 			d.stuck[s.ID] = true
 		}
-		if s.State == proto.StateWaiting || s.StuckLong {
+		if needsYou(s) {
 			d.waiting = append(d.waiting, s)
 		}
 		if !first && d.notable(old[s.ID], oldStuck[s.ID], s) {
@@ -207,8 +207,16 @@ func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
 	}
 }
 
+// needsYou is whether a session waits for the person: one that waits, one
+// that ran out of Claude usage and asks whether to go on locally or wait, and
+// one marked as maybe stuck for ten minutes, which only they can end.
+func needsYou(s proto.Session) bool {
+	return s.State == proto.StateWaiting || s.State == proto.StateLimited || s.StuckLong
+}
+
 // notable reports whether a change of state is one to notify of: a session
-// that starts waiting or has been marked as maybe stuck for ten minutes, or,
+// that starts waiting or runs out of usage, or has been marked as maybe stuck
+// for ten minutes, or,
 // when asked for, one that finishes its turn, which for a helper is asked for
 // unless turned off.
 func (d *Desk) notable(was proto.SessionState, wasStuck bool, s proto.Session) bool {
@@ -218,8 +226,8 @@ func (d *Desk) notable(was proto.SessionState, wasStuck bool, s proto.Session) b
 		return false
 	case s.StuckLong:
 		return !wasStuck
-	case is == proto.StateWaiting:
-		return was != proto.StateWaiting
+	case is == proto.StateWaiting || is == proto.StateLimited:
+		return was != is
 	case was == proto.StateWorking && (is == proto.StateIdle || is == proto.StateFinished):
 		return d.prefs.Finished || d.prefs.Helpers && s.ParentID != ""
 	}
