@@ -13,6 +13,7 @@ import (
 	"github.com/jmwri/flockdeck/internal/procstat"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
+	"github.com/jmwri/flockdeck/internal/tail"
 )
 
 // Find returns the path of the ollama program: on PATH first, then where
@@ -47,7 +48,7 @@ type serveProcess struct {
 	cmd    *exec.Cmd
 	tree   *proctree.Tree
 	exited chan struct{}
-	output *tail
+	output *tail.Writer
 	once   sync.Once
 }
 
@@ -55,7 +56,7 @@ type serveProcess struct {
 func startServe(program string, env []string) (*serveProcess, error) {
 	cmd := exec.Command(program, "serve")
 	cmd.Env = env
-	out := &tail{}
+	out := &tail.Writer{Size: tailSize}
 	cmd.Stdout, cmd.Stderr = out, out
 	sysproc.NoWindow(cmd)
 	tree, err := proctree.Start(cmd)
@@ -91,7 +92,7 @@ func (p *serveProcess) exitError() error {
 	if p.cmd.ProcessState != nil {
 		msg += " (" + p.cmd.ProcessState.String() + ")"
 	}
-	if last := p.output.String(); last != "" {
+	if last := lastLine(p.output.String()); last != "" {
 		msg += ": " + last
 	}
 	return errors.New(msg)
@@ -99,28 +100,6 @@ func (p *serveProcess) exitError() error {
 
 // tailSize is how much of the server's output is kept for error messages.
 const tailSize = 2048
-
-// tail keeps the last tailSize bytes written to it.
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (t *tail) Write(b []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf = append(t.buf, b...)
-	if over := len(t.buf) - tailSize; over > 0 {
-		t.buf = append(t.buf[:0], t.buf[over:]...)
-	}
-	return len(b), nil
-}
-
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return lastLine(string(t.buf))
-}
 
 // lastLine is the last line of out with text on it.
 func lastLine(out string) string {

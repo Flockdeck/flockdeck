@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/jmwri/flockdeck/internal/procstat"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
+	"github.com/jmwri/flockdeck/internal/tail"
 )
 
 // Options configures a Manager. A zero field takes the default noted beside it.
@@ -303,8 +303,8 @@ func (m *Manager) begin(s *server, program string, args []string, settings map[s
 		return
 	}
 	cmd.Stdin, cmd.Stdout = inR, outW
-	tail := &tailWriter{}
-	cmd.Stderr = tail
+	stderr := &tail.Writer{Size: 2048}
+	cmd.Stderr = stderr
 	cmd.WaitDelay = 2 * time.Second
 	tree, err := proctree.Start(cmd)
 	inR.Close()
@@ -335,7 +335,7 @@ func (m *Manager) begin(s *server, program string, args []string, settings map[s
 		p.tree.End(cmd.Process, p.reaped, 3*time.Second)
 		p.rpc.close()
 		outR.Close()
-		m.exited(s, gen, err, tail.String())
+		m.exited(s, gen, err, stderr.String())
 	}()
 	go m.initialize(s, gen, p, program)
 }
@@ -583,26 +583,4 @@ func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, 
 		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 	}
 	return true, len(changes) > 0
-}
-
-// tailWriter keeps the end of what a server wrote to stderr, for the log.
-type tailWriter struct {
-	mu sync.Mutex
-	b  []byte
-}
-
-func (w *tailWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.b = append(w.b, p...)
-	if len(w.b) > 2048 {
-		w.b = append(w.b[:0], w.b[len(w.b)-2048:]...)
-	}
-	return len(p), nil
-}
-
-func (w *tailWriter) String() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return strings.TrimSpace(string(w.b))
 }
