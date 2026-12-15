@@ -21,6 +21,14 @@ Local models:
   minute at most.
 - The desk's Team shows a helper's provider badge.
 
+Flockdeck Remote:
+
+- Machine-only refusals say "Only a window on <machine> itself can do
+  this".
+- A save made as the connection drops is saved once it is back.
+- Remote tabs are titled "<machine> · Flockdeck".
+- The Remote chip says on hover that clicking it leaves.
+
 Fixes:
 
 - When git does not answer, the forecast, merge order and merge
