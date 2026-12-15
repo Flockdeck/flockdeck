@@ -106,6 +106,16 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   let replay = replayGate(Infinity); // until the attach says how much
   let opened = false;
   let views = 0;
+  // Over the relay a terminal in no view takes no output: holding a chunk
+  // holds its credit, so the host stops after one window. Past that it keeps
+  // only the latest output for this device, which arrives once it is shown.
+  let inView: { promise: Promise<void>; resolve: () => void } | undefined;
+  const outOfView = () => {
+    if (!app.transport.remote || inView) return;
+    let resolve = () => {};
+    inView = { promise: new Promise<void>((r) => (resolve = r)), resolve };
+  };
+  outOfView();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
 
@@ -250,12 +260,19 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
               write();
             });
           });
-        // A quiet window writes nothing to xterm until it is shown: holding a
-        // chunk holds its credit, so the host stops sending once the stream's
-        // window is full, and goes on once the chunk is written.
+        // A quiet window, or a remote terminal in no view, writes nothing to
+        // xterm until it is shown: holding a chunk holds its credit, so the
+        // host stops sending once the stream's window is full, and goes on
+        // once the chunk is written.
+        const waiting = () => inView?.promise ?? app.whenShown();
+        const shown = async (wait: Promise<void>, chunk: Uint8Array): Promise<void> => {
+          await wait;
+          const again = waiting();
+          return again ? shown(again, chunk) : show(chunk);
+        };
         s.onData((chunk) => {
-          const shown = app.whenShown();
-          return shown ? shown.then(() => show(chunk)) : show(chunk);
+          const wait = waiting();
+          return wait ? shown(wait, chunk) : show(chunk);
         });
         watchStreamEnd(s, () => disposed || stream !== s, {
           // The tab stays until it is closed, so it says why nothing answers.
@@ -289,6 +306,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     term,
     mount(container) {
       views++;
+      inView?.resolve();
+      inView = undefined;
       container.appendChild(element);
       if (!opened) {
         term.open(element);
@@ -321,7 +340,10 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         observer.disconnect();
         clearTimeout(timer);
         element.remove();
-        if (--views === 0) hidden();
+        if (--views === 0) {
+          outOfView();
+          hidden();
+        }
       };
     },
     shown: () => views > 0,

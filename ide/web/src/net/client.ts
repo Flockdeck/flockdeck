@@ -37,6 +37,8 @@ interface ClientOptions {
   quietSeconds?: number;
   /** How long that question is given before the connection counts as lost. */
   probeSeconds?: number;
+  /** The connection reaches the host over the relay, as from a phone. */
+  remote?: boolean;
 }
 
 /** A reconnect policy that is told how long each connection lasted. */
@@ -475,6 +477,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   open();
 
   return {
+    remote: options.remote ?? false,
     get state() {
       return state;
     },

@@ -6,7 +6,8 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { quietAfter, whileHidden } from "../src/app/hidden.ts";
 import { tick } from "../src/app/now.ts";
-import { createClient } from "../src/net/client.ts";
+import { createClient, type Connect } from "../src/net/client.ts";
+import { StreamWindow } from "../../proto/ts/proto.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { terminal } from "../src/term/terminals.ts";
@@ -82,6 +83,31 @@ test("a quiet window's terminal takes no output until it is shown, then all of i
   app.whenShown = () => undefined;
   show();
   await until(() => text().includes("while away"));
+});
+
+// A phone that looked at a session and went back to the list was still sent
+// all of its output, and that of each other session it had looked at.
+test("over the relay, a terminal in no view takes one window of output, and goes on once it is shown", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  let received = 0;
+  const connect: Connect = (handlers) => host.connect({ ...handlers, message: (b) => ((received += b.length), handlers.message(b)) });
+  const app = deskController(createClient(connect, { remote: true }), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.conn.status === "connected");
+  const held = terminal(app, s.termId!, "claude");
+  const box = document.createElement("div");
+  document.body.append(box);
+  held.mount(box)();
+  await new Promise<void>((r) => held.onReady(r));
+  const before = received;
+  for (let k = 0; k < 64; k++) host.output(s.termId!, `${k}\r\n`.padEnd(16 * 1024, "x"));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(received - before < StreamWindow + 16 * 1024, `${received - before} bytes while in no view`);
+  const unmount = held.mount(box);
+  t.after(unmount);
+  await until(() => received - before >= 64 * 16 * 1024);
 });
 
 test("held views draw nothing as the store changes, then once when let go, while plain listeners hear each change", async (t) => {
