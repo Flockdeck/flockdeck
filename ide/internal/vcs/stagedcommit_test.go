@@ -117,6 +117,10 @@ func TestARefusedCommitOfWhatIsStagedLeavesTheIndexAsItWas(t *testing.T) {
 	}
 	write(t, work, "whole.txt", "two\n")
 	write(t, work, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n")
+	// git runs a hook only if it is executable, except on Windows.
+	if err := os.Chmod(filepath.Join(work, ".git", "hooks", "pre-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	before := git(t, work, "diff", "--cached")
 	if _, err := CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "refused", "", false); err == nil {
 		t.Fatal("the hook's refusal was not reported")
