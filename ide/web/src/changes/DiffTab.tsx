@@ -143,15 +143,21 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     const some = byHunk[hunk] ?? [];
     const run = async () => {
       acted.current = { n: hunk, was: diff, action, lines: some.length, side };
-      await app.transport.call("vcs.hunk", {
-        projectId: projectId!,
-        checkout: tab.checkout,
-        path: tab.path,
-        action,
-        hunk,
-        version: diff.version ?? "",
-        ...(some.length > 0 ? { lines: some } : {}),
-      });
+      try {
+        await app.transport.call("vcs.hunk", {
+          projectId: projectId!,
+          checkout: tab.checkout,
+          path: tab.path,
+          action,
+          hunk,
+          version: diff.version ?? "",
+          ...(some.length > 0 ? { lines: some } : {}),
+        });
+      } catch (e) {
+        // Not done: the next diff drawn is not said to be its result.
+        acted.current = undefined;
+        throw e;
+      }
       await app.refreshStatus();
     };
     if (action !== "revert") return void app.attempt(run);

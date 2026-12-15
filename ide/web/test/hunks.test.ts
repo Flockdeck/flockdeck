@@ -211,3 +211,18 @@ test("after a hunk is staged, what was staged and what is left is said", { timeo
   await settled();
   assert.equal(app.state.toast?.text, "Staged a hunk of a.txt. 2 hunks left to stage.");
 });
+
+test("a stage that fails is not said to be done when the diff later changes for another reason", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change(".", "M"));
+  host.failing.add("vcs.hunk");
+  const stage = [...view.root.querySelectorAll<HTMLButtonElement>(".diff-hunk button")].filter((b) => b.textContent === "Stage");
+  await settled(() => stage[0]!.click());
+  await settled();
+  assert.match(app.state.toast?.text ?? "", /busy/, "the failure is said");
+  // The file is written to elsewhere, and the diff is read again.
+  host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+c\n");
+  await app.refreshStatus();
+  await until(() => [...view.root.querySelectorAll(".diff-hunk button")].filter((b) => b.textContent === "Stage").length === 1);
+  await settled();
+  assert.doesNotMatch(app.state.toast?.text ?? "", /^Staged/);
+});
