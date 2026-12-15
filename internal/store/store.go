@@ -319,10 +319,18 @@ func backOff(delay time.Duration) time.Duration {
 // used to be: the saves just past it were not slow, they were lost, and a lost
 // save is a workspace the user does not get back.
 func renameWithRetry(src, dst string) error {
+	return WhileHeld(func() error { return os.Rename(src, dst) })
+}
+
+// WhileHeld runs replace, a rename over a file, again for as long as the
+// contention budget allows while something else holds the file: on Windows
+// the other instance, the virus scanner or the search indexer. Any other
+// failure comes back at once.
+func WhileHeld(replace func() error) error {
 	deadline := time.Now().Add(contentionBudget)
 	delay := time.Millisecond
 	for {
-		err := os.Rename(src, dst)
+		err := replace()
 		if err == nil {
 			return nil
 		}
