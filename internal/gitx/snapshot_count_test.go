@@ -57,8 +57,9 @@ func TestTheGitProcessesOfCopyingAPaneAreTheOnesTheDocsSay(t *testing.T) {
 	t.Cleanup(func() { copyIndexFn = old })
 	copyIndexFn = func(from, to string) error { return os.ErrPermission }
 	got, err = snapshotCommands(t, repo, wt["wa"], true)
-	if err != nil || len(got) != 16 {
-		t.Errorf("index rebuilt from HEAD: %d processes (%v), err %v, want 16", len(got), got, err)
+	// The configuration was asked about by the first copy, and is kept.
+	if err != nil || len(got) != 15 {
+		t.Errorf("index rebuilt from HEAD: %d processes (%v), err %v, want 15", len(got), got, err)
 	}
 	// A sparse checkout is refused before the submodules are looked for.
 	gitRun(t, wt["wc"], "config", "core.sparseCheckout", "true")

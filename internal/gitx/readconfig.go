@@ -3,8 +3,6 @@ package gitx
 import (
 	"context"
 	"fmt"
-	"sync"
-	"time"
 )
 
 // Reading a checkout is not harmless either. To say whether a tracked file changed,
@@ -56,26 +54,19 @@ func (e *ConfigUnreadableError) Unwrap() error { return e.Err }
 // *UnsafeConfigError is a *ConfigUnreadableError: the configuration could not be
 // read, which callers must treat as not safe.
 //
-// The answer holds for readConfigTTL, so that the several git calls of one read pass
-// ask once. It is a check at one moment: a process control among cooperating
-// agents, not protection against an agent that writes the config between the
-// check and the read.
+// git is asked again only once the configuration files have changed (see
+// keptConfig), so the several git calls of one read pass ask once, and an edit
+// is seen by the next check. It is a check at one moment: a process control
+// among cooperating agents, not protection against an agent that writes the
+// config between the check and the read.
 func UnsafeReadConfig(ctx context.Context, dir string) error {
-	if recentReadConfig(dir) {
-		return nil
-	}
-	if err := unsafeConfig(ctx, dir, unsafeReadKeys); err != nil {
-		return err // not kept: a refusal, or a read that failed, is asked again
-	}
-	keepReadConfig(dir)
-	return nil
+	return unsafeConfig(ctx, dir, unsafeReadKeys)
 }
 
 // UnsafeWriteConfig is UnsafeReadConfig for a command that writes the working
 // tree, merges or commits: checking out a branch, merging, rebasing,
 // cherry-picking, stashing. It also refuses the settings that run a program
-// only then. Git LFS's standard filters are let through as for a read. Nothing
-// is kept: these are rare, and each is asked about.
+// only then. Git LFS's standard filters are let through as for a read.
 func UnsafeWriteConfig(ctx context.Context, dir string) error {
 	return unsafeConfig(ctx, dir, unsafeWriteKeys)
 }
@@ -93,36 +84,4 @@ func unsafeConfig(ctx context.Context, dir, pattern string) error {
 		}
 	}
 	return nil
-}
-
-// readConfigTTL is how long a clean answer of UnsafeReadConfig is kept. A refusal is
-// asked again each time, so that taking the setting away reads the checkout at once.
-// Tests that change a configuration and ask again set it to zero.
-var readConfigTTL = 2 * time.Second
-
-var (
-	readConfigMu   sync.Mutex
-	readConfigSeen = map[string]time.Time{}
-)
-
-func recentReadConfig(dir string) bool {
-	if readConfigTTL <= 0 {
-		return false
-	}
-	readConfigMu.Lock()
-	defer readConfigMu.Unlock()
-	at, ok := readConfigSeen[dir]
-	return ok && time.Since(at) <= readConfigTTL
-}
-
-func keepReadConfig(dir string) {
-	if readConfigTTL <= 0 {
-		return
-	}
-	readConfigMu.Lock()
-	defer readConfigMu.Unlock()
-	if len(readConfigSeen) > 256 {
-		clear(readConfigSeen)
-	}
-	readConfigSeen[dir] = time.Now()
 }

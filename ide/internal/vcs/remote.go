@@ -36,7 +36,10 @@ func Pull(ctx context.Context, dir string, mode proto.PullMode) (proto.PullResul
 	// starts an operation, so none may be under way.
 	check := writesFiles
 	if mode != "" {
-		check = startsOperation
+		check = func(ctx context.Context, dir string) error {
+			_, err := startsOperation(ctx, dir)
+			return err
+		}
 	}
 	if err := check(ctx, dir); err != nil {
 		return res, err

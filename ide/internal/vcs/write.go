@@ -167,9 +167,6 @@ func Amend(ctx context.Context, dir string, paths []string, message, expectedHea
 	if expectedHead == "" {
 		return proto.CommitResult{}, coded(proto.CodeInvalid, "an amend names the commit it replaces")
 	}
-	if op := operation(ctx, dir); op != "" {
-		return proto.CommitResult{}, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
-	}
 	return commit(ctx, dir, paths, message, expectedHead, true)
 }
 
@@ -180,13 +177,15 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	// A commit runs the signing program the repository names, so the
 	// repository's own config is checked as for any write.
-	if err := writesFiles(ctx, dir); err != nil {
+	_, op, err := writing(ctx, dir)
+	if err != nil {
 		return res, err
+	}
+	if amend && op != "" {
+		return res, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
 	}
 	var st proto.StatusResult
 	var changes []proto.Change
-	var err error
-	op := operation(ctx, dir)
 	if op == proto.OperationRebase {
 		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
 	}

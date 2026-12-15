@@ -291,7 +291,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if !fullCommitID.MatchString(p.Into) || !fullCommitID.MatchString(p.Commit) {
 		return coded(proto.CodeInvalid, "name the commits by their full ids")
 	}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	again := coded(proto.CodeConflict, p.Path+" changed since its diff was shown. Look at the diff again.")

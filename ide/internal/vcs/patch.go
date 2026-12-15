@@ -188,7 +188,7 @@ func noLinkOnTheWay(dir, rel string) error {
 // folder.
 func ApplyPatch(ctx context.Context, dir, patch string, check bool) (proto.ApplyPatchResult, error) {
 	res := proto.ApplyPatchResult{Files: []string{}}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return res, err
 	}
 	paths, err := patchFiles(ctx, dir, patch)

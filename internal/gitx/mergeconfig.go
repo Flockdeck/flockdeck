@@ -3,6 +3,7 @@ package gitx
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -45,35 +46,81 @@ func cleanKey(k string) string {
 // configuration that match the regular expression. An error means the configuration
 // could not be read, which callers must treat as not safe.
 //
-// One process answers in the usual case: config.worktree is read only when the
-// local configuration turns it on, as git itself does (without it, --worktree is
-// --local).
+// git is asked once for every key either check looks at, and the answer is
+// kept with the files it was read from (see configKept), so it is asked again
+// only once one of them has changed.
 func configEntries(ctx context.Context, dir, pattern string) ([][2]string, error) {
+	all, err := keptConfig(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	re, err := regexp.Compile("(?s)" + pattern) // git's . matches a newline in a subsection
+	if err != nil {
+		return nil, err
+	}
 	var entries [][2]string
+	for _, e := range all {
+		if re.MatchString(e[0]) {
+			entries = append(entries, e)
+		}
+	}
+	return entries, nil
+}
+
+// askedKeys are every key a check looks at, and the one every repository's
+// configuration has, whose origin says which file git read.
+const askedKeys = "(" + unsafeWriteKeys + ")|" + worktreeConfigKey + "|" + formatVersionKey
+
+const formatVersionKey = `^core\.repositoryformatversion$`
+
+// readConfigEntries asks git for askedKeys in dir's local configuration, and
+// in config.worktree when the local configuration turns it on, as git itself
+// does (without it, --worktree is --local). files are the configuration files
+// read, or nil when they are not all known, and then nothing is kept.
+func readConfigEntries(ctx context.Context, dir string) (entries [][2]string, files []string, err error) {
 	perWorktree := false
+	files = []string{}
 	for _, scope := range []string{"--local", "--worktree"} {
 		if scope == "--worktree" && !perWorktree {
 			break
 		}
-		out, _, err := runCapture(ctx, commandTimeout, dir, "config", scope, "-z", "--get-regexp", "("+pattern+")|"+worktreeConfigKey)
+		out, _, err := runCapture(ctx, commandTimeout, dir, "config", scope, "--show-origin", "-z", "--get-regexp", askedKeys)
 		if err != nil {
 			if exitCode(err) == 1 {
-				continue // no such key
+				files = nil // no key, so no origin: which file was read is not known
+				continue
 			}
-			return nil, fmt.Errorf("the repository's configuration could not be read: %w", err)
+			return nil, nil, fmt.Errorf("the repository's configuration could not be read: %w", err)
 		}
-		for _, entry := range strings.Split(out, "\x00") {
+		fields := strings.Split(out, "\x00")
+		origin := ""
+		for i := 0; i+1 < len(fields); i += 2 {
+			from, entry := fields[i], fields[i+1]
+			if p, ok := strings.CutPrefix(from, "file:"); ok && origin == "" {
+				origin = p
+			}
 			key, value, _ := strings.Cut(entry, "\n")
 			switch {
-			case key == "":
+			case key == "", key == "core.repositoryformatversion":
 			case key == "extensions.worktreeconfig":
 				perWorktree = perWorktree || scope == "--local" && isTrue(value)
 			default:
 				entries = append(entries, [2]string{key, value})
 			}
 		}
+		if scope == "--worktree" && origin == "" {
+			files = nil
+		}
+		if files != nil && origin != "" {
+			origin = filepath.FromSlash(origin)
+			if !filepath.IsAbs(origin) {
+				origin = filepath.Join(dir, origin)
+			}
+			origin = filepath.Clean(origin)
+			files = append(files, origin)
+		}
 	}
-	return entries, nil
+	return entries, files, nil
 }
 
 // worktreeConfigKey is the setting that makes git read config.worktree.

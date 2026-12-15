@@ -54,7 +54,7 @@ func stashRef(ctx context.Context, dir, id string) (string, error) {
 // untracked files too, leaving it as the last commit has it. With paths, only
 // the changes to those files are put aside.
 func Stash(ctx context.Context, dir, message string, untracked bool, paths []string) error {
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	if strings.ContainsFunc(message, func(r rune) bool { return r < ' ' }) {
@@ -107,7 +107,7 @@ func Stash(ctx context.Context, dir, message string, untracked bool, paths []str
 // commits. The stash is dropped once it applies.
 func StashBranch(ctx context.Context, dir, id, name string) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
@@ -126,7 +126,7 @@ func StashBranch(ctx context.Context, dir, id, name string) (proto.OperationResu
 // dropped, but only when it applied without conflicts.
 func Unstash(ctx context.Context, dir, id string, keep bool) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	// Checked against the list, and then applied by id, which a stash made

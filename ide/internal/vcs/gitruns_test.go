@@ -18,10 +18,11 @@ import (
 // to start git nine times for each: once for the prefix, once for the
 // configuration, once for the status and six times to look for an operation
 // under way. The places git keeps an operation's marks are now asked with
-// the prefix.
+// the prefix, and the configuration is asked again only once its files
+// change.
 func TestStatusStartsGitThreeTimes(t *testing.T) {
 	work, _ := repos(t)
-	status(t, work) // the configuration is checked at most every two seconds
+	warm(t, work)
 	runs := gittest.Runs(t, func() { status(t, work) })
 	if len(runs) > 3 {
 		t.Fatalf("a status started git %d times:\n%s", len(runs), strings.Join(runs, "\n"))
@@ -77,7 +78,7 @@ func TestANewBranchIsCountedWithOneGitRun(t *testing.T) {
 	git(t, work, "switch", "-c", "fresh")
 	write(t, work, "a.txt", "two\n")
 	git(t, work, "commit", "-am", "second")
-	status(t, work) // the configuration is checked at most every two seconds
+	warm(t, work)
 	for _, pushed := range []bool{false, true} {
 		if pushed {
 			// Pushed without -u: the remote has the branch, which is not its upstream.
@@ -149,9 +150,9 @@ func TestAStatusOfTooManyChangesSaysSo(t *testing.T) {
 // Each run of git costs about 130 ms on Windows, start to start, and the
 // review reads a branch on every change while an agent works. These are the
 // runs a branch with one commit takes, so that a question asked twice shows
-// up here rather than as a slower review. The configuration check of a read
-// is kept for two seconds, so whether it runs depends on the clock: it is
-// left out of the count.
+// up here rather than as a slower review. Each checkout's configuration is
+// asked about once, on its first check, and then kept while its files stay
+// the same.
 func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 	main, side := branched(t)
 	counted := func(f func() error) []string {
@@ -161,15 +162,7 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var kept []string
-		for _, r := range runs {
-			// The read's pattern ends its list of programs at lfs; the
-			// write's, which is asked each time, goes on.
-			if !strings.Contains(r, "--get-regexp") || !strings.Contains(r, `|lfs\..*)$)`) {
-				kept = append(kept, r)
-			}
-		}
-		return kept
+		return runs
 	}
 	for _, c := range []struct {
 		name string
@@ -177,8 +170,10 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 		f    func() error
 	}{
 		{"a branch's summary", 7, func() error { _, err := BranchSummary(ctx, side, main, 10); return err }},
-		{"the merge preview", 17, func() error { _, err := MergePreview(ctx, side, main); return err }},
-		{"the merge summary", 13, func() error { _, err := MergeSummary(ctx, side, main); return err }},
+		// The first check of each checkout asks git about its configuration.
+		{"the merge preview", 18, func() error { _, err := MergePreview(ctx, side, main); return err }},
+		// The configuration of both is kept from the preview.
+		{"the merge summary", 12, func() error { _, err := MergeSummary(ctx, side, main); return err }},
 	} {
 		if runs := counted(c.f); len(runs) != c.want {
 			t.Errorf("%s ran git %d times, want %d:\n%s", c.name, len(runs), c.want, strings.Join(runs, "\n"))
@@ -192,7 +187,48 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 	// git merge starts of its own (stash create and maintenance run --auto) and
 	// the commit the merge made.
 	runs := counted(func() error { _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); return err })
-	if len(runs) != 18 {
-		t.Errorf("the merge ran git %d times, want 18:\n%s", len(runs), strings.Join(runs, "\n"))
+	if len(runs) != 17 {
+		t.Errorf("the merge ran git %d times, want 17:\n%s", len(runs), strings.Join(runs, "\n"))
+	}
+}
+
+// warm has the repository's configuration asked about once, after which it
+// is kept until its files change.
+func warm(t *testing.T, dir string) {
+	t.Helper()
+	if err := writesFiles(ctx, dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A command that writes the checkout asked git for the prefix, for the
+// configuration, and again for an operation under way, before it started.
+// The prefix and the operation are asked in one run, and the configuration
+// while its files have not changed not at all.
+func TestAWriteChecksWithOneGitRun(t *testing.T) {
+	work, _ := repos(t)
+	warm(t, work)
+	runs := gittest.Runs(t, func() {
+		if _, err := startsOperation(ctx, work); err != nil {
+			t.Error(err)
+		}
+	})
+	if len(runs) != 1 || !strings.HasPrefix(runs[0], "git rev-parse") {
+		t.Errorf("the checks started git %d times, want one rev-parse:\n%s", len(runs), strings.Join(runs, "\n"))
+	}
+}
+
+// The configuration is kept by what its files say, not for a time, so a
+// setting added just after a check is refused by the next.
+func TestASettingAddedBetweenChecksIsRefusedAtOnce(t *testing.T) {
+	work, _ := repos(t)
+	warm(t, work)
+	git(t, work, "config", "merge.x.driver", "cat")
+	if err := writesFiles(ctx, work); err == nil || !strings.Contains(err.Error(), "merge.x.driver") {
+		t.Fatalf("a write after the setting was added: %v", err)
+	}
+	git(t, work, "config", "--unset", "merge.x.driver")
+	if err := writesFiles(ctx, work); err != nil {
+		t.Errorf("a write after the setting was taken away: %v", err)
 	}
 }
