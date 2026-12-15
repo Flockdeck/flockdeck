@@ -332,3 +332,23 @@ test("the settings' status line adds the time a download has left once it has go
   await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 19 * 2 ** 30 }));
   await until(() => view.root.textContent!.includes("2.0 GB of 19.0 GB, about 17 minutes left"));
 });
+
+test("Download model waits for Ollama to be installed, with where to get it beside it", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  await app.readProviders();
+  host.providerStates.set("loc", { id: "loc", state: "refused", code: "not_installed", reason: "Ollama is not installed. Install it from ollama.com. Flockdeck looks for it again at the next Test or session, with no restart." });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Ollama is not installed"));
+  const download = button(view.root, "Download model");
+  assert.ok(isOff(download));
+  assert.equal(document.getElementById(download.getAttribute("aria-describedby")!)!.textContent, "Install Ollama from ollama.com first");
+  const link = view.root.querySelector<HTMLAnchorElement>(".provider-status a")!;
+  assert.deepEqual([link.textContent, link.getAttribute("href")], ["ollama.com", "https://ollama.com"]);
+  // Installed, its next status offers the download.
+  await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "model_missing", reason: "qwen3:30b is not downloaded" }));
+  await until(() => !isOff(button(view.root, "Download model")));
+  assert.ok(button(view.root, "Download model").classList.contains("btn-primary"));
+});
