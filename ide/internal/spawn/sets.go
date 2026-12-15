@@ -4,6 +4,7 @@ package spawn
 // on its own, and what it gives is named by the repository.
 
 import (
+	"context"
 	"maps"
 	"slices"
 
@@ -17,11 +18,14 @@ const maxEach = 200
 // whose worktree of each repository started at bases[repo]. Files are named
 // by their path in the set, as in the project folder, and commits by their
 // repository first; the branch is the one each worktree is on.
-func (t *Team) setChanges(set string, bases map[string]string) (branch string, commits, files, made []string) {
+func (t *Team) setChanges(ctx context.Context, set string, bases map[string]string) (branch string, commits, files, made []string, err error) {
 	commits, files = []string{}, []string{}
 	for _, repo := range slices.Sorted(maps.Keys(bases)) {
 		dir := vcs.SetMember(set, repo)
-		b, c, f := t.checkout.Changes(dir, bases[repo])
+		b, c, f, cerr := t.checkout.Changes(ctx, dir, bases[repo])
+		if cerr != nil && err == nil {
+			err = cerr
+		}
 		if branch == "" {
 			branch = b
 		}
@@ -32,10 +36,10 @@ func (t *Team) setChanges(set string, bases map[string]string) (branch string, c
 			files = append(files, repo+"/"+name)
 		}
 		if bases[repo] != "" {
-			made = append(made, t.checkout.Made(dir, bases[repo])...)
+			made = append(made, t.checkout.Made(ctx, dir, bases[repo])...)
 		}
 	}
-	return branch, commits[:min(len(commits), maxEach)], files[:min(len(files), maxEach)], made
+	return branch, commits[:min(len(commits), maxEach)], files[:min(len(files), maxEach)], made, err
 }
 
 // worktrees is the folder of each of a set's worktrees, in the order of

@@ -603,6 +603,10 @@ type StatusResult struct {
 	// Progress is how far a rebase, or a cherry-pick or revert of several
 	// commits, has got. Only an Owner is told.
 	Progress *OperationProgress `json:"progress,omitempty"`
+	// StaleLock is that the repository's index.lock was left by a git that
+	// stopped part way, and no git runs now: vcs.unlock removes it. Only an
+	// Owner is told.
+	StaleLock bool `json:"staleLock,omitempty"`
 }
 
 // OperationProgress is where an operation that works through commits

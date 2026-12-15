@@ -1,4 +1,5 @@
 // The form that starts a session.
+import { draftKey, useDraft } from "../../app/draft.ts";
 import { ModeField } from "../ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -10,7 +11,7 @@ import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
 import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
-import { branchError, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
+import { branchError, canBranch, noCommitText, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
@@ -40,14 +41,14 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const providerId = provider.id;
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useDraft(app.storage, draftKey(app.machine, `start.${projectId}`));
   const uploads = useImageUploads(projectId);
   const images = uploads.images;
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const worktree = git && where === "worktree" && !p.checkout;
+  const worktree = canBranch(status) && where === "worktree" && !p.checkout;
   const branch = typed ?? nextSessionBranch(branches);
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
@@ -98,6 +99,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
       // Listed first, so its tab shows it even if reading the list fails.
       app.keepSession(s);
+      setPrompt("");
       await app.loadSessions();
       app.close("newSession");
       app.open({ kind: "session", sessionId: s.id });
@@ -149,7 +151,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
           )}
         </Banner>
       )}
-      {git && !p.checkout && (
+      {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText}</p>}
+      {canBranch(status) && !p.checkout && (
         <div class="field">
           <span class="field-label">Folder</span>
           <Segmented

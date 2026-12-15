@@ -26,7 +26,11 @@ import (
 
 var git = gittest.Run
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	code := testiso.Main(m)
+	gittest.RemoveTemplates()
+	os.Exit(code)
+}
 
 func put(t *testing.T, dir, name, body string) {
 	t.Helper()

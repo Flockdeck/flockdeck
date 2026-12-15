@@ -165,7 +165,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 // is staged stays staged and out of the commit. With amend it is Amend so.
 func CommitStaged(ctx context.Context, dir string, paths []string, message, expectedHead string, amend bool) (proto.CommitResult, error) {
 	if amend {
-		if err := amendable(ctx, dir, expectedHead); err != nil {
+		if err := amendable(expectedHead); err != nil {
 			return proto.CommitResult{}, err
 		}
 	}
@@ -177,19 +177,17 @@ func CommitStaged(ctx context.Context, dir string, paths []string, message, expe
 // message changes. A merge or cherry-pick in progress is finished with Commit,
 // and a rebase is continued; none is amended.
 func Amend(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
-	if err := amendable(ctx, dir, expectedHead); err != nil {
+	if err := amendable(expectedHead); err != nil {
 		return proto.CommitResult{}, err
 	}
 	return commit(ctx, dir, paths, message, expectedHead, true, false)
 }
 
-// amendable refuses an amend that names no commit, or with an operation under way.
-func amendable(ctx context.Context, dir, expectedHead string) error {
+// amendable refuses an amend that names no commit. commit refuses one with an
+// operation under way, from the same read that checks the repository's config.
+func amendable(expectedHead string) error {
 	if expectedHead == "" {
 		return coded(proto.CodeInvalid, "an amend names the commit it replaces")
-	}
-	if op := operation(ctx, dir); op != "" {
-		return coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
 	}
 	return nil
 }
@@ -201,13 +199,15 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	// A commit runs the signing program the repository names, so the
 	// repository's own config is checked as for any write.
-	if err := writesFiles(ctx, dir); err != nil {
+	_, op, err := writing(ctx, dir)
+	if err != nil {
 		return res, err
+	}
+	if amend && op != "" {
+		return res, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
 	}
 	var st proto.StatusResult
 	var changes []proto.Change
-	var err error
-	op := operation(ctx, dir)
 	if op == proto.OperationRebase {
 		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
 	}

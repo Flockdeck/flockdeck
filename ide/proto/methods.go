@@ -132,6 +132,8 @@ var Methods = []Method{
 	owner("vcs.undoHunk", UndoHunkParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.lastCommit", CheckoutParams{}, LastCommit{}),
+	owner("vcs.init", CheckoutParams{}, Empty{}),
+	owner("vcs.unlock", CheckoutParams{}, Empty{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", PullParams{}, PullResult{}),
 	owner("vcs.pushPlan", CheckoutParams{}, PushPlan{}),

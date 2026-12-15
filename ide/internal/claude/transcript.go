@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -50,14 +52,20 @@ type said struct {
 // messages calls f with each message of the transcript, in order, until f
 // returns false. Tool results, commands and the CLI's own notes are left out.
 func messages(r io.Reader, f func(said) bool) error {
-	_, err := messagesAt(r, func(s said, _ int64) bool { return f(s) })
+	return messagesIn(r, nil, f)
+}
+
+// messagesIn is messages, leaving out the lines keep says no to before they
+// are parsed. A nil keep keeps every line.
+func messagesIn(r io.Reader, keep func(line []byte) bool, f func(said) bool) error {
+	_, err := messagesAt(r, keep, func(s said, _ int64) bool { return f(s) })
 	return err
 }
 
 // messagesAt is messages, with how many bytes of r come before the line after
 // each message. It returns how many bytes of r come before the line after the
 // last whole line it read.
-func messagesAt(r io.Reader, f func(said, int64) bool) (lines int64, err error) {
+func messagesAt(r io.Reader, keep func(line []byte) bool, f func(said, int64) bool) (lines int64, err error) {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var line []byte
 	var at int64
@@ -76,7 +84,7 @@ func messagesAt(r io.Reader, f func(said, int64) bool) (lines int64, err error) 
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		if !long {
+		if !long && (keep == nil || keep(line)) {
 			if m, ok := message(bytes.TrimSpace(line)); ok && !f(m, at) {
 				return lines, nil
 			}
@@ -177,6 +185,7 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 		return result, api.Errorf(proto.CodeInvalid, "search for 2 to %d characters on one line", maxQuery)
 	}
 	find := regexp.MustCompile("(?i)" + regexp.QuoteMeta(query))
+	keep := mayHold(query)
 	all, err := m.conversations(projectID)
 	if err != nil {
 		return result, err
@@ -200,7 +209,7 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 		var snippets []string
 		if file, err := openRegular(f.path); err == nil {
 			r := &counted{r: io.LimitReader(file, min(maxScan, left))}
-			_ = messages(r, func(s said) bool {
+			_ = messagesIn(r, keep, func(s said) bool {
 				for _, at := range find.FindAllStringIndex(s.text, maxSnippets-len(snippets)) {
 					who := "You: "
 					if s.claude {
@@ -227,6 +236,72 @@ func (m *Manager) Search(ctx context.Context, projectID, query string) (proto.Se
 	}
 	return result, nil
 }
+
+// mayHold is a check of a transcript line before it is parsed: whether it can
+// hold query as text. A transcript is mostly tool output, and parsing every
+// line was most of a search's time. For a query of ASCII, the line's text
+// differs from its bytes only where JSON escapes a character, and case
+// folding matches it to two characters beyond ASCII: K, the Kelvin sign,
+// and the long s. A line that holds none of those and not the query, case
+// aside, cannot hold it. Nil, for a query that is not ASCII or that JSON
+// would escape, keeps every line.
+func mayHold(query string) func(line []byte) bool {
+	q := []byte(strings.ToLower(query))
+	for _, c := range q {
+		if c >= utf8.RuneSelf || c < ' ' || c == '"' || c == '\\' || c == '/' {
+			return nil
+		}
+	}
+	var lower []byte
+	return func(line []byte) bool {
+		lower = slices.Grow(lower[:0], len(line))[:len(line)]
+		var high, escaped bool
+		for i, c := range line {
+			lower[i] = asciiLower[c]
+			high = high || c >= utf8.RuneSelf
+			escaped = escaped || c == '\\'
+		}
+		if bytes.Contains(lower, q) || high && (bytes.Contains(lower, kelvin) || bytes.Contains(lower, longS)) {
+			return true
+		}
+		if !escaped {
+			return false
+		}
+		// \uXXXX: a printable ASCII character, or one of the two, written
+		// escaped. The control characters of terminal output are common in
+		// tool results, and no query holds one. Escapes are read in order:
+		// in C:\\Users the u follows an escaped backslash.
+		for i := 0; i+1 < len(lower); i++ {
+			if lower[i] != '\\' {
+				continue
+			}
+			i++
+			if lower[i] != 'u' {
+				continue
+			}
+			v, err := strconv.ParseUint(string(lower[i+1:min(i+5, len(lower))]), 16, 32)
+			if err != nil || ' ' <= v && v < 0x7f || v == 0x212a || v == 0x17f {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+var (
+	kelvin = []byte("\u212a")
+	longS  = []byte("\u017f")
+	// asciiLower is each byte with A to Z as a to z.
+	asciiLower = func() (t [256]byte) {
+		for i := range t {
+			t[i] = byte(i)
+			if 'A' <= i && i <= 'Z' {
+				t[i] += 'a' - 'A'
+			}
+		}
+		return t
+	}()
+)
 
 // counted is a reader that counts what was read through it.
 type counted struct {
@@ -269,7 +344,7 @@ func (m *Manager) Turns(projectID, conversationID string, after int64) (proto.Tu
 	text, full := 0, false
 	end := after
 	r := &counted{r: io.LimitReader(file, m.pageRead)}
-	lines, err := messagesAt(r, func(s said, at int64) bool {
+	lines, err := messagesAt(r, nil, func(s said, at int64) bool {
 		page.Turns = append(page.Turns, proto.Turn{Claude: s.claude, Text: s.text, Tools: s.tools})
 		text += len(s.text)
 		end = after + at

@@ -18,7 +18,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Start } from "../src/phone/start/Start.tsx";
-import { draftKey } from "../src/phone/app/draft.ts";
+import { draftKey } from "../src/app/draft.ts";
 import { backEntry, followBack } from "../src/phone/app/back.ts";
 import { createNav } from "../src/phone/app/nav.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";

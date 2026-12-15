@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"io"
 	"log"
 	"net/http"
@@ -22,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -30,7 +30,11 @@ import (
 
 var git = gittest.Run
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	code := testiso.Main(m)
+	gittest.RemoveTemplates()
+	os.Exit(code)
+}
 
 type fakeTerm struct {
 	id   string

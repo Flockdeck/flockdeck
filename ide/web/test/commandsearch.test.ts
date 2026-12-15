@@ -7,9 +7,10 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { CommandBox } from "../src/search/CommandBox.tsx";
+import { CommandBox, recentActions } from "../src/search/CommandBox.tsx";
 import { findQuery, hitMatch } from "../src/search/search.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
+import { terminalKey, terminalKeys } from "../src/term/zoom.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -201,6 +202,14 @@ test("Help lists every key the window answers: the key table's, F1 and F6, and G
     assert.ok(keys.includes("F6 / Shift+F6"));
     assert.ok(keys.includes(comboLabel(goToLineKey(mac), mac)), "Go to line, in the desktop app");
     assert.ok(!shortcuts({}, mac, false).some(([, v]) => v === "Go to line"), "a browser keeps that key");
+    // A terminal's own keys, as terminalKey answers them.
+    for (const [k] of terminalKeys(mac)) {
+      assert.ok(keys.includes(k), k);
+      for (const one of k.split(" / ")) {
+        const e = { code: "Key" + one.slice(-1), ctrlKey: one.includes("Ctrl"), shiftKey: one.includes("Shift"), altKey: false, metaKey: one.includes("Cmd") };
+        assert.ok(terminalKey(e, mac), `${one} is a terminal key`);
+      }
+    }
   }
 });
 
@@ -270,4 +279,92 @@ test("Files finds a file on the host, and on an older host from every name", { t
     const asked = host.calls.map((c) => c.method);
     assert.equal(asked.includes("files.find"), minor >= 7, `minor ${minor}: ${asked.join(", ")}`);
   }
+});
+
+/** The command box on Actions, with a way to type in it and read its rows. */
+async function actionBox(t: { after: (f: () => unknown) => void }, prepare?: (host: FakeHost, projectId: string) => void) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "x\n" });
+  prepare?.(host, p.id);
+  const storage = memoryStorage();
+  const app = deskController(createClient(host.connect), storage);
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  await until(() => typeof app.state.status === "object");
+  const open = async () => {
+    app.store.set({ command: { chip: "Actions" } });
+    const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+    t.after(() => view.unmount());
+    return view.root;
+  };
+  let root = await open();
+  const type = (text: string) =>
+    settled(() => {
+      const input = root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+      input.value = text;
+      input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const rows = () => [...root.querySelectorAll<HTMLElement>(".command-row")];
+  const row = (label: string) => rows().find((r) => r.querySelector(".ellipsis")?.textContent === label);
+  const reopen = async () => {
+    root = await open();
+  };
+  return { app, host, type, rows, row, reopen };
+}
+
+test("Search has git's actions: commit is found by its name and the words for it, and opens Changes at the message", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t, (host, id) => host.changes.set(id, [{ path: "a.ts", index: ".", worktree: "M", conflict: false }]));
+  for (const word of ["commit", "save", "checkin"]) {
+    await box.type(word);
+    assert.ok(box.row("Commit..."), `${word}: ${JSON.stringify(box.rows().map((r) => r.textContent))}`);
+  }
+  await box.type("history");
+  assert.ok(box.row("Git log"), "history");
+  for (const label of ["Push...", "Pull", "Fetch", "Stash changes...", "Undo last commit...", "Branches...", "Git log", "Stashes", "Review changes"]) {
+    await box.type(label);
+    assert.ok(box.row(label), label);
+  }
+  await box.type("commit");
+  assert.match(box.row("Commit...")!.textContent!, /Ctrl\+Enter in the message field/, "its key, where it is pressed");
+  await settled(() => box.row("Commit...")!.click());
+  assert.ok(box.app.paneShown("changes"));
+});
+
+test("an action that cannot run now is listed with why, and choosing it says so and runs nothing", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t);
+  await box.type("commit");
+  const commit = box.row("Commit...")!;
+  assert.equal(commit.getAttribute("aria-disabled"), "true");
+  assert.match(commit.textContent!, /No changes to commit/);
+  await settled(() => commit.click());
+  assert.ok(!box.app.paneShown("changes"));
+  assert.ok(box.app.state.command, "the search stays open");
+  await box.type("stash");
+  assert.match(box.row("Stash changes...")!.textContent!, /No changes to stash/);
+});
+
+test("actions chosen lately come first, the newest first, and are kept across windows", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t);
+  const labels = () => box.rows().map((r) => r.querySelector(".ellipsis")?.textContent);
+  await box.type("");
+  const before = labels();
+  const [older, newer] = [before[5]!, before[9]!];
+  for (const pick of [older, newer]) {
+    await box.reopen();
+    await box.type("");
+    await settled(() => box.row(pick)!.click());
+  }
+  await box.reopen();
+  await box.type("");
+  assert.deepEqual(labels().slice(0, 2), [newer, older]);
+  // Of two a query matches as well, the one chosen lately comes first.
+  await box.type("settings: ");
+  const git = labels();
+  assert.ok(git.length > 2, JSON.stringify(git));
+  await settled(() => box.row(git[1]!)!.click());
+  await box.reopen();
+  await box.type("settings: ");
+  assert.deepEqual(labels().slice(0, 2), [git[1], git[0]]);
+  assert.deepEqual(recentActions(box.app.storage).slice(0, 3), [git[1], newer, older]);
 });

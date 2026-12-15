@@ -24,7 +24,6 @@ func TestMain(m *testing.M) {
 
 func runTests(m *testing.M) int {
 	depth.Guard()
-	readConfigTTL = 0 // tests change a configuration and ask again
 	dir, err := os.MkdirTemp("", "gitx-config-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gitx tests:", err)

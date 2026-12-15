@@ -460,6 +460,11 @@ func AddNewBranchFrom(repoDir, path, branch, base string) error {
 	if _, err := run(repoDir, "check-ref-format", "--branch", branch); err != nil {
 		return &gitError{fmt.Sprintf("%q cannot be a branch name", branch)}
 	}
+	// From no commit, git 2.42 and later make an empty orphan branch, with none
+	// of the folder's files in it, where a session would start with nothing.
+	if base == "" && !hasCommit(repoDir) {
+		return &gitError{"nothing is committed yet, so a new worktree would have none of the files; commit them first"}
+	}
 	args := []string{"worktree", "add", "-b", branch, "--no-track", "--", path}
 	if base != "" {
 		args = append(args, base)
@@ -471,6 +476,13 @@ func AddNewBranchFrom(repoDir, path, branch, base string) error {
 		}
 	}
 	return err
+}
+
+// hasCommit reports whether HEAD names a commit: a repository nobody has
+// committed in yet has a branch with none.
+func hasCommit(dir string) bool {
+	_, err := run(dir, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+	return err == nil
 }
 
 // branchTakenFirst reports whether a failed `git worktree add -b` failed

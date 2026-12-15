@@ -356,3 +356,41 @@ test("removing a worktree and making one, from its button or Enter in the name, 
   await settled(() => field.form!.requestSubmit());
   await until(() => said() === "Made a worktree on the new branch notes.");
 });
+
+test("a session on screen that waits or finishes gets no notice, but a screen reader is told, a burst in one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const a = host.addSession(p.id, "api", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  app.helperSettleMs = 0;
+  await until(() => !!app.state.sessions?.length);
+  await settled(() => app.switchProject(p.id));
+  await settled(() => app.openSession(a.id));
+  assert.ok(app.visibleSessions().includes(a.id));
+  const v = await mount(h(Announcer, {}));
+  t.after(() => v.unmount());
+  const heard = () => v.root.textContent ?? "";
+  host.setSession(a.id, { state: "waiting", waitingFor: "permission" });
+  await until(() => /api is waiting/.test(heard()), 3000);
+  assert.equal(app.state.toast, undefined, "no notice over what is on screen");
+  // Back to work and waiting again within moments: told once more, not joined with itself.
+  host.setSession(a.id, { state: "working" });
+  await settled();
+  host.setSession(a.id, { state: "waiting", waitingFor: "permission" });
+  await until(() => /api is waiting/.test(heard()), 3000);
+  assert.doesNotMatch(heard(), /sessions are waiting/);
+  // Two on screen that finish together are told in one.
+  const b = host.addSession(p.id, "web", { state: "working", parentId: a.id });
+  const c = host.addSession(p.id, "docs", { state: "working", parentId: a.id });
+  host.setSession(b.id, {});
+  host.setSession(c.id, {});
+  await until(() => app.state.sessions?.length === 3);
+  await settled(() => app.openSession(b.id));
+  await settled(() => app.openSession(c.id));
+  await settled(() => app.splitFocused());
+  assert.deepEqual([b.id, c.id].filter((x) => app.visibleSessions().includes(x)), [b.id, c.id]);
+  host.setSession(b.id, { state: "idle" });
+  host.setSession(c.id, { state: "idle" });
+  await until(() => /2 sessions have finished: web and docs/.test(heard()), 3000);
+});

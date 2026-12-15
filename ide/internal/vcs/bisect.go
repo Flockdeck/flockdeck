@@ -25,7 +25,7 @@ func bisecting(ctx context.Context, dir string) bool { return gitPathExists(ctx,
 // checks out the first commit to test.
 func BisectStart(ctx context.Context, dir, bad, good string) (proto.BisectState, error) {
 	var none proto.BisectState
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	if bad == "" {

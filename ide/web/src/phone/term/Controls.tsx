@@ -14,7 +14,7 @@ import { QueuedLine } from "../../sessions/Queue.tsx";
 import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
-import { draftKey, useDraft } from "../app/draft.ts";
+import { draftKey, useDraft } from "../../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 import { errorText } from "../../app/errors.ts";
 

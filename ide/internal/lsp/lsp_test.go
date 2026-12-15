@@ -26,6 +26,7 @@ import (
 
 func TestMain(m *testing.M) {
 	code := testiso.Main(m)
+	gittest.RemoveTemplates()
 	if fakeDir != "" {
 		os.RemoveAll(fakeDir)
 	}

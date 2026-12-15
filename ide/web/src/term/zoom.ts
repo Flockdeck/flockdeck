@@ -27,3 +27,12 @@ export function terminalKey(e: { code: string; ctrlKey: boolean; shiftKey: boole
   if (!e.ctrlKey || !e.shiftKey || e.metaKey) return undefined;
   return e.code === "KeyC" ? "copy" : e.code === "KeyV" ? "paste" : e.code === "KeyF" ? "find" : undefined;
 }
+
+/** terminalKey's keys as the keyboard shortcuts list names them. */
+export const terminalKeys = (mac: boolean): [string, string][] =>
+  mac
+    ? [["Cmd+F", "Find in terminal, in a terminal"]]
+    : [
+        ["Ctrl+Shift+C / Ctrl+Shift+V", "Copy or paste, in a terminal"],
+        ["Ctrl+Shift+F", "Find in terminal, in a terminal"],
+      ];

@@ -147,26 +147,41 @@ func gitPath(ctx context.Context, dir, name string) (string, error) {
 	return path, nil
 }
 
+// writing is writesFiles, and the checkout's prefix and the operation under
+// way, from one run of git where they took three.
+func writing(ctx context.Context, dir string) (prefix string, op proto.Operation, err error) {
+	prefix, answers, err := repoAsking(ctx, dir, operationArgs()...)
+	if err != nil {
+		return "", "", err
+	}
+	if err := gitFailed(gitx.UnsafeWriteConfig(ctx, dir)); err != nil {
+		return "", "", err
+	}
+	return prefix, operationFrom(ctx, dir, answers), nil
+}
+
 // startsOperation checks a command that writes the working tree and must not
-// start while another operation is under way.
-func startsOperation(ctx context.Context, dir string) error {
-	if err := writesFiles(ctx, dir); err != nil {
-		return err
+// start while another operation is under way, and returns the checkout's
+// prefix (see repo).
+func startsOperation(ctx context.Context, dir string) (prefix string, err error) {
+	prefix, op, err := writing(ctx, dir)
+	if err != nil {
+		return "", err
 	}
-	if op := operation(ctx, dir); op != "" {
-		return coded(proto.CodeConflict, "a "+string(op)+" is under way; continue it or abort it first")
+	if op != "" {
+		return "", coded(proto.CodeConflict, "a "+string(op)+" is under way; continue it or abort it first")
 	}
-	return nil
+	return prefix, nil
 }
 
 // underWay checks a command that goes on with, or abandons, the operation
 // under way, and says which one that is. what is the verb for the refusal
 // when there is none.
 func underWay(ctx context.Context, dir, what string) (proto.Operation, error) {
-	if err := writesFiles(ctx, dir); err != nil {
+	_, op, err := writing(ctx, dir)
+	if err != nil {
 		return "", err
 	}
-	op := operation(ctx, dir)
 	if op == "" {
 		return "", coded(proto.CodeConflict, "nothing is under way to "+what)
 	}
@@ -260,7 +275,7 @@ func applyCommits(ctx context.Context, dir string, commits []string, op proto.Op
 	if len(commits) == 0 || len(commits) > proto.MaxCommits {
 		return none, coded(proto.CodeInvalid, fmt.Sprintf("a %s is of 1 to %d commits", op, proto.MaxCommits))
 	}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	ids := make([]string, 0, len(commits))
@@ -348,7 +363,7 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 	if mode != proto.ResetSoft && mode != proto.ResetMixed && mode != proto.ResetHard {
 		return coded(proto.CodeInvalid, "a reset is soft, mixed or hard")
 	}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	id, err := resetTarget(ctx, dir, commit, expectedHead)
@@ -474,7 +489,7 @@ func ResetPreview(ctx context.Context, dir, commit, expectedHead string) (proto.
 // replays the checkout's own commits onto it.
 func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	if err := localBranch(ctx, dir, branch); err != nil {

@@ -131,6 +131,9 @@ func openRegular(path string) (*os.File, error) {
 	return os.Open(path)
 }
 
+// listWorktrees runs git; a test counts it.
+var listWorktrees = gitx.List
+
 type found struct {
 	id, path, checkout, title string
 	updated                   time.Time
@@ -144,7 +147,7 @@ func (m *Manager) conversations(projectID string) ([]found, error) {
 		return nil, err
 	}
 	checkouts := []string{project.Root}
-	if trees, err := gitx.List(project.Root); err == nil {
+	if trees, err := listWorktrees(project.Root); err == nil {
 		for _, t := range trees {
 			if p := filepath.Clean(t.Path); p != project.Root {
 				checkouts = append(checkouts, p)
@@ -172,10 +175,18 @@ func (m *Manager) conversations(projectID string) ([]found, error) {
 		}
 	}
 	slices.SortFunc(out, func(a, b found) int { return b.updated.Compare(a.updated) })
+	m.places.keep(projectID, out)
 	return out, nil
 }
 
 func (m *Manager) conversation(projectID, id string) (found, error) {
+	if _, err := m.o.Projects.Get(projectID); err != nil {
+		return found{}, err
+	}
+	if f, ok := m.places.get(projectID, id); ok {
+		f.title = m.titles.title(f.path)
+		return f, nil
+	}
 	all, err := m.conversations(projectID)
 	if err != nil {
 		return found{}, err
@@ -187,6 +198,47 @@ func (m *Manager) conversation(projectID, id string) (found, error) {
 		}
 	}
 	return found{}, api.Errorf(proto.CodeNotFound, "that conversation is not stored")
+}
+
+// places keeps where each conversation was last found. Listing them runs git
+// for the project's worktrees, and a long conversation is read a page at a
+// time: each page, and a conversation opened from a list or a search, finds
+// its file here.
+type places struct {
+	mu sync.Mutex
+	at map[[2]string]found
+}
+
+// keep notes where a project's conversations are.
+func (p *places) keep(projectID string, all []found) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.at == nil || len(p.at)+len(all) > maxTitles {
+		p.at = map[[2]string]found{}
+	}
+	for _, f := range all {
+		p.at[[2]string{projectID, f.id}] = f
+	}
+}
+
+// get is where the conversation was found, while its file is still there,
+// in a checkout that is still there.
+func (p *places) get(projectID, id string) (found, bool) {
+	p.mu.Lock()
+	f, ok := p.at[[2]string{projectID, id}]
+	p.mu.Unlock()
+	if !ok {
+		return found{}, false
+	}
+	info, err := os.Stat(f.path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return found{}, false
+	}
+	if dir, err := os.Stat(f.checkout); err != nil || !dir.IsDir() {
+		return found{}, false
+	}
+	f.updated = info.ModTime()
+	return f, true
 }
 
 // Earlier lists a project's past conversations that no session holds.

@@ -158,6 +158,7 @@ test("helpers finishing together are one notice, one entry in Notifications, and
   t.after(() => app.dispose());
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  app.helperSettleMs = 0;
   await until(() => (app.state.sessions?.length ?? 0) === 4);
   app.setNotify({ browser: true });
   for (const s of helpers) {

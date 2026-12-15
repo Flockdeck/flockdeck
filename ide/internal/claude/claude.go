@@ -230,6 +230,7 @@ type Manager struct {
 	requests  []*request // oldest first; memory only
 	screens   screenBudget
 	titles    titles
+	places    places
 	// dirty says sessions.json is behind the sessions; saveTimer is the
 	// write that will catch it up. writing keeps writes one at a time.
 	dirty     bool

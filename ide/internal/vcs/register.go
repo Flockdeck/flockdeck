@@ -107,6 +107,10 @@ type touches[P any] func(ctx context.Context, dir string, p P) []string
 // byName is the touches of a method that names the files it replaces.
 func byName[P any](_ context.Context, _ string, p P) []string { return named(p) }
 
+// none is the touches of a method that writes no file of the checkout's, but
+// changes what git says of it.
+func none[P any](context.Context, string, P) []string { return nil }
+
 // changed is the touches of a method that may write over any changed file.
 func changed[P any](ctx context.Context, dir string, _ P) []string { return Touched(ctx, dir) }
 
@@ -237,7 +241,7 @@ func forWatch[R any](res R) R {
 		if st.Operation != proto.OperationMerge {
 			st.MergeMessage = ""
 		}
-		st.Operation, st.Progress = "", nil
+		st.Operation, st.Progress, st.StaleLock = "", nil, false
 		return any(st).(R)
 	}
 	return res
@@ -432,6 +436,14 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 	handle(srv, resolve, h, "vcs.pushPlan", nil, target[proto.CheckoutParams],
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.PushPlan, error) {
 			return PlanPush(ctx, dir)
+		})
+	handle(srv, resolve, h, "vcs.init", none[proto.CheckoutParams], target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
+			return proto.Empty{}, Init(ctx, dir)
+		})
+	handle(srv, resolve, h, "vcs.unlock", none[proto.CheckoutParams], target[proto.CheckoutParams],
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
+			return proto.Empty{}, Unlock(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
 	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],
