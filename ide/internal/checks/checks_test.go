@@ -2,6 +2,8 @@ package checks
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -432,5 +434,41 @@ func TestReadingTheCheckoutRunsNoCleanFilter(t *testing.T) {
 	}
 	if _, statErr := os.Stat(marker); statErr == nil {
 		t.Fatal("reading the checkout ran its clean filter")
+	}
+}
+
+// A project that is gone takes its allowance and its runs, with their logs,
+// with it; the host kept them for every project it ever ran checks in.
+func TestAForgottenProjectTakesItsRunsAndLogs(t *testing.T) {
+	ctx := context.Background()
+	state := t.TempDir()
+	r, err := Open(state, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dir, _ := folder(t, r, two)
+	s, _ := r.Get(ctx, "p", dir)
+	if err := r.Allow("p", dir, s.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(ctx, "p", dir); err != nil {
+		t.Fatal(err)
+	}
+	s = finished(t, r, dir)
+	if err := r.Forget(func(id string) bool { return id == "p" }); err != nil {
+		t.Fatal(err)
+	}
+	if again := finished(t, r, dir); len(again.Runs) != 2 || !again.Allowed {
+		t.Fatalf("a project still kept lost its runs: %+v", again)
+	}
+	if err := r.Forget(func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if gone := finished(t, r, dir); len(gone.Runs) != 0 || gone.Allowed {
+		t.Errorf("the project's runs or allowance were kept: %+v", gone)
+	}
+	if _, err := os.Stat(r.logPath(s.Runs[0].LogFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("its log is still there: %v", err)
 	}
 }

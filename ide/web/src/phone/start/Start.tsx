@@ -1,4 +1,5 @@
 // Starting a session, or resuming one, on the phone.
+import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { roleOptions, useRoles } from "../../team/state.ts";
@@ -9,7 +10,7 @@ import { exportTranscript, resumeOrThrow } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
 import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
-import { branchError, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
+import { branchError, effortHint, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible, withDetail } from "../../app/text.ts";
@@ -25,9 +26,6 @@ import { useSelect } from "../../app/store.ts";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { LimitWarning } from "../../limits/LimitWarning.tsx";
-
-/** What choosing a role that can start helpers does: it starts a team. */
-export const teamStartHint = "This starts a team: the session can start helpers on branches of their own, each with your approval. It works in the project folder.";
 
 // Outside the phone's shell, Start has nothing asked of it.
 const noNav = createNav();
@@ -205,10 +203,10 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
             value={role}
             options={roleOptions(roles)}
             onInput={chooseRole}
-            hint={roles.length === 0 ? "Roles are made in Team on the desk." : roles.find((r) => r.id === role)?.maySpawn ? teamStartHint : undefined}
+            hint={roles.length === 0 ? "Roles are made in Team on the desk." : roles.find((r) => r.id === role)?.maySpawn ? teamStartHint : roleHint}
           />
           <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
-          <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
+          <Select label="Effort" value={effort} options={efforts} onInput={setEffort} hint={effortHint} />
         </div>
       </details>
       <ProviderStatusLine provider={provider.runsOnProvider} named />

@@ -3,7 +3,7 @@
 import { Banner, Button } from "../controls/index.ts";
 import { copy } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { sentence } from "../app/text.ts";
+import { sentence, visible } from "../app/text.ts";
 import { isDirty, type Buffer } from "./buffers.ts";
 
 /** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
@@ -13,7 +13,23 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
+  const movedTo = p.buffer.disk!.movedTo;
   const disabledReason = app.whyReadOnly;
+  // The unsaved text was never on disk, so local history does not have it,
+  // and an editor's undo is not there on the phone or once the tab closes.
+  // Yours and the disk's changes since it was opened, both kept; where they
+  // touch the same lines, resolved as a git merge's conflicts are.
+  const merge = async () => {
+    const mine = p.buffer.text;
+    const conflicts = await app.buffers.merge(p.tabKey);
+    if (conflicts === undefined) return app.say("The two versions are too different to merge here. Compare them instead");
+    if (conflicts === 0) app.say("Merged your unsaved text with the disk version. Check it, then save", { label: "Undo", run: () => app.buffers.replace(p.tabKey, mine) });
+  };
+  const useDisk = () => {
+    const mine = p.buffer.text;
+    app.buffers.takeTheirs(p.tabKey);
+    app.say("Your unsaved text was replaced by the disk version", { label: "Undo", run: () => app.buffers.replace(p.tabKey, mine) });
+  };
   // Nothing of the user's would be lost by closing it.
   if (gone && !isDirty(p.buffer)) {
     return (
@@ -29,14 +45,30 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
     );
   }
   return (
-    <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
+    <Banner tone="error" title={movedTo !== undefined ? "Moved on disk" : gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
-        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
+        {p.comparing
+          ? "Left: on disk. Right: your unsaved text."
+          : movedTo !== undefined
+            ? `The file was moved to ${visible(movedTo)} while you had unsaved edits.`
+            : gone
+              ? "The file was deleted while you had unsaved edits."
+              : "The file changed while you had unsaved edits."}
         {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
         <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
           Compare
+        </Button>
+      )}
+      {movedTo !== undefined && (
+        <Button small onClick={() => void app.followMove(p.tabKey)}>
+          Follow it there
+        </Button>
+      )}
+      {!gone && !why && (
+        <Button small disabledReason={disabledReason} onClick={() => void merge()}>
+          Merge
         </Button>
       )}
       {why && (
@@ -54,7 +86,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
       <Button
         small
         // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
-        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
+        onClick={() => (gone ? close() : useDisk())}
       >
         {gone ? "Discard my text" : "Use disk version"}
       </Button>

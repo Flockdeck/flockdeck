@@ -24,7 +24,8 @@ import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
-import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
+import type { Git, GitAction, GitOptions } from "../changes/git.ts";
+import { noCommit } from "../changes/commit.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
@@ -38,7 +39,6 @@ import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
-import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
 import { isScratch, ScratchCheckout } from "../scratch/model.ts";
@@ -48,6 +48,8 @@ import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath,
 
 /** Where this device keeps its screen reader mode for terminals. */
 const screenReaderKey = "flockdeck.screenReader";
+/** How long apart, in ms, a file's delete and its text's appearing elsewhere are taken as one rename. */
+const renameWindow = 3000;
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
 /** What the Problems pane shows. */
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
@@ -238,7 +240,10 @@ export class Controller {
   #burst: Burst | undefined;
   #lastAlert: number | undefined;
   #termGone = new Set<(id?: string) => void>();
-  readonly #git: Git;
+  // The git actions, loaded the first time one is wanted: the list of sessions
+  // and their questions, which a phone opens on, need none.
+  #gitLoaded?: Promise<Git>;
+  readonly #gitOf: () => Promise<Git>;
   readonly #requests: Requests;
   readonly #settings: HostSettings;
   readonly forecast: Forecast;
@@ -299,7 +304,10 @@ export class Controller {
         if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
       },
     });
-    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) });
+    this.#gitOf = () =>
+      (this.#gitLoaded ??= import("../changes/git.ts").then(
+        ({ Git }) => new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) }),
+      ));
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
@@ -319,16 +327,17 @@ export class Controller {
       transport.on("session.exited", (e) => void this.#exited(e.id)),
       transport.on("files.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
-        for (const path of e.paths) {
-          void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
-        }
+        const checkout = e.checkout ?? "";
+        const read = e.paths.map((path) => this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout, path })));
+        // A file renamed on disk, as an agent's shell does, goes with its tab.
+        void Promise.all(read).then(() => this.#followRenames(e.projectId, checkout, e.paths));
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read
         // again: by path for the project folder's own files, by folder for
         // a repository's. A worktree's files are no repository's here.
         if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
         else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
-        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
         // Only the repositories whose trees hold the files are compared again.
         const base = e.checkout || this.project?.root;
         this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
@@ -336,7 +345,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.#statusFromReads()) this.#git.refreshStatusSoon();
+        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
         this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
@@ -397,7 +406,7 @@ export class Controller {
 
   dispose(): void {
     if (this.#quiet) releaseViews();
-    this.#git.dispose();
+    void this.#gitLoaded?.then((g) => g.dispose());
     this.forecast.dispose();
     this.#desk?.dispose();
     this.#offs.forEach((off) => off());
@@ -747,7 +756,7 @@ export class Controller {
       if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
     }
     // A quiet window reads git again when it is shown.
-    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) void this.#gitOf().then((g) => g.refreshStatusSoon());
   }
 
   /**
@@ -893,7 +902,7 @@ export class Controller {
   }
 
   refreshStatus(): Promise<void> {
-    return this.#git.refreshStatus();
+    return this.#gitOf().then((g) => g.refreshStatus());
   }
 
   /** Reads the project's repositories, and says whether the folder holds several. */
@@ -1174,29 +1183,27 @@ export class Controller {
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
   git(what: GitAction, opts?: GitOptions): Promise<boolean> {
-    return this.#git.run(what, opts);
+    return this.#gitOf().then((g) => g.run(what, opts));
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */
   unstage(c: Change): Promise<void> {
-    return this.#git.unstage(c);
+    return this.#gitOf().then((g) => g.unstage(c));
   }
 
   /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
   commit(checked: Change[]): Promise<void> {
-    return this.#git.commit(checked);
+    return this.#gitOf().then((g) => g.commit(checked));
   }
 
   /** Turns Amend on or off for the commit being written. */
   amend(on: boolean): Promise<void> {
-    if (on) return this.#git.startAmend();
-    this.#git.stopAmend();
-    return Promise.resolve();
+    return this.#gitOf().then((g) => (on ? g.startAmend() : g.stopAmend()));
   }
 
   /** Pulls, and pushes only if the pull worked. */
   pullThenPush(): Promise<void> {
-    return this.#git.pullThenPush();
+    return this.#gitOf().then((g) => g.pullThenPush());
   }
 
   // Says what a call that went unanswered means for the person.
@@ -1548,6 +1555,50 @@ export class Controller {
    * close; a renamed file's editor opens again at the new name. Unsaved text
    * is the caller's to ask about first.
    */
+  // Paths changed lately, with when, and when each open file was first seen
+  // deleted: a rename may come as a delete and a create in two changes.
+  #recent: { projectId: string; checkout: string; path: string; at: number }[] = [];
+  readonly #goneAt = new Map<string, number>();
+
+  /**
+   * Follows files renamed on disk: an open file deleted lately whose text a
+   * path changed lately now has. With nothing unsaved its tab goes there; with
+   * unsaved edits its notice says where it went, to follow from there.
+   */
+  async #followRenames(projectId: string, checkout: string, paths: string[]): Promise<void> {
+    const now = Date.now();
+    this.#recent = [...this.#recent.filter((r) => now - r.at <= renameWindow), ...paths.map((path) => ({ projectId, checkout, path, at: now }))];
+    const candidates = [...new Set(this.#recent.filter((r) => r.projectId === projectId && r.checkout === checkout).map((r) => r.path))];
+    for (const b of Object.values(this.buffers.store.get().all)) {
+      const key = fileKey(b.ref);
+      if (!b.disk || b.disk.text !== undefined || b.disk.why || b.disk.movedTo) {
+        if (!b.disk) this.#goneAt.delete(key);
+        continue;
+      }
+      if (b.ref.projectId !== projectId || b.ref.checkout !== checkout) continue;
+      const gone = this.#goneAt.get(key) ?? now;
+      this.#goneAt.set(key, gone);
+      if (now - gone > renameWindow) continue;
+      const to = await this.buffers.renamedTo(key, candidates);
+      if (to === undefined || this.state.projectId !== projectId) continue;
+      this.#goneAt.delete(key);
+      if (isDirty(this.buffers.get(key)!)) this.buffers.movedOnDisk(key, to);
+      else this.pathMoved(checkout, b.ref.path, to);
+    }
+  }
+
+  /** Takes a file's tab, with its unsaved edits, to where it was renamed on disk. */
+  async followMove(key: string): Promise<void> {
+    const b = this.buffers.get(key);
+    const to = b?.disk?.movedTo;
+    if (!b || to === undefined) return;
+    const mine = b.text;
+    this.pathMoved(b.ref.checkout, b.ref.path, to);
+    const ref = { ...b.ref, path: to };
+    await this.buffers.open(ref);
+    this.buffers.replace(fileKey(ref), mine);
+  }
+
   pathMoved(checkout: string, path: string, to?: string): void {
     this.#desk?.tabs.pathMoved(checkout, path, to);
     // Files read for edits that no tab shows, such as a move's import edits.
@@ -1567,7 +1618,8 @@ export class Controller {
 
   /** A worktree's folder was removed: nothing stays open on it. */
   checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
-    forgetViewed(this.storage, projectId, path);
+    // Review's marks load with Review; a phone may never open it.
+    void import("../review/viewed.ts").then(({ forgetViewed }) => forgetViewed(this.storage, projectId, path));
     this.#desk?.tabs.checkoutRemoved(path);
     if (this.state.checkout === path) this.setCheckout("");
     if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });

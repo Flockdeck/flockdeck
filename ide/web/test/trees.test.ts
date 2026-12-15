@@ -51,6 +51,8 @@ test("a removed worktree leaves nothing open on it", async () => {
   const marks = viewedKey(app.state.projectId ?? "", wt);
   app.storage.setItem(marks, "[]");
   app.checkoutRemoved(wt);
+  // Review's marks load with Review, so they are forgotten once that code is in.
+  for (let i = 0; i < 200 && app.storage.getItem(marks) !== null; i++) await new Promise((r) => setTimeout(r, 5));
   assert.equal(app.storage.getItem(marks), null, "the removed worktree's viewed marks were kept");
   const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
   assert.deepEqual(tabs.map((t) => ("checkout" in t ? t.checkout : "-")), [""]);
