@@ -5,6 +5,7 @@ import { useState } from "preact/hooks";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { attachToSession, upload } from "./actions.ts";
+import { errorText } from "../app/errors.ts";
 
 export interface Attached {
   name: string;
@@ -30,7 +31,7 @@ export function useImageUploads(projectId: string | undefined) {
           const path = await upload(app, projectId!, f);
           setImages((list) => [...list, { name: f.name, path }]);
         } catch (e) {
-          setProblem((e as Error).message);
+          setProblem(errorText(e, app.machine));
         }
         setUploading((n) => n - 1);
       }

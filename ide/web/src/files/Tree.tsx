@@ -11,6 +11,7 @@ import { fileItems } from "./fileMenu.ts";
 import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
+import { errorText } from "../app/errors.ts";
 import { tabId } from "../app/layout.ts";
 import { shallowEqual, useCurrent, useSelect } from "../app/store.ts";
 import { coalesce, followGap } from "../app/reads.ts";
@@ -135,9 +136,9 @@ export function FileTree() {
           return next;
         });
       },
-      (e: Error) => {
-        // The folder itself gone says so, with what to do; anything else is the host's own words.
-        const text = dir === "" && e instanceof HostError && e.code === "not_found" ? goneText(checkout || project?.root || "") : e.message;
+      (e: unknown) => {
+        // The folder itself gone says so, with what to do; anything else as errorText words it.
+        const text = dir === "" && e instanceof HostError && e.code === "not_found" ? goneText(checkout || project?.root || "") : errorText(e, app.machine);
         if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: text } }));
       },
     );
@@ -309,7 +310,7 @@ export function FileTree() {
       setEdit(undefined);
       return undefined;
     } catch (err) {
-      return (err as Error).message;
+      return errorText(err, app.machine);
     }
   };
 

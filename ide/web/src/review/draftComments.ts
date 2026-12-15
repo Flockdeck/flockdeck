@@ -51,25 +51,64 @@ export function rangeOf(shown: Map<string, string>, from: DiffLineAt, to: DiffLi
 const current = (c: LineRange, shown: Map<string, string>) => c.lines.every((text, i) => shown.get(lineKey({ ...c, line: c.line + i })) === text);
 
 /**
- * Where the drafts on the files a view shows go: after the last of their
- * lines, or, where those lines have changed or gone, among the outdated.
- * Drafts on files the view does not show are left out.
+ * Where the lines a comment was written on are now, when a commit since moved
+ * them but left them as they were: the nearest place where the same lines
+ * run, on the same side of the same file; undefined if there is none.
  */
-export function placeComments(comments: ReviewComment[], lines: DiffLineAt[]): { after: Map<string, ReviewComment[]>; outdated: ReviewComment[] } {
+function movedTo(c: LineRange, lines: readonly DiffLineAt[], shown: Map<string, string>): number | undefined {
+  let best: number | undefined;
+  for (const l of lines) {
+    if (l.path !== c.path || l.side !== c.side || l.text !== c.lines[0]) continue;
+    if (!current({ ...c, line: l.line }, shown)) continue;
+    if (best === undefined || Math.abs(l.line - c.line) < Math.abs(best - c.line)) best = l.line;
+  }
+  return best;
+}
+
+/** Where a comment's lines are now: c itself, or c moved to the line its lines start on. */
+export const placedAt = (c: ReviewComment, moved: ReadonlyMap<string, number>): ReviewComment => {
+  const line = moved.get(c.id);
+  return line === undefined ? c : { ...c, line, endLine: line + c.lines.length - 1 };
+};
+
+/**
+ * Where the drafts on the files a view shows go: after the last of their
+ * lines, where they are or where a commit since moved them unchanged; or,
+ * where those lines have changed or gone, among the outdated. Drafts on
+ * files the view does not show are left out, unless it shows the whole
+ * review: a file gone from it is gone from the branch's changes.
+ */
+export function placeComments(
+  comments: ReviewComment[],
+  lines: DiffLineAt[],
+  o: { whole?: boolean } = {},
+): { after: Map<string, ReviewComment[]>; outdated: ReviewComment[]; moved: Map<string, number> } {
   const shown = shownText(lines);
   const paths = new Set(lines.map((l) => l.path));
   const after = new Map<string, ReviewComment[]>();
   const outdated: ReviewComment[] = [];
+  const moved = new Map<string, number>();
   for (const c of comments) {
-    if (!paths.has(c.path)) continue;
+    if (!paths.has(c.path) && !o.whole) continue;
     if (!current(c, shown)) {
-      outdated.push(c);
-      continue;
+      const to = movedTo(c, lines, shown);
+      if (to === undefined) {
+        outdated.push(c);
+        continue;
+      }
+      moved.set(c.id, to);
     }
-    const key = lineKey({ ...c, line: c.endLine });
+    const key = lineKey({ ...c, line: placedAt(c, moved).endLine });
     after.set(key, [...(after.get(key) ?? []), c]);
   }
-  return { after, outdated };
+  return { after, outdated, moved };
+}
+
+/** The comments in the order the review lists their lines, those outdated after them. */
+export function commentOrder(after: ReadonlyMap<string, ReviewComment[]>, outdated: readonly ReviewComment[], lines: readonly DiffLineAt[]): ReviewComment[] {
+  const out: ReviewComment[] = [];
+  for (const l of lines) out.push(...(after.get(lineKey(l)) ?? []));
+  return [...out, ...outdated];
 }
 
 /** "src/a.ts:12" or "src/a.ts:3-5", and what kind of lines they are. */
@@ -83,10 +122,12 @@ const quoted = 3;
 
 /**
  * The drafts as one prompt, file by file, each with the lines it is on quoted
- * the way a reviewer would. outdated names those whose lines have changed since.
+ * the way a reviewer would. outdated names those whose lines have changed since;
+ * moved, where the lines of others are now.
  */
-export function reviewPrompt(comments: ReviewComment[], outdated: ReadonlySet<string>): string {
-  const sorted = [...comments].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+export function reviewPrompt(comments: ReviewComment[], outdated: ReadonlySet<string>, moved: ReadonlyMap<string, number> = new Map()): string {
+  // Lines a commit moved are named where they are now.
+  const sorted = comments.map((c) => placedAt(c, moved)).sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
   const parts = sorted.map((c) => {
     const quote = c.lines.slice(0, quoted).map((l) => `> ${l}`);
     if (c.lines.length > quoted) quote.push("> ...");

@@ -7,7 +7,7 @@
 import type { CheckoutParams, Repo, StatusResult } from "../../../proto/ts/proto.ts";
 import type { Transport } from "../net/transport.ts";
 import type { Store } from "../app/store.ts";
-import { withDetail } from "../app/text.ts";
+import { withDetail } from "../app/errors.ts";
 import { repoAtFolder, repoFolder, repoOfPath, severalRepos } from "./repos.ts";
 
 /** What is known of one repository's status. */
@@ -38,6 +38,8 @@ export interface RepoReadsWindow {
   shown(): boolean;
   /** Told each status read. */
   read(repo: string, status: StatusResult): void;
+  /** The host's name, as a fault on it is said; "the host" without one. */
+  machine?(): string;
 }
 
 /** Whether a repository's status is to be read when it is shown: never read, changed since, or its last read failed. */
@@ -166,7 +168,7 @@ export class RepoReads {
       this.#set(repo, { status, error: undefined, reading: false });
       this.#w.read(repo, status);
     } catch (e) {
-      if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e), reading: false });
+      if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e, this.#w.machine?.() ?? "the host"), reading: false });
     } finally {
       this.#reading.delete(repo);
       this.#pump();

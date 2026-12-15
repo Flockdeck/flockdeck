@@ -1,22 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { versionName, withDetail } from "../src/app/text.ts";
+import { versionName } from "../src/app/text.ts";
+import { withDetail } from "../src/app/errors.ts";
 
 test("what git said is shown once", () => {
   // The host's message is "git <command>: " and the first lines of what git
   // wrote; its detail is all of it.
   const said = "On branch work\nnothing to commit, working tree clean";
-  assert.equal(withDetail({ message: "git commit: " + said, detail: said }), "git commit: " + said);
+  assert.equal(withDetail({ message: "git commit: " + said, detail: said }, "home"), "git commit: " + said);
 });
 
 test("detail the message does not hold is kept", () => {
   const detail = "error: failed to push\nhint: pull first\nremote: line 8";
   assert.equal(
-    withDetail({ message: "git push: error: failed to push", detail }),
+    withDetail({ message: "git push: error: failed to push", detail }, "home"),
     "git push: error: failed to push\nhint: pull first\nremote: line 8",
   );
-  assert.equal(withDetail({ message: "git status failed", detail: "fatal: bad object" }), "git status failed\nfatal: bad object");
-  assert.equal(withDetail({ message: "no such branch" }), "no such branch");
+  assert.equal(withDetail({ message: "git status failed", detail: "fatal: bad object" }, "home"), "git status failed\nfatal: bad object");
+  assert.equal(withDetail({ message: "no such branch" }, "home"), "no such branch");
+});
+
+test("a fault on the host says what to do and names the log's error once, never as a bare id under a log line", () => {
+  assert.equal(
+    withDetail({ code: "internal", message: "something went wrong", detail: "ab12cd34" }, "home"),
+    "Something went wrong on home. Try again. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34",
+  );
+  // A program's output under a refusal stays, after the message made a sentence.
+  assert.equal(withDetail({ code: "claude", message: "Claude could not be started", detail: "exit status 1" }, "home"), "Claude could not be started\nexit status 1");
 });
 
 test("releases are named the same way, whichever tag they have", () => {

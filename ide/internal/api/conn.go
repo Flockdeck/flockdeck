@@ -25,6 +25,11 @@ const (
 	maxQueuedData = 4 << 20
 )
 
+// helloWait is how long a connection may go without saying hello. A client
+// says it as it connects; one that has not by then holds a connection the
+// host and the relay count against their limits for nothing.
+var helloWait = 30 * time.Second
+
 // What requests and streams hold in memory for a client, by Reserve. Watch
 // connections together may take only part of the host's, so that they cannot
 // shut an Owner out.
@@ -138,6 +143,13 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 	s.mu.Lock()
 	s.conns[c] = struct{}{}
 	s.mu.Unlock()
+
+	unheard := time.AfterFunc(helloWait, func() {
+		if !c.greeted.Load() {
+			c.drop()
+		}
+	})
+	defer unheard.Stop()
 
 	ordered := make(chan func(), maxOrdered)
 	c.work.Add(2)

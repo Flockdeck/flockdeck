@@ -259,8 +259,12 @@ func TestCarryFindsPathsAsATaskWritesThem(t *testing.T) {
 // upload's path, and is left exactly as written, in the case it was written.
 func TestCarryLeavesWhatItDidNotCopy(t *testing.T) {
 	parent, helper := t.TempDir(), t.TempDir()
-	shot := save(t, parent, "shot.png")
-	below, _ := filepath.Rel(Dir(parent), shot)
+	// The upload's folder name is random hex; one of only digits reads the
+	// same in capitals, so take one with a letter in it.
+	var below string
+	for below == "" || strings.ToUpper(below[:16]) == below[:16] {
+		below, _ = filepath.Rel(Dir(parent), save(t, parent, "shot.png"))
+	}
 	in := "see " + filepath.Join(strings.ToUpper(Dir(parent)), strings.ToUpper(below[:16])+below[16:])
 	if got, _, err := Carry([]string{parent}, helper, in, nil); err != nil || got != in {
 		t.Errorf("%q became %q %v", in, got, err)

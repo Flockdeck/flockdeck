@@ -23,18 +23,6 @@ export function nameList(names: readonly string[], max = 3): string {
 export const aheadBehind = ({ ahead, behind, newBranch }: Pick<Checkout, "ahead" | "behind" | "newBranch">) =>
   [newBranch ? "new branch" : "", ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
 
-/**
- * An error as text, with the detail the host sent under it. A git error's
- * message is "git <command>: " and the first lines of the detail, so a line
- * the message already holds is not repeated.
- */
-export const withDetail = (e: unknown) => {
-  const { message, detail } = e as { message: string; detail?: string };
-  if (!detail) return message;
-  const said = new Set(message.split("\n").flatMap((l) => [l.trim(), l.replace(/^git [^:]*: /, "").trim()]));
-  return [message, ...detail.split("\n").filter((l) => !said.has(l.trim()))].join("\n");
-};
-
 /** A release tag as people read it: "v1.2.0" and "ide-v0.1.3" lose their prefix. */
 export const versionName = (tag: string) => tag.replace(/^(ide-)?v(?=\d)/, "");
 

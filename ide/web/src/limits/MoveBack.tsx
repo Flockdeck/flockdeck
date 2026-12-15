@@ -9,6 +9,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { nameList, plural } from "../app/text.ts";
 import { anthropicId } from "../providers/model.ts";
 import { movedOff } from "./model.ts";
+import { errorText } from "../app/errors.ts";
 
 export function MoveBack(p: { sessions: readonly Session[] }) {
   const app = useApp();
@@ -20,7 +21,7 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
     moving.run(async () => {
       // Each is tried: one refused leaves the others to move, and is named.
       const refused: string[] = [];
-      for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId }).catch((e: Error) => refused.push(`${s.name} was not moved back: ${e.message}`));
+      for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId }).catch((e: unknown) => refused.push(`${s.name} was not moved back. ${errorText(e, app.machine)}.`));
       if (refused.length > 0) throw new Error(refused.join(" "));
     });
   return (

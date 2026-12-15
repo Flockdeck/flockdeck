@@ -371,6 +371,16 @@ func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 	if checkout == "" || checkout == root || filepath.IsAbs(checkout) && SameDir(checkout, root) {
 		return root, nil
 	}
+	// A repository's own folder inside the project folder, as the window
+	// names each one it shows, is known from the folders alone: asking git,
+	// below, costs two runs of it on each read.
+	if c.Repo == "" && filepath.IsAbs(checkout) {
+		if rel, err := filepath.Rel(root, checkout); err == nil && filepath.IsLocal(rel) {
+			if dir, err := RepoDir(root, filepath.ToSlash(rel)); err == nil {
+				return dir, nil
+			}
+		}
+	}
 	trees, err := gitx.List(root)
 	if err == nil {
 		for _, t := range trees {

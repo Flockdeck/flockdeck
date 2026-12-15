@@ -25,8 +25,9 @@ export function whyNotSay(s: Session): string | undefined {
 
 /** The text reached the prompt and its Enter did not, so sending it again would type it twice. */
 export class TypedNotSent extends Error {
-  constructor(why: string) {
-    super(`The text was typed, but Enter did not reach the session (${why}). Press Enter there to send it.`);
+  // Why Enter failed is the host's affair; what to do is the same.
+  constructor() {
+    super("The text was typed, but Enter did not reach the session. Press Enter there to send it.");
   }
 }
 
@@ -36,8 +37,8 @@ export async function typePrompt(input: (data: string) => Promise<unknown>, text
   await input(body);
   try {
     await input(enter);
-  } catch (e) {
-    throw new TypedNotSent((e as Error).message);
+  } catch {
+    throw new TypedNotSent();
   }
 }
 

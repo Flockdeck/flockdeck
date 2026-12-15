@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -260,10 +261,14 @@ func runTo(parent context.Context, timeout time.Duration, dir string, in io.Read
 }
 
 // gitEnv is the environment every git command is started with: this process's,
-// without GIT_INDEX_FILE, then extra. A GIT_INDEX_FILE that Flockdeck was itself
-// started under would point every status, diff and refresh at an index that is not
-// the checkout's, and the lock this code looks for at the wrong file; the scratch
-// index of a snapshot is given by extra, deliberately.
+// without the variables that name a repository's files, then extra. Git
+// itself clears them when it moves to another repository, as a hook does: a
+// GIT_DIR or GIT_WORK_TREE that Flockdeck was started under, from a hook or a
+// shell inside a rebase, would point every command at that repository rather
+// than the checkout, and a GIT_INDEX_FILE every status, diff and refresh at an
+// index that is not the checkout's, and the lock this code looks for at the
+// wrong file. The scratch index and objects of a snapshot are given by extra,
+// deliberately. The user's GIT_CONFIG_COUNT settings are kept.
 //
 // No git started here has a terminal, so none may open an editor: one that
 // did (rebase --continue, merge --continue) would wait for it until its
@@ -272,10 +277,19 @@ func runTo(parent context.Context, timeout time.Duration, dir string, in io.Read
 // this process's environment or the repository names; GIT_SEQUENCE_EDITOR=:
 // does the same for a rebase's list of commits, which sequence.editor names
 // ahead of GIT_EDITOR.
+// repositoryVars are those of git rev-parse --local-env-vars that say where
+// a repository's files are.
+var repositoryVars = []string{
+	"GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_PREFIX",
+	"GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_SHALLOW_FILE", "GIT_GRAFT_FILE",
+}
+
 func gitEnv(extra []string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if len(kv) >= 15 && strings.EqualFold(kv[:15], "GIT_INDEX_FILE=") {
+		name, _, _ := strings.Cut(kv, "=")
+		if slices.ContainsFunc(repositoryVars, func(v string) bool { return strings.EqualFold(v, name) }) {
 			continue
 		}
 		env = append(env, kv)

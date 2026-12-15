@@ -1,5 +1,6 @@
 // A file's buffer: opening, editing and saving it, and what it keeps when the
 // file changes on disk or a save fails.
+import { capital } from "../src/app/text.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -162,7 +163,7 @@ for (const [name, failure] of [
     }) as typeof x.t.call;
     assert.equal(await x.app.buffers.save(key), false);
     const b = x.app.buffers.get(key)!;
-    assert.equal(b.disk?.why, failure.message);
+    assert.equal(b.disk?.why, capital(failure.message));
     assert.equal(b.text, "mine\n");
     assert.equal(await x.app.buffers.keepMine(key), false);
     x.done();

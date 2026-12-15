@@ -12,6 +12,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { needsDownload } from "./setup.ts";
 import { useProviderStatus } from "./status.ts";
+import { errorText } from "../app/errors.ts";
 
 /** Why providers cannot be listed or changed from this window, or undefined. */
 export function whyNoProviders(app: Controller): string | undefined {
@@ -62,7 +63,7 @@ export function useProviderTests() {
         await app.transport.call("providers.test", { id: x.id });
         setTested((t) => ({ ...t, [x.id]: "Reachable" }));
       } catch (e) {
-        setTested((t) => ({ ...t, [x.id]: (e as Error).message }));
+        setTested((t) => ({ ...t, [x.id]: errorText(e, app.machine) }));
       }
     }, x.id);
   return { tested, busy: testing.busy, test };

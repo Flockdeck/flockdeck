@@ -900,7 +900,7 @@ test("on the remote page, a Forget that fails keeps the desktop and says why, in
   await settled(() => button(view.root, "Forget jim-pc")!.click());
   await settled(() => button(view.root, "Forget")!.click());
   await until(() => !!view.root.querySelector('[role="alert"]'));
-  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device: storage is closed to this page");
+  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device. Storage is closed to this page.");
   assert.ok(button(view.root, "Open jim-pc"), "it is still listed");
   assert.ok(button(view.root, "Forget"), "and Forget can be tried again");
 });
@@ -954,4 +954,22 @@ test("a push tap for a permission opens its card even when the requests are read
   await settled(() => host.release());
   await until(() => view.root.querySelector("h1")?.textContent === "Prunes");
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Allow"), 5000);
+});
+
+test("a session that fails to start on a fault of the host says to try again and where the log has it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const { HostError } = await import("../src/net/transport.ts");
+  const transport = createClient(host.connect);
+  const call = transport.call.bind(transport);
+  transport.call = ((m: never, p: never) => (m === "sessions.start" ? Promise.reject(new HostError("internal", "something went wrong", "ab12cd34")) : call(m, p))) as typeof transport.call;
+  const app = deskController(transport, memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !isOff(button(view.root, "Start session")));
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => /The session did not start/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34/);
 });

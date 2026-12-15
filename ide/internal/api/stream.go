@@ -48,6 +48,12 @@ func (c *Conn) Stream(ctx context.Context, f func(s *Stream) error, done ...func
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// ServeConn ends the connection's context before it aborts the streams it
+	// holds, under c.mu: a stream opened after that would never be aborted,
+	// and a Read in it would wait, and keep the connection, for ever.
+	if c.ctx.Err() != nil {
+		return 0, errClosed
+	}
 	if len(c.streams) >= maxStreams {
 		return 0, Errorf(proto.CodeUnavailable, "too many streams are open")
 	}

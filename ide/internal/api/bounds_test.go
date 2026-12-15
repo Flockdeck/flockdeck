@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,5 +83,73 @@ func TestDataQueuedForASlowClientIsBounded(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if n := written.Load(); n > 6<<20 {
 		t.Fatalf("%d MiB queued for a client that reads nothing", n>>20)
+	}
+}
+
+// A connection that never says hello is closed; one that has said it stays,
+// however quiet it is after.
+func TestAConnectionThatNeverSaysHelloIsClosed(t *testing.T) {
+	was := helloWait
+	helloWait = 100 * time.Millisecond
+	t.Cleanup(func() { helloWait = was })
+	s := New(Options{})
+	serve := func() (*pipe, chan struct{}) {
+		p := &pipe{in: make(chan []byte), out: make(chan []byte, 16)}
+		p.done, p.close = context.WithCancel(context.Background())
+		served := make(chan struct{})
+		go func() { defer close(served); _ = s.ServeConn(context.Background(), p, proto.RoleWatch) }()
+		t.Cleanup(func() { p.close(); <-served })
+		return p, served
+	}
+	_, silent := serve()
+	wrong, wrongServed := serve()
+	(&client{t: t, send: func(b []byte) { wrong.in <- b }}).request("hello", proto.HelloParams{Major: proto.Major + 1})
+	greeted, greetedServed := serve()
+	(&client{t: t, send: func(b []byte) { greeted.in <- b }}).request("hello", proto.HelloParams{Major: proto.Major})
+	for name, served := range map[string]chan struct{}{"silent": silent, "refused hello": wrongServed} {
+		select {
+		case <-served:
+		case <-time.After(10 * time.Second):
+			t.Errorf("the %s connection was kept", name)
+		}
+	}
+	select {
+	case <-greetedServed:
+		t.Error("a connection that said hello was closed")
+	case <-time.After(3 * helloWait):
+	}
+}
+
+// A handler still running as its connection ends may open a stream: the
+// connection must still end, though the stream waits for the client's bytes.
+func TestAStreamOpenedAsTheConnectionEndsDoesNotKeepIt(t *testing.T) {
+	s := New(Options{})
+	started, opened := make(chan struct{}), make(chan error, 1)
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, _ proto.Empty) (proto.StreamResult, error) {
+		close(started)
+		<-ctx.Done()
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			_, err := io.ReadAll(st)
+			return err
+		})
+		opened <- err
+		return proto.StreamResult{Stream: id}, err
+	}))
+	p := &pipe{in: make(chan []byte), out: make(chan []byte, 16)}
+	p.done, p.close = context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() { defer close(served); _ = s.ServeConn(context.Background(), p, proto.RoleOwner) }()
+	c := &client{t: t, send: func(b []byte) { p.in <- b }}
+	c.request("hello", proto.HelloParams{Major: proto.Major})
+	c.request("files.read", proto.Empty{})
+	<-started
+	p.close()
+	select {
+	case <-served:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the connection was kept by a stream opened as it ended")
+	}
+	if err := <-opened; err == nil {
+		t.Error("a stream was opened on a connection that had ended")
 	}
 }

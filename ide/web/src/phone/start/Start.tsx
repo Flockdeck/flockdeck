@@ -14,7 +14,8 @@ import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
-import { visible, withDetail } from "../../app/text.ts";
+import { visible } from "../../app/text.ts";
+import { withDetail } from "../../app/errors.ts";
 import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
@@ -109,7 +110,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const choice = useRepoChoice();
   const { repo } = choice;
   const set = useSetChoice(choice);
-  const starting = useAction(withDetail);
+  const starting = useAction((e) => withDetail(e, app.machine));
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
 
@@ -249,7 +250,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.
-  const resuming = useAction<string>(withDetail);
+  const resuming = useAction<string>((e) => withDetail(e, app.machine));
   const { busy, error } = resuming;
   const [query, setQuery] = useState("");
   const found = useSearch(projectId, query, 0);
@@ -259,7 +260,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     app.transport.call("sessions.listEarlier", { projectId }).then(
       (r) => setList(r.conversations),
       // The page has one place for a failure; resuming again clears it.
-      (e: unknown) => resuming.setError(withDetail(e)),
+      (e: unknown) => resuming.setError(withDetail(e, app.machine)),
     );
   }, [projectId, conn.status]);
 

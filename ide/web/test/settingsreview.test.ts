@@ -182,3 +182,16 @@ test("each setting chosen from a list marks its default, so a changed one can be
   assert.deepEqual(marked("Keep versions for"), ["30 days (default)"]);
   assert.deepEqual(marked("Space for versions"), ["256 MB (default)"]);
 });
+
+test("a fault on the host while reading updates says to try again and which error the log has", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const { HostError } = await import("../src/net/transport.ts");
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((m: never, p: never) =>
+    m === "host.updateStatus" ? Promise.reject(new HostError("internal", "something went wrong", "ab12cd34")) : call(m, p)) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => view.unmount());
+  await until(() => /Could not read the version and updates/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34/);
+});

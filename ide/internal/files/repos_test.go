@@ -9,6 +9,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // The repositories of a folder that holds them are those up to three folders
@@ -94,6 +95,66 @@ func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
 	} {
 		if got, err := p.Checkout(c); err == nil {
 			t.Errorf("Checkout(%+v) = %q, want it refused", c, got)
+		}
+	}
+}
+
+// A repository's own folder, which the window names for each repository it
+// shows, is resolved without running git: two runs of it on every read were
+// most of what reading a repository's changes cost on Windows.
+func TestARepositorysFolderIsResolvedWithoutGit(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	runs := gittest.Runs(t, func() {
+		got, err = p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: filepath.Join(root, "libs", "shared")})
+	})
+	if err != nil || !SameDir(got, filepath.Join(root, "libs", "shared")) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if len(runs) != 0 {
+		t.Errorf("ran git: %q", runs)
+	}
+}
+
+// The folders alone take a path for a repository only where git would answer
+// the same: each layout git makes is built in a project folder, and where
+// RepoDir takes one, git's common directory for it is its own .git.
+func TestRepoDirAgreesWithGitOnEachLayout(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	api := filepath.Join(root, "api")
+	// A linked worktree, whose .git is a file naming its git directory.
+	git(t, api, "worktree", "add", "-q", "-b", "topic", filepath.Join(root, "api-topic"))
+	// A submodule, whose .git is a file naming the parent's .git/modules.
+	git(t, api, "-c", "protocol.file.allow=always", "submodule", "add", "-q", filepath.Join(root, "web"), "sub")
+	// A bare repository with a worktree of its own.
+	git(t, root, "clone", "-q", "--bare", filepath.Join(root, "web"), "shared.git")
+	git(t, filepath.Join(root, "shared.git"), "worktree", "add", "-q", filepath.Join(root, "shared-main"))
+	for _, c := range []struct {
+		rel   string
+		taken bool
+	}{
+		{"api", true}, {"libs/shared", true},
+		{"api-topic", false}, {"api/sub", false}, {"shared.git", false}, {"shared-main", false},
+	} {
+		dir, err := RepoDir(root, c.rel)
+		if (err == nil) != c.taken {
+			t.Errorf("RepoDir(%q) = %q, %v; taken %v", c.rel, dir, err, c.taken)
+			continue
+		}
+		if !c.taken {
+			continue
+		}
+		common, err := gitx.CommonDir(dir)
+		if err != nil || !SameDir(common, filepath.Join(dir, ".git")) {
+			t.Errorf("%s: git's common dir is %q, %v", c.rel, common, err)
 		}
 	}
 }

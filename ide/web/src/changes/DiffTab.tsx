@@ -20,6 +20,7 @@ import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { usableButton } from "../controls/opener.ts";
 import { shelve } from "./Shelf.tsx";
+import { errorText } from "../app/errors.ts";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -74,7 +75,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     const which = tab.commit ? { commit: tab.commit } : { staged: side === "staged", unstaged: side === "unstaged" };
     app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false, ...which }).then(
       (r) => current && setDiff(r),
-      (e: Error) => current && setDiff({ error: e.message }),
+      (e: unknown) => current && setDiff({ error: errorText(e, app.machine) }),
     );
     return () => {
       current = false;

@@ -24,6 +24,7 @@ import { isMergeKey } from "./keys.ts";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
+import { errorText } from "../../app/errors.ts";
 
 /** What a merge card reads out of its state: why it is blocked, or that it would conflict. */
 export const mergeStateText = (blocked: string | undefined, warning: string | undefined): string =>
@@ -150,7 +151,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         // A refusal means what was shown is old: the dialog closes, so
         // that merging is asked again about what is there now.
         await read();
-        setError((e as Error).message);
+        setError(errorText(e, app.machine));
         return;
       }
       await read();
@@ -164,7 +165,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         // The merge is done whatever the removal does: a removal that fails
         // is said here with it, and the dialog does not offer the merge again.
         if (removeAfter && removable) await Promise.allSettled(ending.map((s) => app.transport.call("sessions.end", { id: s.id })));
-        if (removeAfter && removable) await act!.removeAfterMerge(removable).catch((e: Error) => setDone(`${merged} The worktree was not removed: ${e.message}`));
+        if (removeAfter && removable) await act!.removeAfterMerge(removable).catch((e: unknown) => setDone(`${merged} The worktree was not removed. ${errorText(e, app.machine)}.`));
       }
     };
     app.store.set({

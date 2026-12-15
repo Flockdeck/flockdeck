@@ -184,7 +184,11 @@ interface Pending {
 }
 
 export function createClient(connect: Connect, options: ClientOptions = {}): Transport {
-  const backoff = options.backoff ?? [1, 2, 4, 8, 15];
+  // These are the window's on this computer, whose tries at a host that is
+  // down are refused at once: the first come soon, so that a host back half a
+  // second after a restart or an update is not left a second or three before
+  // the window tries again.
+  const backoff = options.backoff ?? [0.25, 0.5, 1, 2, 4, 8, 15];
   const listeners = new Map<string, Set<(data: never) => void>>();
   const watchers = new Set<(state: ConnectionState) => void>();
   let state: ConnectionState = { status: "connecting", attempt: 0 };
