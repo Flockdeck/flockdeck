@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -147,6 +148,9 @@ func TestEndTwiceAndEndOfNothing(t *testing.T) {
 // platform supports it, and that it names a started child's parent.
 func TestParentsSeesTheChild(t *testing.T) {
 	if Parents() == nil {
+		if shipped(runtime.GOOS) {
+			t.Fatal("the process table read as empty, which turns off what depends on it")
+		}
 		t.Skip("the process table cannot be read on this platform")
 	}
 	s := startParent(t)
@@ -186,3 +190,7 @@ func TestEndAfterTheProcessHasExitedTouchesNothingElse(t *testing.T) {
 		t.Fatal("End of a Tree that tracks nothing walked the process table from a reaped id")
 	}
 }
+
+// shipped says whether Flockdeck is built for goos, where every reader must
+// work: a stub there quietly turns off a check.
+func shipped(goos string) bool { return goos == "linux" || goos == "darwin" || goos == "windows" }

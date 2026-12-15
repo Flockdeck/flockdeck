@@ -39,7 +39,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 	})
 	control := &trust.Control{
 		Store: store, Identity: identity,
-		InTerminal: func(pid int) bool { return descends(pid, terms.PIDs(), proctree.Parents()) },
+		InTerminal: inTerminal(terms.PIDs),
 	}
 	control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
 	if r, ok := control.Remote.(push.Relay); ok {
@@ -105,6 +105,12 @@ func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func
 			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
 		}
 	}
+}
+
+// inTerminal reports whether a process descends from one of the terminals
+// pids lists, as the process table says now.
+func inTerminal(pids func() []int) func(pid int) bool {
+	return func(pid int) bool { return descends(pid, pids(), proctree.Parents()) }
 }
 
 // descends reports whether pid is one of roots or a descendant of one.
