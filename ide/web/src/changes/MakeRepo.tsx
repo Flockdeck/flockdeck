@@ -5,6 +5,7 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { whyHostCannot } from "../app/hostcaps.ts";
 import { errorText } from "../app/errors.ts";
+import { useOneAtATime } from "../app/action.ts";
 import { Empty } from "../controls/index.ts";
 import { severalRepos } from "../repos/repos.ts";
 import type { State } from "../app/controller.ts";
@@ -32,22 +33,24 @@ export function MakeRepo() {
   const app = useApp();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const make = async () => {
-    const projectId = app.state.projectId;
-    if (!projectId) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await app.transport.call("vcs.init", { projectId, checkout: "" });
-      await app.loadRepos(projectId);
-      await app.refreshStatus();
-      app.say("The project folder is now a git repository.");
-    } catch (e) {
-      setError(errorText(e, app.machine));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const once = useOneAtATime();
+  const make = () =>
+    once(async () => {
+      const projectId = app.state.projectId;
+      if (!projectId) return;
+      setBusy(true);
+      setError(undefined);
+      try {
+        await app.transport.call("vcs.init", { projectId, checkout: "" });
+        await app.loadRepos(projectId);
+        await app.refreshStatus();
+        app.say("The project folder is now a git repository.");
+      } catch (e) {
+        setError(errorText(e, app.machine));
+      } finally {
+        setBusy(false);
+      }
+    });
   return (
     <>
       <p class="muted">{makeRepoText}</p>
