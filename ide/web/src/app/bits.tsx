@@ -1,17 +1,14 @@
 // Small pieces the views share.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Banner, Button } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
-import { isMac, useApp, useAppPick, useDelayed } from "./ctx.ts";
+import { isMac, useApp, useAppPick } from "./ctx.ts";
 import { menuKey } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
 import { addViewMenu, type ViewMenu } from "./viewmenus.ts";
 
-export function Loading(p: { text: string }) {
-  // A status, so a screen reader says what is loading when it takes a while.
-  return useDelayed() ? <Placeholder status>{p.text}</Placeholder> : null;
-}
+export { Loading } from "./loading.tsx";
 
 /** A state dot. Its shape differs by state, and it is named. */
 export function StateDot({ state }: { state: Dot }) {

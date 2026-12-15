@@ -4,6 +4,7 @@ import { useSelect } from "../app/store.ts";
 import { Button, Dialog, Status, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
 import { blockedText } from "./push.ts";
+import { notifyByDefault } from "./notify.ts";
 import { clock } from "../app/time.ts";
 
 const cannot = "This browser cannot show notifications from this page.";
@@ -30,9 +31,9 @@ export function NotificationSettings() {
 
   return (
     <>
-      <Switch label="Notice in this window when a session is waiting" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
-      <Switch label="Also when a session finishes its turn" checked={notify.finished} onChange={(finished) => app.setNotify({ finished })} />
-      <Switch label="When a helper finishes, with Review for its branch" checked={notify.helpers} onChange={(helpers) => app.setNotify({ helpers })} />
+      <Switch label="Notice in this window when a session is waiting" byDefault={notifyByDefault.inApp} checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
+      <Switch label="Also when a session finishes its turn" byDefault={notifyByDefault.finished} checked={notify.finished} onChange={(finished) => app.setNotify({ finished })} />
+      <Switch label="When a helper finishes, with Review for its branch" byDefault={notifyByDefault.helpers} checked={notify.helpers} onChange={(helpers) => app.setNotify({ helpers })} />
       {inPage && (
         <>
           <Switch label={byApp ? "System notification" : "Browser notification"} checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />

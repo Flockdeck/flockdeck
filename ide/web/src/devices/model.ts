@@ -57,9 +57,7 @@ export const addedByEmail = "added by email";
 /** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
 export const turnOnAtComputer = "Turn this on at the computer";
 
-export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
-  return new URLSearchParams(search).get("window") === "app";
-}
+export { inDesktopWindow } from "../app/inwindow.ts";
 
 /**
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
@@ -69,13 +67,7 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
 export const versionText = (machine: string) =>
   `This page and ${machine} run different versions of Flockdeck. Reload the page. If that does not help, update Flockdeck on ${machine}.`;
 
-/**
- * What a Watch device is told of anything only an Owner can do, everywhere:
- * as a disabled control's reason, in place of a screen it cannot use, and for
- * a refusal from the host. Actions are hidden instead where hiding loses
- * nothing; a control that also shows state is disabled with this reason.
- */
-export const ownerOnly = "Only an Owner device can do this";
+export { ownerOnly } from "./owneronly.ts";
 
 /** How a device that can only watch comes to act. */
 export const raiseText = (machine: string) =>
