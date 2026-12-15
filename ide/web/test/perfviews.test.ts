@@ -96,6 +96,18 @@ test("another file's diagnostics draw neither the open file's editor nor the sta
   assert.equal(drawn.get("LanguageStatus"), 1, "the status bar, once, as the count goes from none to one error");
 });
 
+test("a burst of diagnostics for 1000 files reaches the views as one change, with each file's latest", { timeout: 60000 }, async (t) => {
+  const { host, p, app } = await desk(t);
+  let changes = 0;
+  t.after(app.desk.lsp.store.subscribe(() => changes++));
+  const tell = (f: number, message: string) => host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path: `f${f}.ts`, diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, message }] });
+  for (let f = 0; f < 1000; f++) tell(f, "first");
+  tell(0, "second");
+  await until(() => Object.keys(app.desk.lsp.store.get().problems).length === 1000);
+  assert.equal(changes, 1);
+  assert.equal(app.desk.lsp.store.get().problems[fileKey({ projectId: p.id, checkout: "", path: "f0.ts" })]!.list[0]!.message, "second");
+});
+
 test("typing in a 20,000-line file with coverage shown keeps its marks and redraws none of them", { timeout: 60000 }, async (t) => {
   const lines = 20000;
   const { app } = await desk(t, { "big.go": Array.from({ length: lines }, (_, i) => `line ${i}`).join("\n") + "\n" });
