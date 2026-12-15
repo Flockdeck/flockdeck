@@ -168,7 +168,7 @@ export class RepoReads {
       this.#set(repo, { status, error: undefined, reading: false });
       this.#w.read(repo, status);
     } catch (e) {
-      if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e, this.#w.machine?.() ?? "the host"), reading: false });
+      if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e, this.#w.machine?.() ?? "the machine"), reading: false });
     } finally {
       this.#reading.delete(repo);
       this.#pump();

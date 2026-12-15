@@ -126,3 +126,8 @@ test("a denial in flight says what Claude does without it", () => {
   const q = settled(request({ outcome: "deniedSent", kind: "question" }), "x", dismiss)!;
   assert.deepEqual(q.lines, ["Dismiss: the question", "If it arrives in time, Claude carries on without it."]);
 });
+
+test("a plan that came without its text says where to read it", () => {
+  const c = card(request({ kind: "plan", toolName: "ExitPlanMode", toolInput: {} }));
+  assert.equal(c.note, "This plan cannot be shown here. Read it in the terminal, or reject it.");
+});

@@ -357,11 +357,11 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
 
 /** What a pairing by email says once its desktops are listed. channel.md 5.7 quotes it. */
 export const emailPairedText =
-  "A device paired by email joins as Watch. To confirm it, compare the safety code shown here with the one in Settings > Devices on the desktop. To give it full control, make it an Owner at the computer.";
+  "A device paired by email joins as Watch. To confirm it, compare the safety code shown here with the one in Settings > Devices on the machine. To give it full control, make it an Owner at the machine.";
 
 /** What an emailed link that names no desktop says. */
 export const noEmailDesktopsText =
-  "No desktop on this account allows pairing by email right now. Turn it on at the computer under Settings > Devices, or run flockdeck remote email-pairing on there.";
+  "No machine on this account allows pairing by email right now. Turn it on at the machine under Settings > Devices, or run flockdeck remote email-pairing on there.";
 
 const desktopFailedText = "This desktop did not pair. Check that Flockdeck is running on it, then ask for a new link.";
 const desktopFullText = "This desktop has the most devices it can pair. Remove one in Settings > Devices on the desktop, then ask for a new link.";

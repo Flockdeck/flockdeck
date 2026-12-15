@@ -129,7 +129,7 @@ export function placesText(n: Pick<Node, "running" | "holding">, onComputer: num
     const at = `${n.running} of ${perSession} helpers running, the most at once`;
     return n.holding.length ? `${at}: end ${nameList(n.holding.map((h) => h.name))}, finished, to start another` : `${at}: another starts when one is ended`;
   }
-  return onComputer >= cap ? `${onComputer} of ${cap} helpers on this computer, the most at once: another starts when one is ended` : "";
+  return onComputer >= cap ? `${onComputer} of ${cap} helpers on this machine, the most at once: another starts when one is ended` : "";
 }
 
 /** What a node's line says: its role, state, what it waits on, files, places and cost, as far as known. */

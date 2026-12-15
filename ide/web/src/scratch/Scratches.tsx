@@ -39,6 +39,10 @@ export function Scratches(p: { up: () => void }) {
     );
   };
   useEffect(load, [projectId, owner, treeTick]);
+  // Opened again after a failed read, it reads again.
+  useEffect(() => {
+    if (open && failed) load();
+  }, [open]);
 
   // Select in Files on a scratch file opens the list at its row.
   const selecting = useRef<string>(undefined);
@@ -63,7 +67,7 @@ export function Scratches(p: { up: () => void }) {
       dialog: {
         kind: "confirm",
         title: `Delete ${visible(name)}?`,
-        text: "The scratch file is deleted from this computer." + (held ? " Its unsaved changes are lost." : ""),
+        text: "The scratch file is deleted from the machine." + (held ? " Its unsaved changes are lost." : ""),
         action: "Delete",
         busy: "Deleting...",
         danger: true,
@@ -112,7 +116,7 @@ export function Scratches(p: { up: () => void }) {
         </span>
         <span class="tree-name">Scratches</span>
       </TreeRow>
-      {open && failed && !names && <TreeNote depth={1}>The scratch files could not be read.</TreeNote>}
+      {open && failed && !names && <TreeNote depth={1}>The scratch files could not be read. Close Scratches and open it to try again.</TreeNote>}
       {open && !failed && !names && <TreeNote depth={1}>Loading...</TreeNote>}
       {open && names?.length === 0 && (
         <TreeNote depth={1}>

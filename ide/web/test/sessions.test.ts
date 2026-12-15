@@ -304,7 +304,7 @@ test("a closed project's session offers to reopen its folder", async () => {
   app.openSession(s.id);
   await settle();
   const d = app.state.dialog;
-  assert.ok(d?.kind === "confirm" && d.action === "Reopen folder", `dialog: ${JSON.stringify(d)}`);
+  assert.ok(d?.kind === "confirm" && d.action === "Reopen project", `dialog: ${JSON.stringify(d)}`);
   await d.run();
   await settle();
   assert.equal(app.state.projectId, shut.id);

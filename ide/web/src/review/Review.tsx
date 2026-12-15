@@ -578,7 +578,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
           {merge.files}, +{merge.added} −{merge.removed}
         </dd>
         <dt>Confirmed by</dt>
-        <dd>you, at {remote ? "this device" : "this computer"}</dd>
+        <dd>you, at {remote ? "this device" : "this machine"}</dd>
       </dl>
       <MergeCommits checkout={checkout} commit={merge.commit} />
       <p class="muted">You confirm the exact commit before it merges. {isMac() ? "Cmd+Enter" : "Ctrl+Enter"} opens the confirmation.</p>

@@ -67,12 +67,12 @@ export function Help() {
           Open help
         </a>
       </Row>
-      <Row label="What's new" help="The release notes of the version this computer runs">
+      <Row label="What's new" help="The release notes of the version this machine runs">
         <Button small onClick={() => app.showWhatsNew()}>
           Open
         </Button>
       </Row>
-      <Row label="Host log">
+      <Row label="Flockdeck log">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open
         </Button>
@@ -81,7 +81,7 @@ export function Help() {
         </Button>
       </Row>
       <details class="log-last" onToggle={(e) => e.currentTarget.open && lines === undefined && load()}>
-        <summary>Last lines of the host log</summary>
+        <summary>Last lines of the Flockdeck log</summary>
         <LogLines lines={lines} last={8} />
       </details>
       <CheckComputer />

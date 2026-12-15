@@ -830,7 +830,7 @@ test("the phone's search asks the host for the names that match", { timeout: 200
   assert.ok(asked.includes("files.find") && !asked.includes("files.names"), asked.join(", "));
 });
 
-test("the phone's status line says this computer when the page is on the machine, and encrypted when it is remote", async (t) => {
+test("the phone's status line says this machine when the page is on the machine, and encrypted when it is remote", async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
   const { createNav } = await import("../src/phone/app/nav.ts");
@@ -842,13 +842,13 @@ test("the phone's status line says this computer when the page is on the machine
     t.after(() => view.unmount());
     return view.root.querySelector(".phone-status")!.textContent;
   };
-  assert.equal(await status(false), "this computer");
+  assert.equal(await status(false), "this machine");
   assert.equal(await status(true), "encrypted");
 });
 
 test("the status line names how the page reaches its machine: from the machine itself, over the network, or through the relay", async () => {
   const { linkWord } = await import("../src/phone/app/PhoneShell.tsx");
-  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.equal(linkWord(false, false, host), "this computer", host);
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.equal(linkWord(false, false, host), "this machine", host);
   assert.equal(linkWord(false, false, "192.168.1.20"), "this network");
   assert.equal(linkWord(false, false, "jim-pc.local"), "this network");
   assert.equal(linkWord(false, true, "remote.example"), "encrypted");

@@ -323,7 +323,7 @@ export function FileTree() {
         kind: "confirm",
         title: `Delete ${path}?`,
         text:
-          (isDir ? `${folder} deleted from this computer.` : "The file is deleted from this computer.") +
+          (isDir ? `${folder} deleted from the machine.` : "The file is deleted from the machine.") +
           " git can restore it only if it was committed." +
           (held ? " Its unsaved changes are lost." : ""),
         action: "Delete",

@@ -193,7 +193,7 @@ test("a fault on the host while reading updates says to try again and which erro
   const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
   t.after(() => view.unmount());
   await until(() => /Could not read the version and updates/.test(view.root.textContent!));
-  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34/);
+  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the Flockdeck log, under Settings, Help and logs, has error ab12cd34/);
 });
 
 test("every switch in Settings says its default, as each list marks its own", async (t) => {

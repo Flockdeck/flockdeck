@@ -5,9 +5,9 @@
 export function remoteFailure(text: string): string | undefined {
   if (/\[rejected\]|fetch first|non-fast-forward/.test(text)) return "The remote has commits you do not have. Pull them, then push.";
   if (/Authentication failed|could not read Username|terminal prompts disabled|Permission denied \(publickey\)|invalid username or password|HTTP Basic: Access denied/i.test(text))
-    return "Git could not sign in to the remote. Sign in with git in a terminal on the host, through your credential helper or SSH key, then try again.";
+    return "Git could not sign in to the remote. Sign in with git in a terminal on the machine running Flockdeck, through your credential helper or SSH key, then try again.";
   if (/Repository not found|does not appear to be a git repository/i.test(text)) return "The remote was not found, or this account cannot see it. Check the remote's address in Git settings.";
-  if (/Could not resolve host|Connection timed out|Connection refused|unable to access/i.test(text)) return "The remote could not be reached. Check the host's network connection, then try again.";
+  if (/Could not resolve host|Connection timed out|Connection refused|unable to access/i.test(text)) return "The remote could not be reached. Check that machine's network connection, then try again.";
   return undefined;
 }
 

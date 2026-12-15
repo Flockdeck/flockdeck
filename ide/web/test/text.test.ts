@@ -23,7 +23,7 @@ test("detail the message does not hold is kept", () => {
 test("a fault on the host says what to do and names the log's error once, never as a bare id under a log line", () => {
   assert.equal(
     withDetail({ code: "internal", message: "something went wrong", detail: "ab12cd34" }, "home"),
-    "Something went wrong on home. Try again. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34",
+    "Something went wrong on home. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, has error ab12cd34",
   );
   // A program's output under a refusal stays, after the message made a sentence.
   assert.equal(withDetail({ code: "claude", message: "Claude could not be started", detail: "exit status 1" }, "home"), "Claude could not be started\nexit status 1");

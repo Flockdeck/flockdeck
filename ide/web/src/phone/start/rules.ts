@@ -17,6 +17,6 @@ export function startBlocked(s: StartState): string | undefined {
 }
 
 /** What Review and Files say with no project open: an Owner opens one in Start. */
-export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open a folder of code to see its files and changes here.");
+export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open one in Start to see its files and changes here.");
 
 export { optionsLine } from "../../sessions/model.ts";

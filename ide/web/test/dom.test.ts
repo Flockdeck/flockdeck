@@ -157,7 +157,7 @@ test("Earlier does not show the last project's conversations while the new one's
   assert.match(view.root.textContent!, /Pruning the quince/);
 });
 
-test("sessions of a closed project are listed under Other folders, named by the host, and its folder opens again", { timeout: 20000 }, async (t) => {
+test("sessions of a closed project are listed under Other projects, named by the host, and the project opens again", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const keep = host.addProject("orchard", "/work/orchard");
   const gone = host.addProject("quince", "/work/quince");
@@ -177,16 +177,16 @@ test("sessions of a closed project are listed under Other folders, named by the 
   await until(() => !!app.state.projects && !!app.state.sessions);
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Reopen folder"));
+  await until(() => view.root.textContent!.includes("Reopen project"));
   const text = view.root.textContent!;
-  assert.match(text, /Other folders/);
+  assert.match(text, /Other projects/);
   assert.match(text, /Left running/);
   // The project's own name, not the session's worktree.
   assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
   // One the host no longer knows is opened again from Projects, as the rest of the window names it.
   const pear = [...view.root.querySelectorAll(".session-other-head")].find((r) => r.textContent!.startsWith("pear"))!;
-  assert.equal(pear.querySelector("button")!.title, "Open its folder from Projects");
-  await settled(() => button(view.root, "Reopen folder").click());
+  assert.equal(pear.querySelector("button")!.title, "Open it again from Projects");
+  await settled(() => button(view.root, "Reopen project").click());
   await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
   await settled();
   assert.deepEqual([...view.root.querySelectorAll(".session-other-head .list-line")].map((l) => l.textContent), ["pear"]);
@@ -271,7 +271,7 @@ test("a tab of a merged group has the tab menu, and Close others closes the rest
   t.after(() => view.unmount());
   await settled();
   const merged = view.root.querySelectorAll("section.group")[1]!;
-  const log = [...merged.querySelectorAll(".tab-wrap")].find((w) => w.textContent!.includes("Host log"))!;
+  const log = [...merged.querySelectorAll(".tab-wrap")].find((w) => w.textContent!.includes("Flockdeck log"))!;
   await settled(() => log.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const item = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith(label));
   assert.ok(item("Close others"), "the menu opened");
@@ -976,5 +976,5 @@ test("a session that fails to start on a fault of the host says to try again and
   await until(() => !isOff(button(view.root, "Start session")));
   await settled(() => button(view.root, "Start session").click());
   await until(() => /The session did not start/.test(view.root.textContent!));
-  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34/);
+  assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the Flockdeck log, under Settings, Help and logs, has error ab12cd34/);
 });

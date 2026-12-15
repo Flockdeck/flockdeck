@@ -42,7 +42,7 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
       title: `Claude Code isn't signed in on ${machine}`,
       text: here
         ? `Sessions need it signed in. Sign in here, or run ${signInCommand} in a terminal on ${machine}.`
-        : `Sessions need it signed in. Sign in from Flockdeck on the computer, or run ${signInCommand} in a terminal on ${machine}.`,
+        : `Sessions need it signed in. Sign in from Flockdeck on ${machine}, or run ${signInCommand} in a terminal on ${machine}.`,
     };
   return undefined;
 }

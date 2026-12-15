@@ -127,7 +127,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           {projects.length === 0 ? (
             <>
               <b>No project is open on {app.machine}</b>
-              <p class="muted">{app.watchOnly ? raiseText(app.machine) : "Open a folder of code in Start, and its sessions are listed here."}</p>
+              <p class="muted">{app.watchOnly ? raiseText(app.machine) : "Open a project in Start, and its sessions are listed here."}</p>
             </>
           ) : (
             <>

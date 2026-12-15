@@ -431,7 +431,7 @@ export function SessionsTool() {
             ))}
             {others.length > 0 && (
               <div>
-                <h3 class="group-head">Other folders</h3>
+                <h3 class="group-head">Other projects</h3>
                 <p class="muted session-other-note">Still running from projects that were closed.</p>
                 {others.map((g) => {
                   const known = closed?.find((p) => p.id === g.projectId);
@@ -442,11 +442,11 @@ export function SessionsTool() {
                         <OwnerButton
                           small
                           variant="link"
-                          disabledReason={closed && !known ? "Open its folder from Projects" : undefined}
+                          disabledReason={closed && !known ? "Open it again from Projects" : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >
-                          Reopen folder
+                          Reopen project
                         </OwnerButton>
                       </div>
                       {rows(g.list)}

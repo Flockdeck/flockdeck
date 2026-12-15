@@ -1,0 +1,29 @@
+// The window calls each thing by one name, as src/app/glossary.md lists:
+// the computer Flockdeck runs on is the machine, never the host or this computer.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const src = join(process.cwd(), "src");
+// The fakes and the demo stand in for the host, and say so.
+const skip = /(^|[\\/])(fake[a-z]*|demo)\.ts$/;
+const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !skip.test(f));
+
+/** The text of a file's string literals and JSX text, comments left out. */
+function shownText(code: string): string[] {
+  const bare = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  return [...bare.matchAll(/"([^"\n]*)"|`([^`]*)`|>([^<>{}\n]+)</g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
+}
+
+test("no product text calls the machine the host or this computer", () => {
+  const wrong = /\b(the host|the host's|on the host|Host log|this computer|at the computer|on the computer)\b/;
+  const found = files.flatMap((f) => shownText(readFileSync(join(src, f), "utf8")).filter((t) => wrong.test(t)).map((t) => `${f}: ${t.trim().slice(0, 80)}`));
+  // The host's own refusal, matched as it words it.
+  assert.deepEqual(found.filter((x) => !x.includes("this can only be done on this computer")), []);
+});
+
+test("the glossary lists each word with the ones it replaces", () => {
+  const glossary = readFileSync(join(src, "app", "glossary.md"), "utf8");
+  for (const row of ["| The computer Flockdeck runs on | machine, or its name | host, computer, desktop |", "| Stopping a session for good | End | Stop, Close, Kill |"]) assert.ok(glossary.includes(row), row);
+});
