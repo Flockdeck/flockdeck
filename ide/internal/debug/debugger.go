@@ -57,6 +57,10 @@ type Deps struct {
 // Debugger runs debug sessions, one a project at a time.
 type Debugger struct {
 	d Deps
+	// launching is held while a session is started, from ending the one
+	// before to listing the new one, so two started together cannot both end
+	// the same session and leave one of theirs running unlisted.
+	launching sync.Mutex
 	// checkPeer checks the program at the other end of a connection to the
 	// adapter runs under the terminal's shell: the tests' own in tests.
 	checkPeer func(conn io.ReadWriteCloser, root int) error
@@ -264,6 +268,8 @@ func (g *Debugger) launch(p target) (proto.DebugStarted, error) {
 	if err != nil {
 		return proto.DebugStarted{}, err
 	}
+	g.launching.Lock()
+	defer g.launching.Unlock()
 	g.stopProject(p.ProjectID)
 	link, command, err := adapter.Open()
 	if err != nil {
@@ -376,6 +382,8 @@ func (g *Debugger) Breakpoints(project string) proto.DebugBreakpoints {
 
 // Close ends every session, as the host stops.
 func (g *Debugger) Close() {
+	g.launching.Lock()
+	defer g.launching.Unlock()
 	g.mu.Lock()
 	all := make([]*session, 0, len(g.sessions))
 	for _, s := range g.sessions {
