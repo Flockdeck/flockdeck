@@ -1169,6 +1169,23 @@ const (
 	RelayRefused     = "refused"
 )
 
+// StateNotice is a state file the host could not read and moved aside: where
+// it is kept, and what was lost with it.
+type StateNotice struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// StateNoticeList is the result of state.notices.
+type StateNoticeList struct {
+	Notices []StateNotice `json:"notices"`
+}
+
+// StateNoticeParams names a file moved aside, by its path.
+type StateNoticeParams struct {
+	Path string `json:"path"`
+}
+
 // NoticeKind is what a host notice is about.
 type NoticeKind string
 
