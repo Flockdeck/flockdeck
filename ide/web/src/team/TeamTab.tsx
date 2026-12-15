@@ -355,7 +355,7 @@ export function TeamTool() {
 }
 
 /** What Team says before any helper has started. */
-export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager session, that works on part of a task on its own branch and reports back. Start a team to begin.";
+export const noHelpersText = "No helpers yet. A helper is another Claude session, started by a manager (a session whose role can start helpers), that works on part of a task on its own branch and reports back. Start a team to begin.";
 
 /** Team with no helper drawn: none yet, once the sessions it is drawn from are read, and until then, loading. */
 const NoHelpers = (p: { read: boolean }) => (p.read ? <Placeholder>{noHelpersText}</Placeholder> : <Loading text="Loading the team..." />);

@@ -320,3 +320,16 @@ test("a device notice is read out from a region on the page before it", async (t
   await until(() => region.textContent === "Pixel was added by email.", 5000);
   assert.ok(region.isConnected);
 });
+
+test("pairing says what a safety code is where it first comes up, and a Team with no helpers says what a manager is", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Grant, { ask: { kind: "link" }, onClose: () => {} })));
+  t.after(() => view.unmount());
+  await settled();
+  assert.match(view.root.textContent!, /The device then shows a safety code: when it matches the one shown here, the device is yours/);
+  const { noHelpersText } = await import("../src/team/TeamTab.tsx");
+  assert.match(noHelpersText, /started by a manager \(a session whose role can start helpers\)/);
+});

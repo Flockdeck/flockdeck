@@ -160,6 +160,20 @@ test("Review with no checks says what a check is, and Create checks.json makes t
   assert.ok(view.root.querySelector(".field-error, [role=alert]") === null);
 });
 
+test("Create checks.json under a branch's review makes the file in the project folder, and says when the branch has it", { timeout: 20000 }, async (t) => {
+  const { ReviewTool, checksOnBranchText } = await import("../src/review/Review.tsx");
+  const { app, host } = await desk(t);
+  await app.refreshStatus();
+  app.store.set({ reviewCheckout: "/work/orchard-wt/readme" });
+  const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent!.includes("No checks yet"));
+  await settled(() => button(view.root, "Create checks.json").click());
+  await until(() => app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === ".flockdeck/checks.json" && x.checkout === "")));
+  assert.deepEqual(host.calls.filter((c) => c.method === "files.create").map((c) => [c.params.path, c.params.checkout]), [[".flockdeck", ""], [".flockdeck/checks.json", ""]]);
+  assert.equal((app.state.toast as { text: string }).text, checksOnBranchText);
+});
+
 test("a problem's menu copies the whole of it with its place, and its row shows a long message whole on hover", { timeout: 20000 }, async (t) => {
   const { host, p, app } = await desk(t, { "a.ts": "a\n" });
   const written = clipboard(t, async () => "");

@@ -560,3 +560,12 @@ test("an ask's Worktree line says whose files a helper with none works on", asyn
   assert.equal(worktreeFact({ parent: "Lead", worktree: "readme", repos: ["api", "web"] }), "new, readme of api, web");
   assert.equal(worktreeFact({ parent: "Lead" }), 'none, so it works on the same files as "Lead"');
 });
+
+test("the fake host starts with the machine's own roles, so walks and demos match a first start", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const go = readFileSync(join(process.cwd(), "..", "internal", "spawn", "roles.go"), "utf8");
+  const machine = [...go.matchAll(/\{ID: "([^"]+)", Name: "([^"]+)",( MaySpawn: true,)? Briefing: "([^"]+)"\}/g)].map((m) => ({ id: m[1], name: m[2], maySpawn: !!m[3], briefing: m[4] }));
+  assert.equal(machine.length, 3);
+  assert.deepEqual(new FakeHost().roles, machine);
+});

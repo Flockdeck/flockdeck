@@ -229,7 +229,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
   t.after(() => view.unmount());
   const options = view.root.querySelector("details.phone-options") as HTMLDetailsElement;
   assert.ok(options && !options.open, "the options start closed");
-  assert.match(options.querySelector("summary")!.textContent!, /defaults/);
+  assert.match(options.querySelector("summary")!.textContent!, /your settings/);
   const choose = (label: string, value: string) => {
     const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.trim() === label);
     const select = document.getElementById(l!.htmlFor) as HTMLSelectElement;

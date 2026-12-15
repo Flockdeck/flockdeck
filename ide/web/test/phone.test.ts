@@ -131,6 +131,15 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 
+test("Queue says what it does beside it, as a touch screen shows no tooltip, until something is queued", { timeout: 20000 }, async (t) => {
+  const { queueText } = await import("../src/phone/term/Controls.tsx");
+  const { root } = await phoneControls(t);
+  assert.ok(root.textContent!.includes(queueText));
+  assert.equal(queueText, "Queue sends what you typed once Claude waits at its prompt, not while it works.");
+  const queued = await phoneControls(t, "owner", undefined, { queued: "then run the tests" });
+  assert.ok(!queued.root.textContent!.includes(queueText));
+});
+
 test("on a slow link Queue says it is queueing, and Send waits for it", { timeout: 20000 }, async (t) => {
   const { root, host } = await phoneControls(t);
   const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
@@ -641,7 +650,8 @@ test("on a touch screen the full IDE's targets are 44 px, and the bars that hold
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
-  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
+  // Read after "Options": "Options your settings", not "Options defaults".
+  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "your settings");
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });

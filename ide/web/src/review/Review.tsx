@@ -39,6 +39,7 @@ export const noChecksText = "No checks yet. Checks are commands, such as tests o
 
 /** Where a project lists its checks, and what Create checks.json starts it with: one check to name and fill in. */
 export const checksFile = ".flockdeck/checks.json";
+export const checksOnBranchText = "Made .flockdeck/checks.json in the project folder. A branch has its checks once it has the committed file.";
 export const checksStarter = '{\n  "checks": [\n    { "name": "tests", "command": "" }\n  ]\n}\n';
 
 export function ReviewTool() {
@@ -107,16 +108,20 @@ function Checks({ checkout }: { checkout: string }) {
     }
   };
 
+  // Checks are the project's: the file goes in the project folder, not on a branch under review.
   // Its folder may be there already, for worktrees; the file opens either way, to fill in.
   const createChecks = async () => {
     setError(undefined);
+    const main = { projectId: projectId!, checkout: "" };
     try {
-      await app.transport.call("files.create", { ...at, path: ".flockdeck", kind: "dir" }).catch(() => undefined);
-      await app.transport.call("files.create", { ...at, path: checksFile, kind: "file", content: checksStarter });
+      await app.transport.call("files.create", { ...main, path: ".flockdeck", kind: "dir" }).catch(() => undefined);
+      await app.transport.call("files.create", { ...main, path: checksFile, kind: "file", content: checksStarter });
     } catch (e) {
       if (!(e instanceof HostError && /exists/i.test(e.message))) return setError(errorText(e, app.machine));
     }
-    app.open({ kind: "file", path: checksFile, checkout });
+    app.open({ kind: "file", path: checksFile, checkout: "" });
+    // Each branch's checks are read from its own copy of the file.
+    if (checkout !== "") app.say(checksOnBranchText);
   };
 
   const running = checks.runs.some((r) => r.running);

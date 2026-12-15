@@ -151,7 +151,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
     >
       {ask.kind === "link" && (
         <p>
-          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. Once you check its safety code, it can watch your sessions, and you can make it an Owner.
+          A one-time link, and a QR code, for your phone or another computer to pair with {app.machine}. The device then shows a safety code: when it matches the one shown here, the device is yours, and it can watch your sessions. You can make it an Owner.
         </p>
       )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
