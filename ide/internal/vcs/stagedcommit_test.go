@@ -71,7 +71,8 @@ func TestACommitOfWhatIsStagedLeavesOtherStagedFilesStaged(t *testing.T) {
 	}
 	if staged := git(t, work, "diff", "--cached", "--name-only"); staged != "other.txt" {
 		t.Errorf("staged after the commit: %q", staged)
-	}	// The file taken whole is clean after: the checkout's index has what was
+	}
+	// The file taken whole is clean after: the checkout's index has what was
 	// committed, and git status shows neither a staged undo nor a change.
 	if st := git(t, work, "status", "--porcelain", "--", "whole.txt"); st != "" {
 		t.Errorf("whole.txt after the commit: %q", st)
