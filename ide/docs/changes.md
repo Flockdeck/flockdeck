@@ -31,7 +31,10 @@ Git:
 - "Compare these two" on two commits picked in the git log, on the
   desk and the phone, Watch devices included (protocol minor 16).
 - Discarding a worktree first keeps its uncommitted files as a commit,
-  named in the audit log; if that fails, nothing is discarded.
+  named in the audit log and kept for 30 days; if that fails, nothing
+  is discarded.
+- Shelving reverts only files that did not change while it shelved,
+  and names any it left (protocol minor 17).
 - Restore from local history has Undo, refused if the file was
   written since.
 
