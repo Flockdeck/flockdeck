@@ -3,7 +3,7 @@ import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
-import { clock } from "../app/time.ts";
+import { clock, day } from "../app/time.ts";
 
 /** How long a pairing link has left, as m:ss, or undefined once it has expired. */
 export function timeLeft(expiresAt: string, now: number): string | undefined {
@@ -149,8 +149,9 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   return { passkey: compared, grant: compared && proved, whyNotGrant: why };
 }
 
-const lastSeenLine = (seen: Date | undefined) =>
-  (seen ? `Last seen ${clock(seen)}. ` : "") +
+/** "Last seen 14:05", with the day when it was not today: a phone may have been away a week. */
+const lastSeenLine = (seen: Date | undefined, now = new Date()) =>
+  (seen ? `Last seen ${seen.toDateString() === now.toDateString() ? clock(seen) : `${day(seen)}, ${clock(seen)}`}. ` : "") +
   "Check that it is on, awake and online. Still trying.";
 
 /**
@@ -162,10 +163,10 @@ export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" &&
 
 /** The title and line of the unreachable screen. A machine that turns this
  * device away answers, so its line does not say to check that it is on. */
-export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
+export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble, now = new Date()): [string, string] {
   if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
-  return [`Cannot reach ${machine}`, lastSeenLine(seen)];
+  return [`Cannot reach ${machine}`, lastSeenLine(seen, now)];
 }

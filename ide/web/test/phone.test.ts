@@ -3,6 +3,7 @@ import { button, clipboard, mount, settled, until, window, isOff } from "./dom.t
 import { test } from "node:test";
 import { h } from "preact";
 import { unreachableText } from "../src/devices/model.ts";
+import { clock, day } from "../src/app/time.ts";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
 import { shortChoice } from "../src/phone/term/keys.ts";
@@ -500,6 +501,9 @@ test("a phone the machine turns away says it is trying, one on another version t
   // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
   assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
   assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
+  // Back after a week, the day is said with the time.
+  assert.match(unreachableText("jim-pc", seen, "unreachable", new Date(2026, 11, 15, 9))[1], new RegExp(`^Last seen ${day(seen)}, ${clock(seen)}\\.`));
+  assert.match(unreachableText("jim-pc", seen, "unreachable", new Date(2026, 11, 8, 21))[1], new RegExp(`^Last seen ${clock(seen)}\\.`));
   const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
   assert.equal(versionTitle, "Update this page to continue");
   assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
