@@ -8,6 +8,51 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.34 (15 December 2026)
+
+Local models:
+
+- Cancel download on the desk, the phone and in Settings (protocol
+  minor 15).
+- A download is checked against the disk's free space and the GPU's
+  memory before the rest comes down.
+- A disk that fills during a download says so.
+- Ollama stopping mid-turn is started again for its sessions, once a
+  minute at most.
+- The desk's Team shows a helper's provider badge.
+
+Flockdeck Remote:
+
+- Machine-only refusals say "Only a window on <machine> itself can do
+  this".
+- A save made as the connection drops is saved once it is back.
+- Remote tabs are titled "<machine> · Flockdeck".
+- The Remote chip says on hover that clicking it leaves.
+
+Settings:
+
+- "Restore this page's defaults" on General, Editor and Terminal,
+  with Undo.
+- Settings search finds settings by what they do ("blink", "parameter
+  names", "lost phone", "release notes").
+- A provider's edit form says only new sessions get the change, and
+  that Flockdeck's Ollama server keeps its settings until its
+  sessions end.
+
+Fixes:
+
+- When git does not answer, the forecast, merge order and merge
+  preview say they couldn't read it, not "no conflicts".
+- A helper whose base commit cannot be read is not started.
+- An uncounted push is no longer read as nothing to push.
+- A shelve stops before taking anything when it cannot read the
+  repository's first commits.
+
+Performance:
+
+- Sessions redraws only the rows that change (4,524 to 1,124 renders).
+- Team no longer redraws on unrelated events (820 to 20).
+
 ## v1.0.33 (15 December 2026)
 
 Helpers:

@@ -3,7 +3,6 @@ package gitx
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,9 +35,10 @@ type Status struct {
 	// Dirty counts tracked files with changes; Untracked counts new files.
 	Dirty     int
 	Untracked int
-	// Unreadable marks a checkout that was not read because its configuration names
-	// a program that comparing the working tree would run (see UnsafeReadConfig).
-	// Everything else is empty, so it is not a checkout with nothing changed.
+	// Unreadable marks a checkout that was not read: its configuration names a
+	// program that comparing the working tree would run (see UnsafeReadConfig),
+	// or git failed or did not answer in time. Everything else is empty, so it
+	// is not a checkout with nothing changed.
 	Unreadable bool
 }
 
@@ -52,11 +52,7 @@ func (s Status) HasChanges() bool { return s.Dirty > 0 || s.Untracked > 0 }
 // same information would otherwise take.
 func StatusOf(dir string) Status {
 	st, err := status(dir, commandTimeout)
-	var unsafe *UnsafeConfigError
-	var unread *ConfigUnreadableError
-	if errors.As(err, &unsafe) || errors.As(err, &unread) {
-		st.Unreadable = true
-	}
+	st.Unreadable = err != nil
 	return st
 }
 

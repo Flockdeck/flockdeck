@@ -11,6 +11,7 @@ import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
 import { deviceNote } from "./Row.tsx";
+import { atDefaults, before as restoreBefore, pageDefaults } from "./restore.ts";
 import { turnOnAtComputer } from "../devices/model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
@@ -87,6 +88,35 @@ function useSaved(app: ReturnType<typeof useApp>) {
     typed: () => setSaid(undefined),
     save: (patch: Parameters<typeof app.saveSettings>[0], text: string) => void app.saveSettings(patch).then((ok) => setSaid(ok ? text : undefined)),
   };
+}
+
+/**
+ * Puts the page's host settings back to their defaults, every device's at
+ * once, so it says what it did and offers Undo until the page closes.
+ */
+function RestorePage({ patch }: { patch: Parameters<typeof restoreBefore>[1] }) {
+  const app = useApp();
+  const { settings } = useAppPick("settings", "conn");
+  const [undo, setUndo] = useState<Parameters<typeof restoreBefore>[1]>();
+  const restore = () => {
+    const was = restoreBefore(settings, patch);
+    void app.saveSettings(patch).then((ok) => setUndo(ok ? was : undefined));
+  };
+  return (
+    <div class="actions">
+      <Button variant="link" disabledReason={app.whyReadOnly ?? (atDefaults(settings, patch) ? "These are the defaults" : undefined)} onClick={restore}>
+        Restore this page's defaults
+      </Button>
+      {undo && (
+        <>
+          <Status text={`Defaults restored, on every device that reaches ${app.machine}.`} class="muted" />
+          <Button variant="link" onClick={() => void app.saveSettings(undo).then((ok) => ok && setUndo(undefined))}>
+            Undo
+          </Button>
+        </>
+      )}
+    </div>
+  );
 }
 
 function TodoSetting() {
@@ -242,9 +272,16 @@ export function General() {
         options={options([64, 256, 1024, 4096], defaults.history.maxMB, (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
         onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
       />
+      <RestorePage patch={generalDefaults(hostHas(app, "memoryAsk"))} />
     </div>
   );
 }
+
+/** General's defaults: memory asking only on a host that has it. */
+const generalDefaults = (memoryAsk: boolean) => {
+  const { memoryAsk: _, ...rest } = pageDefaults.general;
+  return memoryAsk ? pageDefaults.general : rest;
+};
 
 /** How the editor shows code, the words the TODO view lists, and where the debugger is. */
 export function EditorSettings() {
@@ -278,6 +315,7 @@ export function EditorSettings() {
 
       <TodoSetting />
       <DebugSetting />
+      <RestorePage patch={pageDefaults.editor} />
     </div>
   );
 }
@@ -323,6 +361,7 @@ export function TerminalPage() {
         checked={screenReader}
         onChange={(on) => app.setScreenReader(on)}
       />
+      <RestorePage patch={pageDefaults.terminal} />
 
     </div>
   );

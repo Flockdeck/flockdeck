@@ -93,6 +93,16 @@ func (a *Providers) Download(p provider.Provider) error {
 	return nil
 }
 
+// CancelDownload ends the download of p's model under way.
+func (a *Providers) CancelDownload(p provider.Provider) error {
+	if err := a.rt.CancelPull(p.ID); errors.Is(err, ErrNotDownloading) {
+		return hostapi.Errorf(proto.CodeConflict, "%s is not being downloaded", p.Model)
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
 // downloadDone is closed when the download of the provider with id ends, or
 // is nil when none is running.
 func (a *Providers) downloadDone(id string) <-chan struct{} {

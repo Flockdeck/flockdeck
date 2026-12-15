@@ -273,4 +273,29 @@ test("the Ollama form says the model is a name from Ollama's library to download
   const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
   assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
   assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
+  // Running sessions keep what they started with, and the server its settings until they end.
+  assert.ok(
+    document.body.textContent!.includes(
+      "Sessions started after you save use these settings; running ones keep theirs until they restart. Flockdeck's Ollama server starts again with its new settings once none of its sessions are running.",
+    ),
+  );
+});
+
+test("a download under way can be cancelled, which says so and leaves Download model the next step", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  await app.readProviders();
+  host.providerStates.set("loc", { id: "loc", state: "refused", code: "model_missing", reason: "the model is not downloaded: qwen3:30b" });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Not running"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"), "nothing to cancel yet");
+  await settled(() => button(view.root, "Download model").click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
+  await settled(() => button(view.root, "Cancel download").click());
+  await until(() => host.calls.some((c) => c.method === "providers.cancelPull" && c.params.id === "loc"));
+  await until(() => view.root.textContent!.includes("The download of qwen3:30b was cancelled"));
+  await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
 });

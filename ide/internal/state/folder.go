@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 
+	"github.com/jmwri/flockdeck/ide/internal/diskfree"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 )
 
@@ -40,7 +41,7 @@ func (f Folder) Private() (bool, error) {
 }
 
 // Free is the space this user may still use on the directory's drive.
-func (f Folder) Free() (uint64, error) { return freeSpace(f.Dir) }
+func (f Folder) Free() (uint64, error) { return diskfree.Free(f.Dir) }
 
 // SetAside is the state files that could not be read and were moved aside.
 func (f Folder) SetAside() ([]string, error) { return statefile.Damaged(f.Dir) }

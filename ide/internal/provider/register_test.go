@@ -55,6 +55,9 @@ func TestTheProvidersMethods(t *testing.T) {
 		t.Fatalf("set local: %v", e)
 	}
 	local := list.Providers[2].ID
+	if e := c.Call("providers.cancelPull", proto.IDParams{ID: local}, nil); e == nil {
+		t.Error("cancelled a download not under way")
+	}
 	if e := c.Call("providers.pull", proto.IDParams{ID: local}, nil); e != nil {
 		t.Errorf("pull: %v", e)
 	}

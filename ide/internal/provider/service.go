@@ -29,6 +29,8 @@ type Server interface {
 	// Download starts downloading p's model and returns once it has
 	// started; the status says how it goes.
 	Download(p Provider) error
+	// CancelDownload ends the download of p's model under way.
+	CancelDownload(p Provider) error
 }
 
 // Store keeps the providers the user added.
@@ -281,6 +283,19 @@ func (s *Service) Download(id string) error {
 		return api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
 	}
 	return server.Download(p)
+}
+
+// CancelDownload ends the download of the model of the provider with id.
+func (s *Service) CancelDownload(id string) error {
+	p, err := s.Find(id)
+	if err != nil {
+		return err
+	}
+	server, ok := s.runtimes[p.Kind].(Server)
+	if !ok {
+		return api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
+	}
+	return server.CancelDownload(p)
 }
 
 // Models is the model ids the server of the provider with id lists. The

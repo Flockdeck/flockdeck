@@ -1416,6 +1416,12 @@ export class FakeHost {
         after.push(() => this.setProviderStatus({ id: p.id, state: "downloading", completed: 0, total: 0 }));
         return {};
       }
+      case "providers.cancelPull": {
+        const x = this.providers.find((q) => q.id === p.id);
+        if (!x || this.providerStatus(p.id).state !== "downloading") throw new HostError("conflict", `${x?.model ?? "The model"} is not being downloaded`);
+        after.push(() => this.setProviderStatus({ id: p.id, state: "refused", code: "model_missing", reason: `The download of ${x.model} was cancelled. What came down is kept, so downloading it again goes on from there.` }));
+        return {};
+      }
       case "providers.test":
         this.checkProvider(p.id);
         return {};

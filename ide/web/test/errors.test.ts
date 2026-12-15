@@ -8,8 +8,9 @@ test("a Watch device's refusal and a host fault say what happened; any other hos
   const cases: [unknown, string][] = [
     [new HostError("forbidden", "role watch may not call keys.set"), "Only an Owner device can do this"],
     [new HostError("forbidden", "this device can only watch"), "Only an Owner device can do this"],
-    // An Owner device refused something only the computer may do is told that, not that it can only watch.
-    [new HostError("forbidden", "this can only be done on this computer"), "This can only be done on this computer"],
+    // An Owner device refused something only the computer may do is told that, not that it can only watch,
+    // and which computer: from a phone or another desktop, "this computer" would be its own.
+    [new HostError("forbidden", "this can only be done on this computer"), "Only a window on build-01 itself can do this"],
     [new HostError("forbidden", "pairing by email can be turned on only at this computer"), "Pairing by email can be turned on only at this computer"],
     // A fault says what to do next, and the id to find it by in the log.
     [new HostError("internal", "panic", "a1b2c3d4"), "Something went wrong on build-01. Try again. If it happens again, the host log, under Settings, Help and logs, has error a1b2c3d4"],

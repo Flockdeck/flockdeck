@@ -118,7 +118,9 @@ func BenchmarkManyReposWorktreesAll(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			Forecast(ctx, dir, trees)
+			if _, _, err := Forecast(ctx, dir, trees); err != nil {
+				b.Fatal(err)
+			}
 		}
 	}
 }

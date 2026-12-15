@@ -26,6 +26,10 @@ export function LimitChoice(p: LimitNoticeProps) {
   const [waiting, setWaiting] = useState(false);
   const moving = useAction();
   const s = p.session;
+  const to = chosen ?? first;
+  const target = list.find((x) => x.id === to);
+  // Read before any return: a hook is called on every draw, or on none.
+  const st = useProviderStatus(target).value;
   if (s.state !== "limited" || app.watchOnly) return null;
   // Waiting is not a dead end: it says what happens next, and the choice can be had again.
   if (waiting)
@@ -38,11 +42,8 @@ export function LimitChoice(p: LimitNoticeProps) {
       </p>
     );
   const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
-  const to = chosen ?? first;
-  const target = list.find((x) => x.id === to);
   const name = target?.name;
   // A local model not downloaded yet, or downloading, is got from here, not from Settings.
-  const st = useProviderStatus(target).value;
   const download = needsDownload(st) || st?.state === "downloading";
   const notYet = st?.state === "downloading" ? "Its model is still downloading" : needsDownload(st) ? "Download its model first" : undefined;
   return (

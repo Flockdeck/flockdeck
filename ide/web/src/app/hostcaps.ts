@@ -17,6 +17,7 @@ const since = {
   pushFocus: 8,
   stagedCommit: 11,
   gitInit: 12,
+  cancelPull: 15,
 } as const;
 
 export type HostFeature = keyof typeof since;

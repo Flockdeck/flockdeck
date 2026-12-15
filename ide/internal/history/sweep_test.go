@@ -141,7 +141,7 @@ func TestCheckoutsListModifiedAndReadCommitted(t *testing.T) {
 		t.Error("the stamp did not change with the file")
 	}
 
-	base := Checkouts{}.Committed(project, []string{"edited.go", "café.go", "big.txt", "untracked.go"})
+	base, _ := Checkouts{}.Committed(project, []string{"edited.go", "café.go", "big.txt", "untracked.go"})
 	if string(base["edited.go"]) != "committed app/edited.go" || string(base["café.go"]) != "committed app/café.go" || len(base) != 2 {
 		t.Errorf("committed %q", base)
 	}
@@ -252,7 +252,7 @@ func TestAFolderOfRepositoriesIsReadRepositoryByRepository(t *testing.T) {
 		t.Errorf("modified %q, want %q", keys, want)
 	}
 
-	base := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md", "web/missing.md"})
+	base, _ := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md", "web/missing.md"})
 	if string(base["api/README.md"]) != "# api\n" || string(base["libs/shared/README.md"]) != "# libs/shared\n" || len(base) != 2 {
 		t.Errorf("committed %q", base)
 	}
