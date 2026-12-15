@@ -103,7 +103,11 @@ type RefWatcher struct {
 	// live, when set, says whether a project is still open. One that is not
 	// is no longer watched.
 	live func(projectID string) bool
-	now  func() time.Time
+	// connected, when set, is closed while a window is open. What moved is
+	// only told to windows, so with none Run waits, and the first poll after
+	// tells what moved meanwhile.
+	connected func() <-chan struct{}
+	now       func() time.Time
 	// find lists the repositories of a project folder: files.Repos.
 	find func(root string) []proto.Repo
 
@@ -289,6 +293,13 @@ func changedRepo(projectID, root, repo string) proto.CheckoutParams {
 // Run polls until ctx ends.
 func (w *RefWatcher) Run(ctx context.Context) {
 	for {
+		if w.connected != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w.connected():
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return

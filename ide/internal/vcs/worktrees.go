@@ -506,6 +506,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		_, err := root(proto.RepoParams{ProjectID: projectID})
 		return err == nil
 	}
+	refs.connected = srv.Connected
 	srv.Handle("vcs.repos", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.RepoList, error) {
 		dir, err := root(proto.RepoParams{ProjectID: p.ProjectID})
 		if err != nil {
