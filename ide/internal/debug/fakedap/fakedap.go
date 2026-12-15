@@ -50,6 +50,9 @@ type Adapter struct {
 	// NoLaunch answers initialize and never the launch, as an adapter
 	// that hangs at its start does.
 	NoLaunch bool
+	// NoConfigurationDone never answers configurationDone, as a busy
+	// adapter that has not yet when the program ends.
+	NoConfigurationDone bool
 	// CrashOn is a command on which the fake drops the connection without an
 	// answer or a terminated event, as an adapter that crashes does.
 	CrashOn string
@@ -253,6 +256,9 @@ func (a *Adapter) answer(m message, args map[string]any) bool {
 		slices.SortFunc(a.breaks, func(x, y breakpoint) int { return x.line - y.line })
 		a.reply(m, map[string]any{"breakpoints": verified})
 	case "configurationDone":
+		if a.NoConfigurationDone {
+			return true
+		}
 		a.reply(m, nil)
 		for _, bp := range a.late {
 			a.event("breakpoint", map[string]any{"reason": "changed", "breakpoint": bp})

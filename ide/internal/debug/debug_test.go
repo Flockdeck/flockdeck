@@ -53,7 +53,10 @@ type adapterTerminals struct {
 	// childLate, once set, holds back what a child session writes, as a busy
 	// machine may hand the host one connection's bytes after another's.
 	childLate atomic.Bool
-	mu        sync.Mutex
+	// parentUnconfigured, set before the start, makes js-debug's parent
+	// never answer configurationDone.
+	parentUnconfigured bool
+	mu                 sync.Mutex
 }
 
 func (a *adapterTerminals) Print(_, _, text string) {
@@ -120,7 +123,7 @@ func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, 
 	if err != nil {
 		return proto.Terminal{}, 0, err
 	}
-	a.parent = &fakedap.Adapter{Parent: true}
+	a.parent = &fakedap.Adapter{Parent: true, NoConfigurationDone: a.parentUnconfigured}
 	a.adapter.Exited = a.parent.End
 	a.adapter.ZeroFrames = true
 	go func() {

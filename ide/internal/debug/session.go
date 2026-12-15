@@ -141,7 +141,15 @@ func (s *session) run() {
 	s.mu.Unlock()
 	go s.follow(p)
 	if err := s.start(p, "launch", s.adapter.Launch(s.dir, s.at), !s.adapter.Children()); err != nil {
-		s.end(err)
+		// The program can end before the launch is through: the adapter
+		// said so, or the session is stopping, and stop ends it as it
+		// should, after the child sessions' last words.
+		s.mu.Lock()
+		over := s.terminated || s.stopping
+		s.mu.Unlock()
+		if !over {
+			s.end(err)
+		}
 		return
 	}
 	s.mu.Lock()
