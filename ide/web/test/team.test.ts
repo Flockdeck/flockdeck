@@ -493,6 +493,9 @@ test("the limits are the host's, and the computer's is said only when it is the 
   const helpers8 = [...["a", "b", "c"].map((id) => helper(id, "lead")), ...others.map((o) => helper(o.id, "far"))];
   const lead = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 })[0]!;
   assert.match(nodeLine(lead, "manager"), /, 8 of 8 helpers on this machine, the most at once: another starts when one is ended$/);
+  // Its helpers start none of their own, so they are not told it: one line in a team, not one a helper.
+  const lines = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 }).map((n) => nodeLine(n, "worker"));
+  assert.equal(lines.filter((l) => /on this machine/.test(l)).length, 1, lines.join("\n"));
   // At its own limit too, its own is said: that one names what to end.
   assert.match(nodeLine(tree(all, helpers8, "p", { perSession: 3, onComputer: 8 })[0]!, "manager"), /3 of 3 helpers running/);
   // One fewer on the computer, nothing.
