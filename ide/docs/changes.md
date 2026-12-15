@@ -21,6 +21,8 @@ Team:
 
 Phone:
 
+- Team is in the session list before any helper exists, and its Start
+  a team opens Start with the manager role chosen.
 - A helper's row in the team has the message box and End.
 - Choosing a role that can start helpers on Start says it starts a team
   and turns New worktree off.
