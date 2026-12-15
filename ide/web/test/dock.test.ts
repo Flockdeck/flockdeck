@@ -430,3 +430,16 @@ test("a dialog's scrim covers floating panes, and a floating pane with a dialog 
   // Menus and toasts stay above a dialog, since a dialog opens them.
   assert.ok(scrim < z("src/styles/shell.css", ".toast-area") && scrim < z("src/styles/shell.css", ".menu"));
 });
+
+test("a terminal's input says how the keyboard leaves it, since it keeps Tab", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, id, "shell");
+  await new Promise<void>((r) => held.onReady(r));
+  await until(() => !!held.term.textarea?.getAttribute("aria-describedby"));
+  const input = held.term.textarea!;
+  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window.");
+});
