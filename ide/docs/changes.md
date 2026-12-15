@@ -23,6 +23,14 @@ Conflicts:
   Ask *helper* to resolve them shows after Abort merge.
 - The phone's Sessions shows a merge or rebase stopped on conflicts.
 
+Sessions:
+
+- A session whose Claude has exited can be removed from the list, alone
+  or with End finished...
+- "May be stuck" is its own group after Waiting, and project headings
+  count it.
+- Team shows the helper-limit line only on sessions that start helpers.
+
 Local models:
 
 - A port held by another program is reported as in use.
