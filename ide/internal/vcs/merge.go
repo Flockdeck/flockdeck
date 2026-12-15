@@ -159,9 +159,15 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		}
 	}
 	if s.Commits > 0 {
-		s.Conflicts, s.Regions = predicted(ctx, into, target.common, s.IntoCommit, s.Commit)
+		var err error
+		if s.Conflicts, s.Regions, err = predicted(ctx, into, target.common, s.IntoCommit, s.Commit); err != nil {
+			return s, err
+		}
 		// reads no working tree: both are commits.
-		_, err := gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
+		_, err = gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
+		if err := unanswered(err); err != nil {
+			return s, err
+		}
 		s.FastForward = err == nil
 	}
 	return s, nil
@@ -231,19 +237,21 @@ func topLiterals(paths []string) []string {
 // predicted are the files git would leave conflicted if theirs were merged into
 // ours, and the regions in them that conflict, found without touching a
 // working tree. common is dir's git directory, "" when it could not be read.
-// It is only a warning, so any failure says nothing.
-func predicted(ctx context.Context, dir, common, ours, theirs string) ([]string, []proto.ConflictRegion) {
+// It is only a warning, so git refusing to say says nothing; but git giving no
+// answer (see gitx.Unanswered) is an error, since a preview with no conflicts
+// tells the user the merge is clean.
+func predicted(ctx context.Context, dir, common, ours, theirs string) ([]string, []proto.ConflictRegion, error) {
 	if common == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	scratch, err := gitx.NewScratch(common)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	defer scratch.Close()
 	paths, found, clean, err := radar.Explain(ctx, dir, scratch, ours, theirs)
 	if err != nil || clean {
-		return nil, nil
+		return nil, nil, unanswered(err)
 	}
 	regions := make([]proto.ConflictRegion, 0, len(found))
 	for _, r := range found {
@@ -252,7 +260,7 @@ func predicted(ctx context.Context, dir, common, ours, theirs string) ([]string,
 		}
 		regions = append(regions, proto.ConflictRegion{Path: r.Path, Line: r.Line, Ours: r.Ours, Theirs: r.Theirs})
 	}
-	return paths, regions
+	return paths, regions, nil
 }
 
 func merging(ctx context.Context, dir string) bool {
