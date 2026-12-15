@@ -26,10 +26,10 @@ function reached(start: string): Set<string> {
   return seen;
 }
 
-test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, nor the session texts", () => {
+test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, nor the scratch languages", () => {
   const entry = reached("main.tsx");
   assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx"), "the walk reaches the entry's own modules");
-  for (const kept of ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts"]) {
+  for (const kept of ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts", "scratch/languages.ts"]) {
     assert.ok(!entry.has(kept), `${kept} is in the entry`);
   }
 });

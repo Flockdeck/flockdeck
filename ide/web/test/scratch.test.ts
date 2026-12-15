@@ -14,7 +14,8 @@ import { FileTree } from "../src/files/Tree.tsx";
 import { fileHistoryItems } from "../src/gitlog/model.ts";
 import { gitFile } from "../src/repos/repos.ts";
 import { crumbPath } from "../src/sessions/model.ts";
-import { ScratchCheckout, scratchLanguages, scratchName } from "../src/scratch/model.ts";
+import { ScratchCheckout } from "../src/scratch/model.ts";
+import { scratchLanguages, scratchName } from "../src/scratch/languages.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
 const lang = (id: string) => scratchLanguages.find((l) => l.id === id)!;
