@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkBudgets, firstLoad, type Chunk } from "../src/bundle/budget.ts";
+import { readWebFile } from "./webfiles.ts";
 
 const chunks: Chunk[] = [
   { file: "assets/index-AbC12_-z.js", imports: [], packed: 600 },
@@ -34,4 +35,28 @@ test("a build within its budgets passes, and one past a budget says which and by
 test("a budget whose chunk was renamed fails rather than passing unmeasured", () => {
   const { over } = checkBudgets(chunks, [{ label: "The phone's first load", start: "PhoneShell", limit: 1 << 20 }]);
   assert.deepEqual(over, ["The phone's first load has no chunk named PhoneShell; the budget needs its new name."]);
+});
+
+/** The source files start reaches by imports that are not only types, as the bundler puts them in its first load. */
+function staticGraph(start: string): Set<string> {
+  const seen = new Set<string>();
+  const visit = (path: string) => {
+    if (seen.has(path) || !path.startsWith("src/")) return;
+    seen.add(path);
+    const dir = path.slice(0, path.lastIndexOf("/"));
+    for (const m of readWebFile(path).matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+"(\.[^"]+\.tsx?)"/gm)) {
+      const parts = `${dir}/${m[1]}`.split("/");
+      const out: string[] = [];
+      for (const x of parts) x === ".." ? out.pop() : x !== "." && out.push(x);
+      visit(out.join("/"));
+    }
+  };
+  visit(start);
+  return seen;
+}
+
+test("the phone's first screen does not load the dialogs, the notices or the session actions before it needs them", () => {
+  const first = staticGraph("src/phone/app/PhoneShell.tsx");
+  assert.ok(first.has("src/phone/sessions/Roster.tsx"), "the walk follows the imports");
+  for (const later of ["src/app/Overlays.tsx", "src/app/views.ts", "src/sessions/actions.ts"]) assert.equal(first.has(later), false, `${later} loads later`);
 });

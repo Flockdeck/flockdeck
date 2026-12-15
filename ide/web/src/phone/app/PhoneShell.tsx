@@ -9,7 +9,6 @@ import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
-import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { Announcer } from "../../app/announce.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
@@ -68,6 +67,11 @@ const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const Reader = lazy(() => import("../start/Reader.tsx").then((m) => m.Reader));
+// Dialogs and notices load after the first screen, which shows neither.
+const overlays = () => import("../../app/Overlays.tsx");
+const Dialogs = lazy(() => overlays().then((m) => m.Dialogs), "");
+const Toast = lazy<Parameters<typeof import("../../app/Overlays.tsx").Toast>[0] & object>(() => overlays().then((m) => m.Toast), "");
+
 const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
 const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
 const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
@@ -316,20 +320,38 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       <Announce text={back} />
       <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
       <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
-        <Dialogs />
+        <Overlay kind="dialog">
+          <Dialogs />
+        </Overlay>
       </Opener.Provider>
       <SpawnAsk />
       <Announcer />
       <WhatsNewNotice onRead={showWhatsNew} />
-      <Toast
-        onOpen={openSession}
-        onReview={(id) => {
-          const s = sessions?.find((x) => x.id === id);
-          if (s) review(s);
-        }}
-      />
+      <Overlay kind="toast">
+        <Toast
+          onOpen={openSession}
+          onReview={(id) => {
+            const s = sessions?.find((x) => x.id === id);
+            if (s) review(s);
+          }}
+        />
+      </Overlay>
     </Frame>
   );
+}
+
+/**
+ * children, drawn only while there is a dialog or a notice to show, so their
+ * code is not loaded before then. It is fetched once the phone is up, so the
+ * first one shows at once.
+ */
+function Overlay(p: { kind: "dialog" | "toast"; children: ComponentChildren }) {
+  const shown = !!useAppPick(p.kind)[p.kind];
+  useEffect(() => {
+    const idle = setTimeout(() => void overlays().catch(() => {}), 2000);
+    return () => clearTimeout(idle);
+  }, []);
+  return shown ? <>{p.children}</> : null;
 }
 
 /** A token the host no longer takes: paste the address it printed since, as on the desk. */

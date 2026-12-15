@@ -111,6 +111,25 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
     open({ kind: "conflict", path: paths[0]!, checkout: "" });
   };
 
+  // The project folder is put back as it was before the merge.
+  const abort = () =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: "Abort the merge?",
+        text: `Puts ${visible(merge.into) || "the project folder"} back as it was before the merge. Resolutions made so far are lost.`,
+        action: "Abort merge",
+        busy: "Aborting...",
+        danger: true,
+        run: async () => {
+          await app.transport.call("vcs.abort", { projectId: projectId!, checkout: "" });
+          setConflicted([]);
+          setDone("The merge was aborted.");
+          await Promise.all([app.refreshStatus(), read()]);
+        },
+      },
+    });
+
   const confirm = () => {
     const shown = merge;
     asked.current = true;
@@ -225,6 +244,15 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           )}
           {/* The session that made the branch can resolve the conflicts in its own worktree. */}
           {warning && !done && <AskToResolve checkout={checkout} into={merge.into} files={merge.conflicts ?? []} />}
+          {/* A merge left mid-way: its way out, and the session that can redo it cleanly. */}
+          {conflicted.length > 0 && (
+            <>
+              <AskToResolve checkout={checkout} into={merge.into} files={conflicted} />
+              <OwnerButton variant="danger" onClick={abort}>
+                Abort merge...
+              </OwnerButton>
+            </>
+          )}
           {!done && <AskForChanges checkout={checkout} />}
           {running.length > 0 && (
             <OwnerButton label={running.length === 1 ? `End session ${running[0]!.name}` : undefined} onClick={() => endInFolder(app, running)}>
