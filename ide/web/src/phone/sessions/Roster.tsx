@@ -12,7 +12,7 @@ import { cardLine, roster, usageLine } from "./groups.ts";
 import { useCurrent, useStore } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import type { Session, StatusResult } from "../../../../proto/ts/proto.ts";
-import { operationText, underWay } from "../../gitlog/ops.ts";
+import { operationTitle, underWay } from "../../gitlog/underway.ts";
 import { plural, visible } from "../../app/text.ts";
 import { clashText, sessionClashes } from "../../trees/clashes.ts";
 import { useTeam } from "../../team/state.ts";
@@ -30,7 +30,7 @@ import { MoveBackNotice } from "../../limits/MoveBackNotice.tsx";
 export function underWayText(s: StatusResult | undefined, watchOnly: boolean): { title: string; line: string } | undefined {
   const op = s && underWay(s);
   if (!s || !op || op === "bisect") return undefined;
-  const title = `${operationText(op, "").title} on ${visible(s.checkout.branch) || "a detached HEAD"}`;
+  const title = `${operationTitle(op)} on ${visible(s.checkout.branch) || "a detached HEAD"}`;
   const left = s.changes.filter((c) => c.conflict).length;
   if (watchOnly) return { title, line: `${left ? `${plural(left, "file")} in conflict. ` : ""}An Owner device can resolve it, or you can at the machine.` };
   return { title, line: left ? `${plural(left, "file")} in conflict: resolve or abort in Review.` : "No conflicts are left: finish it in Review." };
