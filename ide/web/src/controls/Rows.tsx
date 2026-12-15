@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { Icon } from "./Icon.tsx";
+import { Button } from "./Button.tsx";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
 export function TreeRow(p: {
@@ -95,13 +96,23 @@ export function Status(p: { text?: string; as?: "p" | "span" | "div"; class?: st
 }
 
 /** What a list or tree shows while it loads or when it is empty. */
-export function Placeholder(p: { children: ComponentChildren; status?: boolean }) {
+export function Placeholder(p: { children: ComponentChildren; status?: boolean; action?: PlaceholderAction }) {
   return (
     <div class="placeholder" role={p.status ? "status" : undefined}>
       {p.children}
+      {p.action && (
+        <div class="actions">
+          <Button small onClick={p.action.run}>
+            {p.action.label}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
+
+/** The one thing that fills an empty view, such as clearing the filter that emptied it. */
+export type PlaceholderAction = { label: string; run: () => void };
 
 /** A view with nothing to show: what is missing, and what to do about it. */
 export function Empty(p: { title: string; children?: ComponentChildren }) {

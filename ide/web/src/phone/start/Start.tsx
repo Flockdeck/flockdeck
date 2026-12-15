@@ -274,7 +274,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
         </pre>
       )}
       {!rows && !failed && <Placeholder>{searching(query) ? "Searching conversations..." : "Loading earlier conversations..."}</Placeholder>}
-      {rows?.length === 0 && <Placeholder>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
+      {rows?.length === 0 && <Placeholder action={searching(query) ? { label: "Clear search", run: () => setQuery("") } : undefined}>{searching(query) ? "No conversation says that." : "No earlier conversations."}</Placeholder>}
       {rows?.map((c) => (
         <div class="phone-earlier" key={c.conversationId} data-conversation={c.conversationId}>
           <span>

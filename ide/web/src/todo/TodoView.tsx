@@ -85,7 +85,7 @@ export function TodoView() {
       <>
         {announce}
         {scope}
-        <Placeholder>{noTodos(todoScope)}</Placeholder>
+        <Placeholder action={todoScope === "project" ? undefined : { label: "Show the whole project", run: () => app.store.set({ todoScope: "project" }) }}>{noTodos(todoScope)}</Placeholder>
       </>
     );
   }
