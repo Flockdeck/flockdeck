@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Worktree is one entry from `git worktree list`.
@@ -686,7 +688,9 @@ func ListDetailed(dir string) ([]Worktree, error) {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			wts[i].Status = worktreeStatus(wts[i].Path)
+			if err := guard.Do("reading a worktree's status", func() { wts[i].Status = worktreeStatus(wts[i].Path) }); err != nil {
+				wts[i].Status = Status{Unreadable: true}
+			}
 		}(i)
 	}
 	wg.Wait()

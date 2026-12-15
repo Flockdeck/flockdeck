@@ -17,6 +17,7 @@ import (
 	"github.com/aymanbagabas/go-pty"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -169,6 +170,7 @@ func start(id string, spec Spec) (*Term, error) {
 }
 
 func (t *Term) pump() {
+	defer guard.Recover("reading a terminal")
 	defer close(t.pumped)
 	buf := make([]byte, 32<<10)
 	for {
@@ -183,6 +185,7 @@ func (t *Term) pump() {
 }
 
 func (t *Term) wait() {
+	defer guard.Recover("waiting for a terminal")
 	_ = t.cmd.Wait()
 	t.exitCode = -1
 	if st := t.cmd.ProcessState; st != nil {
@@ -317,6 +320,7 @@ func (t *Term) Input(p []byte) error {
 }
 
 func (t *Term) drain() {
+	defer guard.Recover("draining a terminal")
 	for {
 		t.inMu.Lock()
 		p := t.queued

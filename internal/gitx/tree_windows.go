@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // The git on PATH is usually not git itself. Git for Windows puts cmd\git.exe
@@ -210,12 +212,12 @@ func (t *procTree) settle(ended bool) {
 	}
 	for deadline := time.Now().Add(pipeGrace); t.running() > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			go func() {
+			guard.Go("waiting for git's processes to end", func() {
 				for t.running() > 0 {
 					time.Sleep(250 * time.Millisecond)
 				}
 				release()
-			}()
+			})
 			return
 		}
 	}

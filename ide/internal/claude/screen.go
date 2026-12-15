@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Esc during a reply sends no hook: Claude writes "Interrupted" and waits for
@@ -171,6 +172,12 @@ func (s *screenText) next(p []byte) string {
 // watchScreen reads a launch's output for a question before it starts, the
 // interrupted notice and the spinner until its terminal's output ends. It holds no lock while it waits.
 func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
+	defer func() {
+		if p := recover(); p != nil {
+			_ = guard.Recovered("reading a session's screen", p)
+			m.lostScreen(s, launchID)
+		}
+	}()
 	o, ok := t.(Outputs)
 	if !ok {
 		return
@@ -252,6 +259,25 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 // sawOutput records output from a launch, a sign of life that takes away a
 // mark of maybe being stuck, and gives what the launch is doing, as far as
 // the host knows.
+// screenLostNotice is the notice of a session whose screen the host stopped
+// following.
+const screenLostNotice = "Flockdeck stopped following this session's screen; restart the session to follow it again."
+
+// lostScreen marks a launch whose screen watcher ended on a panic. Its waiting
+// and finished states, and the notifications they bring, no longer follow
+// the screen, and the session says so until it is started again. Starting
+// the watcher again blindly could act twice on what it had read.
+func (m *Manager) lostScreen(s *session, launchID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.LaunchID != launchID {
+		return
+	}
+	s.screenLost, s.Notice = true, screenLostNotice
+	m.changed(s)
+	m.save()
+}
+
 func (m *Manager) sawOutput(s *session, launchID string) (proto.SessionState, proto.WaitKind) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

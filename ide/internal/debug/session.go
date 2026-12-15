@@ -18,6 +18,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -116,6 +117,7 @@ func (s *session) connect() (io.ReadWriteCloser, error) {
 // run connects to the adapter, launches the program with the project's
 // breakpoints, and follows its events until it ends.
 func (s *session) run() {
+	defer guard.Recover("a debug session")
 	conn, err := s.connect()
 	if err != nil {
 		s.end(err)
@@ -172,6 +174,7 @@ func (s *session) child(raw json.RawMessage) bool {
 	n := s.children
 	s.mu.Unlock()
 	go func() {
+		defer guard.Recover("a debugger's child session")
 		conn, err := s.connect()
 		if err != nil {
 			s.g.d.Log.Printf("debug: a child session: %v", err)
@@ -208,6 +211,7 @@ func (s *session) start(p *proc, command string, args any, breakpoints bool) err
 	}
 	launched := make(chan error, 1)
 	go func() {
+		defer guard.Recover("launching a debug session")
 		within := s.adapter.LaunchWithin()
 		ctx, cancel := context.WithTimeout(context.Background(), within)
 		defer cancel()
@@ -268,6 +272,7 @@ func plainDuration(d time.Duration) string {
 // follow handles a connection's events until it ends. The session ends with
 // the parent's; a child's ending drops the child.
 func (s *session) follow(p *proc) {
+	defer guard.Recover("following a debugged program")
 	c := p.c
 	defer close(p.followed)
 	for m := range c.events {
@@ -355,6 +360,7 @@ func (s *session) drop(p *proc) {
 // stopped finds where the thread stopped and says so, unless the program has
 // moved on since.
 func (s *session) stopped(p *proc, n int, reason string, thread int) {
+	defer guard.Recover("a debugged program stopping")
 	s.mu.Lock()
 	to, on := s.runningTo, s.runningOn
 	s.runningTo, s.runningOn = "", nil
@@ -450,6 +456,7 @@ func (s *session) end(err error) {
 
 // stop ends the program and the session.
 func (s *session) stop() {
+	defer guard.Recover("stopping a debug session")
 	s.mu.Lock()
 	p, ended := s.parent, s.ended
 	s.stopping = true

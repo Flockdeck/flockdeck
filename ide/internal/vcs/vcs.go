@@ -98,14 +98,23 @@ func deniedMessage(path string) string {
 // ending in a slash.
 // meanwhile runs f in a goroutine of its own and returns what waits for it,
 // any number of times. Each run of git costs about 40 ms on Windows, so runs
-// that do not need each other's answers go together.
+// that do not need each other's answers go together. A panic in f is the
+// waiter's, raised again when it waits, so the request it is part of fails
+// and the host does not.
 func meanwhile(f func()) (wait func()) {
 	done := make(chan struct{})
+	var p any
 	go func() {
 		defer close(done)
+		defer func() { p = recover() }()
 		f()
 	}()
-	return func() { <-done }
+	return func() {
+		<-done
+		if p != nil {
+			panic(p)
+		}
+	}
 }
 
 func repo(ctx context.Context, dir string) (string, error) {

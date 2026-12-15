@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -170,6 +171,7 @@ func Open(o Options) *Book {
 	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[sweepKey]map[string]string{}, shells: map[string][]shellRun{},
 		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[sweepKey]*sweepPlan{}, repos: map[string][]string{}}
 	go func() {
+		defer guard.Recover("reading local history")
 		defer close(b.loaded)
 		if err := b.load(); err != nil {
 			b.off = err

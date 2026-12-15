@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // share runs one read at a time for each key. A caller that asks while one is
@@ -67,7 +68,11 @@ func newShareRun[T any](ctx context.Context, run func(context.Context) (T, error
 }
 
 func (s *share[T]) start(key string, r *shareRun[T]) {
-	r.res, r.err = r.run(r.ctx)
+	// A panic in the read is its callers' error; left to run, it ended the
+	// host, and recovered without an answer it left them waiting for good.
+	if err := guard.Do("a shared read", func() { r.res, r.err = r.run(r.ctx) }); err != nil {
+		r.err = err
+	}
 	s.mu.Lock()
 	if r.next != nil {
 		s.runs[key] = r.next

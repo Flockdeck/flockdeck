@@ -48,7 +48,9 @@ func localTag(ctx context.Context, dir, name string) error {
 	if err := checkRefName(ctx, dir, "refs/tags/", name, "that is not a tag name"); err != nil {
 		return err
 	}
-	if !hasRef(ctx, dir, "refs/tags/"+name) {
+	if there, err := hasRef(ctx, dir, "refs/tags/"+name); err != nil {
+		return err
+	} else if !there {
 		return coded(proto.CodeNotFound, "there is no tag "+name)
 	}
 	return nil
@@ -64,7 +66,9 @@ func CreateTag(ctx context.Context, dir string, p proto.TagCreateParams) error {
 	if err := checkRefName(ctx, dir, "refs/tags/", p.Name, "that is not a tag name"); err != nil {
 		return err
 	}
-	if hasRef(ctx, dir, "refs/tags/"+p.Name) {
+	if there, err := hasRef(ctx, dir, "refs/tags/"+p.Name); err != nil {
+		return err
+	} else if there {
 		return coded(proto.CodeInvalid, "a tag with this name already exists")
 	}
 	id, err := commitOf(ctx, dir, p.Commit)

@@ -28,6 +28,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -316,6 +317,7 @@ func (r *Runner) Run(ctx context.Context, projectID, dir string) error {
 	r.tell(ids)
 	r.wg.Add(1)
 	go func() {
+		defer guard.Recover("running a project's checks")
 		defer r.wg.Done()
 		defer func() {
 			r.mu.Lock()

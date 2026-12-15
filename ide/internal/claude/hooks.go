@@ -264,7 +264,10 @@ func (s *session) follow(e Event) bool {
 		s.working("")
 		s.final = ""
 		s.prompt, s.images = "", nil
-		s.said, s.Notice = true, ""
+		s.said = true
+		if !s.screenLost {
+			s.Notice = ""
+		}
 		s.Limit = nil
 		if !s.named && shorten(e.Prompt) != "" {
 			s.Name, s.named = shorten(e.Prompt), true

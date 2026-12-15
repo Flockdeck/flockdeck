@@ -347,7 +347,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
 	s.cards, s.resume, s.exitedAt = cards, false, time.Time{}
-	s.Notice, s.launchNotice = s.launchNotice, ""
+	s.Notice, s.launchNotice, s.screenLost = s.launchNotice, "", false
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)

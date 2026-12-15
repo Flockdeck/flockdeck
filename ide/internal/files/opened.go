@@ -1,9 +1,11 @@
 package files
 
 import (
+	"context"
 	"sync"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // maxOpenedWaiting is how many opened files may wait to be kept at once.
@@ -28,7 +30,7 @@ type recorder interface {
 
 func newOpened(h recorder) *opened {
 	o := &opened{h: h, waiting: map[[2]string]bool{}, queue: make(chan [2]string, maxOpenedWaiting)}
-	go o.run()
+	go guard.Loop(context.Background(), "recording opened files", func(context.Context) { o.run() })
 	return o
 }
 

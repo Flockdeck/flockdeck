@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -82,6 +83,7 @@ func (r *indexRefresh) after(ctx context.Context, dir string, took time.Duration
 		return false
 	}
 	go func() {
+		defer guard.Recover("refreshing a checkout's index")
 		_ = r.run(context.WithoutCancel(ctx), dir)
 		if done != nil {
 			done()
