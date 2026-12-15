@@ -110,12 +110,13 @@ func (a *Providers) Close() {
 // refusal is what a session start says when p's server cannot be made ready.
 func refusal(p provider.Provider, err error) error {
 	switch {
+	// The caller says what to do once each is fixed (see provider.Refusal).
 	case errors.Is(err, ErrNotInstalled):
-		return hostapi.Errorf(proto.CodeUnavailable, "Ollama is not installed on this computer. Get it from ollama.com, then start the session again.")
+		return &provider.Refusal{Why: "Ollama is not installed on this computer", Fix: "Get it from ollama.com"}
 	case errors.Is(err, ErrDownloading):
-		return hostapi.Errorf(proto.CodeUnavailable, "%s is being downloaded. Start the session again once the download is done.", p.Model)
+		return &provider.Refusal{Why: p.Model + " is being downloaded", Fix: "Wait for the download to finish"}
 	case errors.Is(err, ErrModelMissing):
-		return hostapi.Errorf(proto.CodeUnavailable, "%s is not downloaded. Download it on the Providers page in Settings.", p.Model)
+		return &provider.Refusal{Why: p.Model + " is not downloaded", Fix: "Download it on the Providers page in Settings"}
 	}
 	return &proto.Error{Code: proto.CodeUnavailable, Message: explain(err)}
 }

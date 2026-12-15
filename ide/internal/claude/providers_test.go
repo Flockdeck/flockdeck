@@ -493,3 +493,25 @@ func TestALimitOutlastsARestartUntilItResets(t *testing.T) {
 		t.Errorf("after a prompt: %+v", got)
 	}
 }
+
+// A refusal the user can fix ends with what to do once it is fixed, and that
+// is the session's own next step: a move says to move it again, a start to
+// start it again.
+func TestARefusalSaysToDoAgainWhatWasBeingDone(t *testing.T) {
+	f := newFixture(t)
+	providers := &fakeProviders{}
+	f.o.Providers, f.o.Limits = providers, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	providers.refuse = &provider.Refusal{Why: "Ollama is not installed on this computer", Fix: "Get it from ollama.com"}
+
+	_, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable ||
+		coded.Message != "Ollama is not installed on this computer. Get it from ollama.com, then move the session again." {
+		t.Errorf("move: %v", err)
+	}
+	_, err = f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: s.ProjectID}, Provider: "local"})
+	if !errors.As(err, &coded) || coded.Message != "Ollama is not installed on this computer. Get it from ollama.com, then start the session again." {
+		t.Errorf("start: %v", err)
+	}
+}

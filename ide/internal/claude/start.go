@@ -388,7 +388,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	}
 	// Before anything is made for the session, so that a server that is not
 	// there refuses the start and leaves nothing behind.
-	on, err := m.readyProvider(ctx, p.Provider)
+	on, err := m.readyProvider(ctx, p.Provider, againStart)
 	if err != nil {
 		return none, err
 	}
@@ -494,7 +494,8 @@ const startedFresh = "The conversation was no longer stored, so this session sta
 
 // restart gives a claimed session a new process, resuming its conversation if
 // claude has stored one.
-func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, rows int) (proto.Session, error) {
+// again is what a refusal the user can fix says to do once it is fixed.
+func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, rows int, again string) (proto.Session, error) {
 	release := func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -523,7 +524,7 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		m.endLaunch(s, old)
 		old = nil
 	}
-	on, err := m.readyProvider(ctx, s.Provider)
+	on, err := m.readyProvider(ctx, s.Provider, again)
 	if err != nil {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -631,7 +632,7 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 		}
 	}
 	m.mu.Unlock()
-	on, err := m.readyProvider(ctx, s.Provider)
+	on, err := m.readyProvider(ctx, s.Provider, againStart)
 	if err != nil {
 		return none, err
 	}
@@ -672,7 +673,7 @@ func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error)
 		return proto.Session{}, err
 	}
 	// The client resizes the terminal once it has attached.
-	return m.restart(ctx, s, old, 0, 0)
+	return m.restart(ctx, s, old, 0, 0, againStart)
 }
 
 // MoveTo starts a session again on another provider, resuming its
@@ -709,7 +710,7 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 	}
 	s.Provider, s.Model, s.Limit = to.ID, model, nil
 	m.mu.Unlock()
-	moved, err := m.restart(ctx, s, old, 0, 0)
+	moved, err := m.restart(ctx, s, old, 0, 0, againMove)
 	if err != nil {
 		m.mu.Lock()
 		s.Provider, s.Model, s.MovedFrom, s.Limit = was.Provider, was.Model, was.MovedFrom, was.Limit
@@ -751,7 +752,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 		if err != nil {
 			return none, err
 		}
-		return m.restart(ctx, s, old, p.Cols, p.Rows)
+		return m.restart(ctx, s, old, p.Cols, p.Rows, againStart)
 	}
 
 	found, err := m.conversation(p.ProjectID, p.ConversationID)
@@ -774,7 +775,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if s.Provider, s.Model, err = m.projectDefault(p.ProjectID); err != nil {
 		return none, err
 	}
-	on, err := m.readyProvider(ctx, s.Provider)
+	on, err := m.readyProvider(ctx, s.Provider, againStart)
 	if err != nil {
 		return none, err
 	}

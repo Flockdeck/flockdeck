@@ -71,9 +71,8 @@ func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
 	a := newAdapter(r)
 
 	_, err := a.Prepare(context.Background(), a.p)
-	var coded *proto.Error
-	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable ||
-		coded.Message != model+" is not downloaded. Download it on the Providers page in Settings." {
+	var refused *provider.Refusal
+	if !errors.As(err, &refused) || refused.Why != model+" is not downloaded" || refused.Fix != "Download it on the Providers page in Settings" {
 		t.Fatalf("Prepare = %v", err)
 	}
 	if st := a.Status(a.p); st.ID != a.p.ID || st.State != proto.ProviderRefused || st.Code != proto.ProviderModelMissing {
