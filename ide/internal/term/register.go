@@ -15,6 +15,11 @@ import (
 // noProject marks the shells opened with no project. Project ids never hold it.
 const noProject = "~"
 
+// remoteWindow is the most of a terminal's output in flight to a remote
+// viewer. The stream's whole window is 2 s of a 1 Mbit link, all of it time
+// the viewer is behind; two frames keep such a link full.
+const remoteWindow = 128 << 10
+
 // Register serves the term methods from m. resolve gives the folder of a
 // project's checkout, and refuses one that is not the project's.
 func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (string, error)) {
@@ -74,6 +79,9 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		res.Replay = replay
 		// Closed when the stream is over, whether or not it started.
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
+			if c.Remote() {
+				s.Narrow(remoteWindow)
+			}
 			for {
 				out, err := r.NextPaced(s.Context())
 				switch {
