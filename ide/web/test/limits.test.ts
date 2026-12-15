@@ -198,3 +198,19 @@ test("Wait says when the usage resets and what to do then, and the choice can be
   await settled(() => button(view.root, "Continue elsewhere instead").click());
   assert.ok(button(view.root, "Continue on Local"));
 });
+
+test("a move a computer short of memory refuses asks, and Start anyway moves it", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  host.lowMemory = "This computer has 1.0 GB free. Each Claude Code session uses about 400 MB.";
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await settled(() => button(view.root, "Continue on Local").click());
+  await until(() => app.state.dialog?.kind === "confirm");
+  const asked = app.state.dialog as { title: string; action: string; run: () => Promise<void> };
+  assert.deepEqual([asked.title, asked.action], ["Memory is low", "Start anyway"]);
+  assert.equal(host.sessions[0]!.provider, "anthropic", "nothing moved before the answer");
+  await settled(() => asked.run());
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.moveTo").at(-1)!.params, { id: s.id, provider: "loc", startAnyway: true });
+  await until(() => host.sessions[0]!.provider === "loc");
+});

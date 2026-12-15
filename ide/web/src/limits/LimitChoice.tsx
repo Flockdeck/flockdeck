@@ -15,6 +15,7 @@ import { useProviderStatus } from "../providers/status.ts";
 import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";
 import { needsDownload } from "../providers/setup.ts";
+import { startOrAsk } from "../sessions/memory.ts";
 
 export function LimitChoice(p: LimitNoticeProps) {
   const app = useApp();
@@ -64,7 +65,7 @@ export function LimitChoice(p: LimitNoticeProps) {
             variant="primary"
             disabledReason={notYet}
             busyLabel={moving.busy ? "Starting..." : undefined}
-            onClick={() => void moving.run(() => app.transport.call("sessions.moveTo", { id: s.id, provider: to! }))}
+            onClick={() => void moving.run(() => startOrAsk(app, (startAnyway) => app.transport.call("sessions.moveTo", { id: s.id, provider: to!, ...(startAnyway && { startAnyway }) }).then(() => undefined)))}
           >
             {`Continue on ${name}`}
           </OwnerButton>

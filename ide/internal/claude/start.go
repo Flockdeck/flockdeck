@@ -687,6 +687,14 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 	if err != nil {
 		return proto.Session{}, err
 	}
+	// A move starts Claude Code again, as a start does, so it asks the same
+	// of a computer short of memory. The session's own process is counted,
+	// though it ends first: what it frees is not known until it has.
+	if !p.StartAnyway {
+		if err := m.roomFor(); err != nil {
+			return proto.Session{}, err
+		}
+	}
 	s, old, err := m.claim(p.ID)
 	if err != nil {
 		return proto.Session{}, err

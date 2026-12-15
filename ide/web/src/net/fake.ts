@@ -1508,6 +1508,7 @@ export class FakeHost {
         return session();
       case "sessions.moveTo": {
         const s = session();
+        if (this.lowMemory && !p.startAnyway) throw new HostError("low_memory", this.lowMemory);
         const to = p.provider === "anthropic" ? { id: "anthropic", model: undefined as string | undefined } : this.providers.find((x) => x.id === p.provider);
         if (!to) throw new HostError("not_found", "that provider is gone; choose another");
         if (to.id !== "anthropic") this.checkProvider(to.id);
