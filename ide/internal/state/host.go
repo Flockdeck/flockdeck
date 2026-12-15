@@ -10,7 +10,7 @@ import (
 )
 
 // ErrHostRunning is LockHost's answer while another host holds the lock.
-var ErrHostRunning = errors.New("a Flockdeck host is already running for this user")
+var ErrHostRunning = errors.New("Flockdeck is already running for this user")
 
 // HostInfo is host.json: where the running host listens and its token.
 type HostInfo struct {

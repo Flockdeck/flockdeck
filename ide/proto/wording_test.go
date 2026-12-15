@@ -14,13 +14,15 @@ import (
 
 // The host's words for the person follow the window's glossary
 // (ide/web/src/app/glossary.md): the computer Flockdeck runs on is the
-// machine, and the program on it is Flockdeck, never "this computer" or "the
-// host". Every string the host and its commands write is read, but for log
+// machine, and the program on it is Flockdeck, never "this computer", "the
+// host" or "the Flockdeck host". Every string the host and its commands write is read, but for log
 // lines, which are for whoever reads the log, and the test helpers.
 func TestHostWordsFollowTheGlossary(t *testing.T) {
-	wrong := regexp.MustCompile(`(?i)\b(this computer|the computer|computer's|the host|host's)\b`)
+	// Flockdeck's name is written with its capital: "flockdeck host proof" is a protocol label, not words for the person.
+	wrong := regexp.MustCompile(`(?i:\b(this computer|the computer|computer's|the host|host's)\b)|\bFlockdeck('s)? host\b`)
 	fset := token.NewFileSet()
 	var found []string
+	// cmd holds the flockdeck-app module too, whose window says why Flockdeck did not start.
 	for _, dir := range []string{filepath.Join("..", "internal"), filepath.Join("..", "cmd")} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "testdata") || strings.Contains(path, "apitest") {

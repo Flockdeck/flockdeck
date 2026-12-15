@@ -6,6 +6,7 @@ quote it, and the docs use these.
 | Thing | Word | Not |
 | --- | --- | --- |
 | The computer Flockdeck runs on | machine, or its name | host, computer, desktop |
+| A machine on your Flockdeck account, as remote access lists it | desktop (Desktops, This desktop) | computer |
 | Its log | the Flockdeck log | the host log |
 | A folder of code opened in Flockdeck | project | folder (when the project is meant) |
 | The folder a project is in | project folder | checkout |
