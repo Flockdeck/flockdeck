@@ -1391,6 +1391,12 @@ export class FakeHost {
         else delete x.provider;
         return { ...x };
       }
+      case "settings.setModel": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        if (p.model) x.model = p.model;
+        else delete x.model;
+        return { ...x };
+      }
       case "keys.list":
         return { keys: this.keys };
       case "keys.set":

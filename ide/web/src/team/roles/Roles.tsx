@@ -1,13 +1,12 @@
 // The roles table and the dialog that makes or changes one.
 import { useState } from "preact/hooks";
-import type { AgentRole, Provider } from "../../../../proto/ts/proto.ts";
-import { Button, Checkbox, Dialog, Input, Select, TextArea, ErrorText } from "../../controls/index.ts";
+import type { AgentRole } from "../../../../proto/ts/proto.ts";
+import { Button, Checkbox, Dialog, Input, TextArea, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
-import { modelOptions } from "../../sessions/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
-import { isAnthropic, providerName, providerOptions } from "../../providers/model.ts";
+import { RoleRunsOn, roleRuns } from "../../providers/RunsOn.tsx";
 import { useProviders } from "../../providers/state.ts";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
@@ -56,28 +55,13 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
       }
     >
       <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={saving.error} />
-      {providers.length > 1 && (
-        <Select
-          label="Provider"
-          value={role.provider ?? ""}
-          options={providerOptions(providers, "The project's")}
-          onInput={(provider) => set({ provider: provider || undefined })}
-        />
-      )}
-      {isAnthropic(role.provider) ? (
-        <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
-      ) : (
-        <p class="muted">Sessions of this role run the model {providerName(providers, role.provider)} is set to.</p>
-      )}
+      <RoleRunsOn role={role} providers={providers} set={set} />
       <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
       <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
     </Dialog>
   );
 }
 
-/** What a role's sessions run on, in its row. */
-const roleRuns = (r: AgentRole, providers: readonly Pick<Provider, "id" | "name">[]) =>
-  isAnthropic(r.provider) ? (r.model || "default") + (r.provider ? ", Anthropic" : "") : providerName(providers, r.provider);
 
 export function Roles() {
   const app = useApp();

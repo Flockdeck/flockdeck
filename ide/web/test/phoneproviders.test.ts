@@ -180,3 +180,38 @@ test("a watching phone's More has no providers and does not ask the host for the
   assert.ok(!view.root.textContent!.includes("Providers"));
   assert.ok(!host.calls.some((c) => c.method.startsWith("providers.")));
 });
+
+test("an Owner's phone sets what the project and its roles run on, in More under the project, with the desk's calls", { timeout: 20000 }, async (t) => {
+  const { host, p, app } = await phone(t);
+  host.providers = [ollama];
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => hasLabel(view.root, "Model for new sessions") && view.root.textContent!.includes("role, runs on"));
+  assert.ok([...view.root.querySelectorAll("h2")].some((x) => x.textContent === "orchard"));
+
+  await type(field<HTMLSelectElement>(view.root, "Model for new sessions"), "opus");
+  await until(() => app.project?.model === "opus");
+  assert.deepEqual(host.calls.find((c) => c.method === "settings.setModel")!.params, { projectId: p.id, model: "opus" });
+
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>("button.phone-row")].find((b) => b.textContent!.startsWith("worker"))!.click());
+  await until(() => hasLabel(document.body, "Provider"));
+  await type(field<HTMLSelectElement>(document.body, "Provider"), "oll");
+  await settled(() => button(document.body, "Save").click());
+  await until(() => host.roles[0]!.provider === "oll");
+  assert.equal(host.roles[0]!.briefing, "One task.", "the rest of the role is kept");
+  await until(() => view.root.textContent!.includes("role, runs on Ollama"));
+});
+
+test("a watching phone sees what the project runs on, and that only an Owner device can change it", { timeout: 20000 }, async (t) => {
+  const { host, p, app } = await phone(t, "watch");
+  host.projects.find((x) => x.id === p.id)!.model = "opus";
+  await until(() => app.state.conn.status === "connected" && app.watchOnly && !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("New sessions run on"));
+  assert.ok(view.root.textContent!.includes("New sessions run on Anthropic, the model opus."));
+  assert.ok(view.root.textContent!.includes("Only an Owner device can do this: change what it runs on."));
+  assert.ok(!hasLabel(view.root, "Model for new sessions"));
+  assert.ok(!host.calls.some((c) => c.method === "team.roles.list"));
+});

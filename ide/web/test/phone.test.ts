@@ -841,7 +841,7 @@ test("More says which settings are the desktop layout's, and its All settings ro
   const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
   t.after(() => more.unmount());
   const row = [...more.root.querySelectorAll("button")].find((b) => b.textContent!.startsWith("All settings"))!;
-  assert.equal(row.textContent, "All settingsappearance, editor, terminal, keys, this project, Claude and the account, in the desktop layout›");
+  assert.equal(row.textContent, "All settingsappearance, editor, terminal, keys, the project's other settings, Claude and the account, in the desktop layout›");
   await settled(() => row.click());
   assert.equal(app.state.fullIde, true);
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
