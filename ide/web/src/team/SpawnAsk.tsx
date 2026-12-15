@@ -108,7 +108,7 @@ export function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly Spa
         <dt>Task</dt>
         <dd class="spawn-task">{ask.task}</dd>
         <dt>Worktree</dt>
-        <dd>{ask.worktree ? `new, ${visible(ask.worktree)}${ask.repos?.length ? ` of ${ask.repos.map(visible).join(", ")}` : ""}` : "shares this folder"}</dd>
+        <dd>{worktreeFact(ask)}</dd>
         {ask.provider && (
           <>
             <dt>Provider</dt>
@@ -134,4 +134,13 @@ export function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly Spa
       {app.state.width !== "phone" && <p class="muted">To start helpers without being asked, turn off Ask before a session starts a helper in {"Settings > This project"}.</p>}
     </Dialog>
   );
+}
+
+/**
+ * The Worktree line of an ask: the new one, or, with none, whose files the
+ * helper then works on, which "this folder" did not say.
+ */
+export function worktreeFact(ask: Pick<SpawnRequest, "worktree" | "repos" | "parent">): string {
+  if (ask.worktree) return `new, ${visible(ask.worktree)}${ask.repos?.length ? ` of ${ask.repos.map(visible).join(", ")}` : ""}`;
+  return `none, so it works on the same files as "${visible(ask.parent)}"`;
 }

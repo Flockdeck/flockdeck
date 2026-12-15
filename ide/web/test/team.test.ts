@@ -553,3 +553,10 @@ test("the Team tool's summary has Show in Team, the tab with the helpers' answer
   await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!, "Show in Team").click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
 });
+
+test("an ask's Worktree line says whose files a helper with none works on", async () => {
+  const { worktreeFact } = await import("../src/team/SpawnAsk.tsx");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme" }), "new, readme");
+  assert.equal(worktreeFact({ parent: "Lead", worktree: "readme", repos: ["api", "web"] }), "new, readme of api, web");
+  assert.equal(worktreeFact({ parent: "Lead" }), 'none, so it works on the same files as "Lead"');
+});
