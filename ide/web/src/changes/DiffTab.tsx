@@ -8,7 +8,7 @@ import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { isMac } from "../app/ctx.ts";
-import { diffMove, focusAgainst, placeText, stepFrom } from "../review/keys.ts";
+import { diffMove, focusAgainst, landedText, stepFrom } from "../review/keys.ts";
 import { announce } from "../app/announce.tsx";
 import { changedKeys, diffLine, hunkActions, lineKey, pickRange, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, useCommenting } from "../review/Comments.tsx";
@@ -118,16 +118,20 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     if (move.to === "change") {
       const hunks = [...box.current.querySelectorAll<HTMLElement>(".diff-hunk")];
       const to = stepFrom(hunks, focusAgainst, move.step);
-      if (!to) return app.say(move.step === 1 ? "This is the last change." : "This is the first change.");
-      announce(placeText("change", hunks.indexOf(to) + 1, hunks.length, visible(tab.path)));
+      const said = landedText("change", to ? hunks.indexOf(to) : -1, move.step, hunks.length, visible(tab.path));
+      // The end is shown as well as read out.
+      if (!to) return app.say(said);
+      announce(said);
       to.focus();
       to.scrollIntoView?.({ block: "start" });
       return;
     }
     const files = status?.changes ?? [];
     const next = files[files.findIndex((c) => c.path === tab.path) + move.step];
-    if (tab.commit || !next) return app.say(tab.commit ? "A commit's files are listed in Show commit." : move.step === 1 ? "This is the last changed file." : "This is the first changed file.");
-    announce(placeText("file", files.indexOf(next) + 1, files.length, visible(next.path)));
+    if (tab.commit) return app.say("A commit's files are listed in Show commit.");
+    const said = landedText("file", next ? files.indexOf(next) : -1, move.step, files.length, visible(next?.path ?? ""));
+    if (!next) return app.say(said);
+    announce(said);
     const was = app.state.layout;
     open(next.conflict ? { kind: "conflict", path: next.path, checkout: tab.checkout } : { kind: "diff", path: next.path, checkout: tab.checkout });
     // In this tab's place, so going through the files does not pile up tabs.

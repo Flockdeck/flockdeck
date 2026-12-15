@@ -5,7 +5,7 @@ import { roleOptions, useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText, Status } from "../../controls/index.ts";
-import { exportTranscript } from "../../sessions/actions.ts";
+import { exportTranscript, resumeOrThrow } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
 import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
@@ -240,14 +240,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   }, [projectId, conn.status]);
 
   const resume = (conversationId: string, fork = false) =>
-    void resuming.run(async () => {
-      await startOrAsk(app, async (startAnyway) => {
-        const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, startAnyway, ...termSize });
-        app.keepSession(s);
-        await app.loadSessions();
-        p.onStarted(s.id);
-      });
-    }, conversationId);
+    void resuming.run(() => resumeOrThrow(app, projectId!, conversationId, fork, p.onStarted), conversationId);
 
   // Back from reading one: its row takes the focus, and is scrolled to.
   const shownRows = searching(query) ? found.result?.matches : list;
