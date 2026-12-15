@@ -170,13 +170,22 @@ func (c *testClient) stream(t *testing.T, id uint32) []byte {
 
 func (h *testHost) dial(t *testing.T) *testClient {
 	t.Helper()
+	c := h.dialUntilClosed(t)
+	t.Cleanup(c.cancel)
+	return c
+}
+
+// dialUntilClosed is dial for a window the test closes itself: a soak opens
+// thousands, and a cleanup for each would be held until it ends.
+func (h *testHost) dialUntilClosed(t *testing.T) *testClient {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	ws, _, err := websocket.Dial(ctx, "ws://"+h.addr+proto.WSPath, &websocket.DialOptions{
 		HTTPHeader:   http.Header{"Origin": {"http://" + h.addr}},
 		Subprotocols: []string{proto.Subprotocol, proto.TokenProtocolPrefix + h.token},
 	})
 	if err != nil {
+		cancel()
 		t.Fatal(err)
 	}
 	return newTestClient(t, ctx, cancel, ws)
