@@ -238,7 +238,9 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
   return closed;
 }
 
-const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waiting", working: "Working", finished: "Finished" };
+/** What the list shows: a state, or the working sessions that may be stuck, which the desk alone tells apart. */
+type ShowFilter = StateFilter | "stuck";
+const filterLabels: Record<ShowFilter, string> = { all: "All", waiting: "Waiting", stuck: "May be stuck", working: "Working", finished: "Finished" };
 
 
 const foldedKey = "flockdeck.sessionsFolded";
@@ -317,7 +319,7 @@ export function SessionsTool() {
   );
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
-  const [filter, setFilter] = useState<StateFilter>("all");
+  const [filter, setFilter] = useState<ShowFilter>("all");
   const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
   // The command box offers the menu of the session in hand.
@@ -332,7 +334,7 @@ export function SessionsTool() {
   // The filter and search narrow every group; a group they empty is left out.
   const narrowing = filter !== "all" || query.trim() !== "";
   const projectName = (s: Session) => projects.find((p) => p.id === s.projectId)?.name;
-  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query, projectName(s));
+  const shown = (s: Session) => (filter === "all" || (filter === "stuck" ? mayBeStuck(s) : filterOf(s) === filter)) && sessionMatches(s, query, projectName(s));
   // Each group is a heading that folds: a project's id, or a state's.
   const grouped =
     grouping === "state"
@@ -343,7 +345,7 @@ export function SessionsTool() {
   const others = otherFolders(all, listed)
     .map((g) => ({ ...g, list: g.list.filter(shown) }))
     .filter((g) => g.list.length > 0);
-  const counts = stateCounts(all);
+  const counts = { ...stateCounts(all), stuck: all.filter(mayBeStuck).length };
   const waitingNow = waitingCount(all);
   const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
@@ -383,7 +385,8 @@ export function SessionsTool() {
             label="Show"
             value={filter}
             onChange={setFilter}
-            options={(["all", "waiting", "working", "finished"] as const).map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
+            // May be stuck is offered while any session may be.
+            options={(["all", "waiting", "stuck", "working", "finished"] as const).filter((f) => f !== "stuck" || counts.stuck > 0 || filter === "stuck").map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
           />
           <Segmented
             label="Group by"

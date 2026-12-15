@@ -189,7 +189,20 @@ export class FakeHost {
   /** What vcs.mergePreview and vcs.merge use for a checkout named here, in place of merge. */
   merges: Record<string, MergeState> = {};
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
-  team: TeamState = { helpers: [], pending: [] };
+  #team: TeamState = { helpers: [], pending: [] };
+  /**
+   * The team, as team.tree gives it. As the host starts no helper past its
+   * machine's limit, a team given with more running is refused.
+   */
+  get team(): TeamState {
+    return this.#team;
+  }
+  set team(t: TeamState) {
+    const cap = t.onComputer ?? 8;
+    const running = t.helpers.filter((h) => h.state !== "exited").length;
+    if (running > cap) throw new Error(`the fake host runs at most ${cap} helpers, as the host does, not ${running}`);
+    this.#team = t;
+  }
   /** What helpers returned, by the session that started them, as team.results gives it. */
   results = new Map<string, Result[]>();
   devices: Device[] = [];

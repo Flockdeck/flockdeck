@@ -132,7 +132,10 @@ export function Tab(p: {
   selected: boolean;
   /** Whether the tab's editor group has the focus. */
   focusedGroup?: boolean;
+  /** Wants you: the tab's edge and a dot say so. */
   waiting?: boolean;
+  /** A word after the title, as a session's "waiting" or "exited", read out too. */
+  mark?: string | undefined;
   /** Edits not yet saved: a dot, and the words for a screen reader. */
   unsaved?: boolean;
   /** A file with merge conflicts, which its colour shows. */
@@ -196,10 +199,10 @@ export function Tab(p: {
             <span class="tab-hint">{p.hint}</span>
           </>
         )}
-        {p.waiting && (
+        {p.mark && (
           <>
             <span class="sr">, </span>
-            <span class="tab-badge">waiting</span>
+            <span class={p.waiting ? "tab-badge" : "tab-badge muted"}>{p.mark}</span>
           </>
         )}
       </button>
