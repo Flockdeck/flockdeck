@@ -1,13 +1,13 @@
 package files
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -277,10 +277,16 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	return eachTextFile(ctx, dir, s.in(skip), func(p string, data []byte) (bool, error) {
-		lines := bufio.NewScanner(bytes.NewReader(data))
-		lines.Buffer(nil, proto.MaxFileSize+1)
-		for n := 1; lines.Scan(); n++ {
-			line := lines.Bytes()
+		// Lines are cut from data where they are, as bufio.ScanLines cuts
+		// them, without copying each file into a scanner's buffer.
+		for n, rest := 1, data; len(rest) > 0; n++ {
+			var line []byte
+			if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+				line, rest = rest[:i], rest[i+1:]
+			} else {
+				line, rest = rest, nil
+			}
+			line = bytes.TrimSuffix(line, []byte{'\r'})
 			at := match(re, line)
 			if at == nil {
 				continue
@@ -338,6 +344,8 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 	defer reads.Wait() // before the root closes
 	go func() {
 		defer close(queue)
+		folders := folderRoots{root: root}
+		defer folders.close()
 		for _, p := range paths {
 			// The shield and the skips are asked here alone: neither is
 			// safe to share.
@@ -350,11 +358,16 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 			case <-done:
 				return
 			}
+			in, name, held := folders.of(p)
 			reads.Add(1)
 			go func() {
 				defer reads.Done()
-				data, ok := readText(root, n.p)
-				n.read <- text{data, ok}
+				defer held.Done()
+				var t text
+				if in != nil {
+					t.data, t.ok = readText(in, name)
+				}
+				n.read <- t
 			}()
 		}
 	}()
@@ -381,25 +394,85 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 // readAhead is how many files a search reads ahead of the one it looks at.
 const readAhead = 8
 
-// readText is the contents of the regular text file at p, or false for
-// anything a search leaves out. What is opened is looked at again, without
-// waiting on a FIFO, rather than asked about by path a second time: each
-// path is walked from the root, which is what a read of a small file costs.
-func readText(root *os.Root, p string) ([]byte, bool) {
-	local := filepath.FromSlash(p)
-	if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+// folderRoots opens each folder of a search once, as a root of its own inside
+// the checkout's, for the files in it. A root walks a path one folder at a
+// time, opening each: a file nine folders down took ten opens to look at and
+// ten more to read, 88% of a search of 100,000 files. The paths come sorted,
+// so the files of a folder come together.
+type folderRoots struct {
+	root   *os.Root
+	folder string
+	in     *os.Root // the folder's, nil if it could not be opened
+	users  *sync.WaitGroup
+}
+
+// of is the folder root of p, p's name in it, and what the reader of p marks
+// done once it is finished with that root.
+func (f *folderRoots) of(p string) (*os.Root, string, *sync.WaitGroup) {
+	folder, name := path.Split(p)
+	if f.users == nil || folder != f.folder {
+		f.close()
+		f.folder, f.users, f.in = folder, &sync.WaitGroup{}, f.root
+		if folder != "" {
+			sub, err := f.root.OpenRoot(filepath.FromSlash(strings.TrimSuffix(folder, "/")))
+			if err != nil {
+				sub = nil
+			}
+			f.in = sub
+		}
+	}
+	f.users.Add(1)
+	return f.in, filepath.FromSlash(name), f.users
+}
+
+// close lets go of the folder root once its readers are done with it.
+func (f *folderRoots) close() {
+	if f.users == nil || f.in == nil || f.in == f.root {
+		return
+	}
+	in, users := f.in, f.users
+	go func() {
+		users.Wait()
+		in.Close()
+	}()
+}
+
+// readText is the contents of the regular text file name in root, or false
+// for anything a search leaves out. What is opened is looked at again, without
+// waiting on a FIFO, rather than asked about by name a second time.
+func readText(root *os.Root, name string) ([]byte, bool) {
+	if fi, err := root.Lstat(name); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
 		return nil, false
 	}
-	f, err := root.OpenFile(local, os.O_RDONLY|openNoWait, 0)
+	f, err := root.OpenFile(name, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return nil, false
 	}
 	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize || isStateFile(f) {
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize || isStateFile(f) {
 		return nil, false
 	}
-	data, err := io.ReadAll(io.LimitReader(f, proto.MaxFileSize+1))
-	if err != nil || len(data) > proto.MaxFileSize || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+	// Read into one buffer of the size the file says, and one byte more to
+	// see that it did not grow past the limit.
+	data := make([]byte, 0, fi.Size()+1)
+	for {
+		n, err := f.Read(data[len(data):cap(data)])
+		data = data[:len(data)+n]
+		if len(data) > proto.MaxFileSize {
+			return nil, false
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, false
+		}
+		if len(data) == cap(data) {
+			data = slices.Grow(data, 4096)
+		}
+	}
+	if bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil, false
 	}
 	return data, true
