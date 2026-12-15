@@ -39,7 +39,6 @@ import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
-import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
 import { isScratch, ScratchCheckout } from "../scratch/model.ts";
@@ -1619,7 +1618,8 @@ export class Controller {
 
   /** A worktree's folder was removed: nothing stays open on it. */
   checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
-    forgetViewed(this.storage, projectId, path);
+    // Review's marks load with Review; a phone may never open it.
+    void import("../review/viewed.ts").then(({ forgetViewed }) => forgetViewed(this.storage, projectId, path));
     this.#desk?.tabs.checkoutRemoved(path);
     if (this.state.checkout === path) this.setCheckout("");
     if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
