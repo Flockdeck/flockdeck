@@ -14,6 +14,11 @@ Views:
 
 - A view whose first read fails says why, and offers Try again where
   reading again can help.
+- A read with no answer after 10 s says "Still waiting for the
+  machine." and offers Try again, without cutting the read off.
+- Team says when it cannot read what was returned to a helper.
+- On the phone, the devices list and Review's file changes show a
+  failed read with Try again.
 - Git views in a folder without git offer Create a git repository.
 - Branches without a filter say "No remote branches." and "No tags.";
   empty filters offer Clear filter or Show all sessions.
