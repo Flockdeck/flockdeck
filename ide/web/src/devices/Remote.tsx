@@ -3,7 +3,6 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button } from "../controls/Button.tsx";
-import { Chip } from "../controls/Buttons.tsx";
 import { Banner } from "../controls/Banner.tsx";
 import { forgetHelps, raiseText } from "./trouble.ts";
 import type { Trouble } from "../net/remote/connect.ts";
@@ -38,22 +37,6 @@ export function ForgetMachine(p: { machine: string; trouble: Trouble; forget: ()
     <Button variant="link" onClick={p.forget}>
       Forget {p.machine}
     </Button>
-  );
-}
-
-export function RemoteChip() {
-  const remote = useContext(RemoteContext);
-  const app = useApp();
-  const { conn } = useAppPick("conn");
-  if (!remote) return null;
-  const role = conn.status === "connected" ? conn.hello.role : undefined;
-  return (
-    <span>
-      <Chip remote title={`Leave ${app.machine} and choose another machine`} onClick={() => remote.leave()}>
-        Remote: {app.machine}
-        {role && `, encrypted, ${role}`}
-      </Chip>
-    </span>
   );
 }
 
