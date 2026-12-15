@@ -30,3 +30,17 @@ export function errorText(e: unknown, machine: string): string {
  * shown in adds where it needs one.
  */
 export const hostSentence = (message: string): string => capital(message.trim().replace(/\.$/, ""));
+
+/**
+ * An error as errorText says it, with the output the host sent under it: git's
+ * or a program's. A git error's message is "git <command>: " and the first
+ * lines of its output, so a line the message already holds is not repeated.
+ * A fault's detail is the id in the log, which errorText already names.
+ */
+export function withDetail(e: unknown, machine: string): string {
+  const { code, message, detail } = e as Partial<HostError> & Error;
+  const said = code === "git" ? message : errorText(e, machine);
+  if (!detail || code === "internal") return said;
+  const lines = new Set(message.split("\n").flatMap((l) => [l.trim(), l.replace(/^git [^:]*: /, "").trim()]));
+  return [said, ...detail.split("\n").filter((l) => !lines.has(l.trim()))].join("\n");
+}

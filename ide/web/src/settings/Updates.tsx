@@ -9,6 +9,7 @@ import { useSelect } from "../app/store.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
 import { versionName } from "../app/text.ts";
+import { errorText } from "../app/errors.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -25,7 +26,7 @@ export function Updates() {
   const [failed, setFailed] = useState<string>();
   const read = () => {
     setFailed(undefined);
-    app.transport.call("host.updateStatus", {}).then(take, (e: Error) => setFailed(e.message));
+    app.transport.call("host.updateStatus", {}).then(take, (e: unknown) => setFailed(errorText(e, app.machine)));
   };
 
   const take = (s: UpdateStatus) => {

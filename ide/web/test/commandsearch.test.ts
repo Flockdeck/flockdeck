@@ -59,7 +59,7 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
   await type("f(");
   await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:3"));
   await toggle("Regex");
-  await until(() => root.textContent!.includes("Search failed: the pattern is not valid"));
+  await until(() => root.textContent!.includes("Search failed: The pattern is not valid"));
   await type("^r\\w+r$");
   await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:2"));
 

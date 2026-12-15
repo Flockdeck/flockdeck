@@ -17,6 +17,7 @@ import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice 
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
 import { LimitWarning } from "../../limits/LimitWarning.tsx";
+import { errorText } from "../../app/errors.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -129,7 +130,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {!failure && <LimitWarning onAnthropic={!provider.local} canChoose={provider.providers.length > 1} addWhere="Settings" />}
       {failure && (
         <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
-          <span>{failure.message}</span>
+          <span>{errorText(failure, app.machine)}</span>
           {failure.detail && (
             <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
               {showOutput ? "Hide output" : "Show output"}

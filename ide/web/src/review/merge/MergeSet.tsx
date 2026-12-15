@@ -7,6 +7,7 @@ import { OwnerButton } from "../../app/owner.tsx";
 import { ErrorText } from "../../controls/index.ts";
 import { nameList, plural, visible } from "../../app/text.ts";
 import { conflictWarning, selfMerge } from "../model.ts";
+import { errorText } from "../../app/errors.ts";
 
 /** A worktree of the set, as merging all reads it. */
 export interface SetMerge {
@@ -85,7 +86,7 @@ export function MergeSet({ projectId, members, done }: { projectId: string; memb
           return { text: setMergedText(merged, { name: m.name, why }, after), conflicts: result.conflicts.map((c) => c.path) };
         }
       } catch (e) {
-        return { text: setMergedText(merged, { name: m.name, why: (e as Error).message }, after) };
+        return { text: setMergedText(merged, { name: m.name, why: errorText(e, app.machine) }, after) };
       }
       merged.push(m.name);
     }

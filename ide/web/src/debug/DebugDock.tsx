@@ -18,6 +18,7 @@ import { debugSteps, frameLine, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
 import { copyItem, useMenu } from "../app/bits.tsx";
 import { baseOf } from "../files/ops.ts";
+import { errorText } from "../app/errors.ts";
 
 /** A page of an array or slice's elements. */
 const page = 100;
@@ -176,7 +177,7 @@ function Evaluate(p: { frame: number; stop: number }) {
     let gone = false;
     app.desk.debug.evaluate(p.frame, asked).then(
       (v) => !gone && setGot((g) => ({ v, n: g.n + 1 })),
-      (e: Error) => !gone && setGot((g) => ({ error: e.message, n: g.n + 1 })),
+      (e: unknown) => !gone && setGot((g) => ({ error: errorText(e, app.machine), n: g.n + 1 })),
     );
     return () => void (gone = true);
   }, [asked, p.frame, p.stop]);
@@ -218,7 +219,7 @@ const Variables = memo(function Variables(p: { frame: number; stop: number; top:
   const [scopes, setScopes] = useState<{ name: string; ref: number }[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
-    app.desk.debug.scopes(p.frame).then((s) => setScopes(s.scopes), (e: Error) => setError(e.message));
+    app.desk.debug.scopes(p.frame).then((s) => setScopes(s.scopes), (e: unknown) => setError(errorText(e, app.machine)));
   }, []);
   if (error) return <Placeholder>{error}</Placeholder>;
   if (!scopes) return <Placeholder>Reading the variables...</Placeholder>;
@@ -354,7 +355,7 @@ const Watch = memo(function Watch(p: { frame: number; stop: number; top: boolean
     app.desk.debug.evaluate(p.frame, p.expression).then((v) => {
       setGot(v);
       if (p.top) setChanged(app.desk.debug.watchChanged(p.expression, p.stop, v.value));
-    }, (e: Error) => setError(e.message));
+    }, (e: unknown) => setError(errorText(e, app.machine)));
   }, []);
   const v = got ?? { name: p.expression, value: error ?? "Reading..." };
   return <Node v={v} remove={() => app.desk.debug.removeWatch(p.expression)} failed={!!error} changed={changed} />;
@@ -390,7 +391,7 @@ const Node = memo(function VariableNode(p: { v: DebugVariable; open?: boolean; r
       const got = await app.desk.debug.variables(p.v.ref!, indexed ? { start, count: page } : undefined);
       setChildren([...(children ?? []), ...got.variables]);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, app.machine));
     }
   };
   useEffect(() => {

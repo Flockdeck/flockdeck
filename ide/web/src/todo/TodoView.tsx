@@ -6,6 +6,7 @@ import { MaxSearchResults } from "../../../proto/ts/proto.ts";
 import { Announce, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
 import { inScope, matching, noTodos, todoScopes } from "./model.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { errorText } from "../app/errors.ts";
 import { plural, visible } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
 import { byFile } from "../files/byfile.ts";
@@ -87,7 +88,7 @@ export function TodoView() {
       {(scoped.length > 0 || query) && <Input label="Filter TODO items" query value={query} onInput={setQuery} />}
     </>
   );
-  if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
+  if (typeof state === "object") return <ErrorText>{errorText(state.error, app.machine)}</ErrorText>;
   if (state === "done" && hits.length === 0 && query.trim()) {
     return (
       <>

@@ -185,7 +185,7 @@ test("moving back tries every session, and a refusal names the session it was fo
   await settled(() => button(view.root, "Move 2 sessions back").click());
   await until(() => view.root.textContent!.includes("Add the tests was not moved back"));
   assert.equal(host.calls.filter((c) => c.method === "sessions.moveTo").length, 2, "the second is tried after the first is refused");
-  assert.ok(view.root.textContent!.includes("Fix the form was not moved back: The machine is busy"));
+  assert.ok(view.root.textContent!.includes("Fix the form was not moved back. The machine is busy."));
 });
 
 test("Wait says when the usage resets and what to do then, and the choice can be had again", async (t) => {

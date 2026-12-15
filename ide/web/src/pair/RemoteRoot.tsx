@@ -1,5 +1,7 @@
 // The remote client's own screens: pair, choose a machine, and why a machine
 // cannot be reached. The window itself is the same Shell as on the desk.
+import { errorText } from "../app/errors.ts";
+import { sentence } from "../app/text.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { focusable, usable } from "../controls/opener.ts";
@@ -480,7 +482,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
 }
 
 /** What a forget that did not happen says: the machine is still kept here. */
-export const forgetFailedText = (name: string, e: unknown) => `${name} is still paired with this device: ${(e as Error).message}`;
+export const forgetFailedText = (name: string, e: unknown) => `${name} is still paired with this device. ${sentence(errorText(e, name))}`;
 
 /**
  * Forgets a machine here, and ends its push subscription, so it can no longer
