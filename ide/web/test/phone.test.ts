@@ -365,6 +365,28 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   app.transport.close();
 });
 
+test("the phone can undo the last commit as the desk does, with its changes and message kept", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  host.headMessage = "Fix the parser";
+  host.headParents = ["b".repeat(40)];
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!button(view.root, "Undo last commit..."));
+  await settled(() => button(view.root, "Undo last commit...").click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await until(() => !!view.root.querySelector('[role="dialog"]'));
+  assert.match(dialog().textContent!, /Undo "Fix the parser"\?/);
+  await settled(() => button(dialog(), "Undo commit").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.reset"));
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.reset").map((c) => c.params.mode), ["soft"]);
+  await until(() => app.state.commitMessage === "Fix the parser");
+});
+
 test("the phone's Review reads each diff once, and names the folder of files that share a name", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "src/index.ts": "a", "web/index.ts": "b", "index.ts": "c", "main.go": "d" });

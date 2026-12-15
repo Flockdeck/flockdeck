@@ -1,5 +1,7 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
+import { errorText } from "../../app/errors.ts";
+import { undoLastCommit } from "../../gitlog/branchops.ts";
 import { Writers } from "../../changes/Writers.tsx";
 import { SubjectHint } from "../../changes/SubjectHint.tsx";
 import { Fragment } from "preact";
@@ -403,6 +405,17 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
             </Button>
             {/* The desk's Branches: switch, and the tags, to push or delete. */}
             <Button onClick={() => app.store.set({ dialog: { kind: "branches" } })}>Branches...</Button>
+            {/* As on the desk: a commit made by mistake goes back, its changes and message kept. */}
+            {s.head && (
+              <Button
+                disabledReason={op ? "Finish or abort the operation in progress first" : other("commit")}
+                onClick={() =>
+                  void undoLastCommit(app, { projectId: projectId!, checkout }, (commitMessage) => app.store.set({ commitMessage })).catch((e) => app.store.set({ gitError: errorText(e, app.machine) }))
+                }
+              >
+                Undo last commit...
+              </Button>
+            )}
           </div>
           <PullModeNote class="muted phone-link-line" />
         </>
