@@ -10,11 +10,12 @@ import (
 )
 
 // TestBigRepo times what a window asks of a large repository, first and
-// again: its status, the tree's first level and quick open, the branches,
-// the branches pane, the log's first page and the next, the worktrees with their forecast, and
-// find in files. It is a measurement, not a check, so it runs only when
-// BIGREPO names the repository, which the test does not change.
-// BIGREPO_ONLY, if set, times only the steps whose names hold it.
+// again: its status, the tree's first level and quick open, the branches
+// and the branches pane, the log's first page and the next, the worktrees
+// with their forecast, and find in files. It is a measurement, not a check,
+// so it runs only when BIGREPO names the repository. BIGREPO_ONLY, if set,
+// times only the steps whose names hold it. BIGREPO_EDIT names a file of a
+// worktree to change, for one list of the worktrees more, and put back.
 func TestBigRepo(t *testing.T) {
 	dir := os.Getenv("BIGREPO")
 	if dir == "" {
@@ -69,5 +70,20 @@ func TestBigRepo(t *testing.T) {
 			took[i] = time.Since(start)
 		}
 		t.Logf("%-28s first %-8v again %v", s.name, took[0].Round(time.Millisecond), took[1].Round(time.Millisecond))
+	}
+	// BIGREPO_EDIT names a file of one worktree, changed for one more list of
+	// the worktrees and then put back: the list after one tree changed.
+	if edit := os.Getenv("BIGREPO_EDIT"); edit != "" {
+		was, err := os.ReadFile(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.WriteFile(edit, was, 0o600) })
+		if err := os.WriteFile(edit, append(was, "// edited\n"...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		c.call(t, "vcs.worktrees.list", proto.RepoParams{ProjectID: at.ProjectID}, &proto.WorktreeList{})
+		t.Logf("%-28s %v", "worktrees, one tree edited", time.Since(start).Round(time.Millisecond))
 	}
 }
