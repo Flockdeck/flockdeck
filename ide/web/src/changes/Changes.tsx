@@ -23,7 +23,7 @@ import { baseOf } from "../files/ops.ts";
 import { fileItems } from "../files/fileMenu.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { OperationCard } from "./OperationCard.tsx";
-import { commitBlocked, commitLabel, noChangesText } from "./git.ts";
+import { commitBlocked, commitLabel, commitWay, noChangesText } from "./git.ts";
 import { PullModeNote } from "./PullModeNote.tsx";
 import { undoLastCommit } from "../gitlog/branchops.ts";
 import { ignore } from "../files/ignore.ts";
@@ -125,9 +125,10 @@ export function ChangesTool() {
     return b && isDirty(b);
   });
 
-  const commit = async () => {
+  const way = commitWay(checked, app);
+  const commit = async (whole = false) => {
     if (why) return;
-    await app.commit(checked);
+    await app.commit(checked, whole);
     // The button is disabled once the message is cleared.
     refocus(".commit textarea");
   };
@@ -311,6 +312,7 @@ export function ChangesTool() {
           }}
         />
         <SubjectHint message={message} />
+        {way.note && <span class="muted">{way.note}</span>}
         <Writers folder={checkout} checked={checked.map((c) => c.path)} />
         <div class="commit-options">
           <Checkbox
@@ -377,8 +379,14 @@ export function ChangesTool() {
             disabledReason={commitBlocked(status, { checked: checked.length, amending: !!amending, message })}
             onClick={() => void commit()}
           >
-            {commitLabel(checked.length, !!amending)}
+            {commitLabel(checked.length, !!amending, way.stagedParts)}
           </OwnerButton>
+          {/* A partly staged file goes as staged; the whole of it is a choice. */}
+          {way.stagedParts && (
+            <OwnerButton variant="link" disabledReason={commitBlocked(status, { checked: checked.length, amending: !!amending, message })} onClick={() => void commit(true)}>
+              {amending ? "Amend with whole files" : "Commit whole files"}
+            </OwnerButton>
+          )}
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
           <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>
         </div>

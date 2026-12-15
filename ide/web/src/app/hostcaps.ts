@@ -15,6 +15,7 @@ const since = {
   answers: 6,
   findFiles: 7,
   pushFocus: 8,
+  stagedCommit: 11,
 } as const;
 
 export type HostFeature = keyof typeof since;
