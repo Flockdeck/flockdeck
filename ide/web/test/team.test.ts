@@ -516,3 +516,30 @@ test("on the desk a helper moved to a local model says so in Team, and loses the
   host.setSession(api.id, { provider: "anthropic", movedFrom: undefined });
   await until(() => badge() === undefined);
 });
+
+for (const phone of [false, true]) {
+  test(`${phone ? "the phone's" : "the desk's"} Team: what a helper returned that could not be read says so with Try again, not as nothing returned`, { timeout: 20000 }, async (t) => {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o");
+    const lead = host.addSession(p.id, "Lead");
+    const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "idle" });
+    host.team = { helpers: [helper(login.id, lead.id, { name: "login", finished: true })], pending: [] };
+    host.results.set(lead.id, [{ sessionId: login.id, finalMessage: "Done here", branch: "login", commits: [], files: [], finishedAt: "2026-12-12T10:00:00Z", readByParent: true }]);
+    host.failing.add("team.results");
+    const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+    t.after(() => app.dispose());
+    await until(() => (app.state.sessions?.length ?? 0) === 2);
+    await settled(() => app.switchProject(p.id));
+    const view = await mount(h(App.Provider, { value: app }, phone ? h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} }) : h(TeamTab, {})));
+    t.after(() => view.unmount());
+    if (phone) {
+      await until(() => [...view.root.querySelectorAll(".phone-row")].some((r) => r.textContent!.includes("Lead")));
+      await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((r) => r.textContent!.includes("Lead"))!.click());
+    }
+    await until(() => view.root.textContent!.includes("Cannot read what was returned to Lead"));
+    host.failing.delete("team.results");
+    await settled(() => button(view.root, "Try again").click());
+    await until(() => view.root.textContent!.includes("Done here"));
+    assert.ok(!view.root.textContent!.includes("Cannot read what was returned"));
+  });
+}
