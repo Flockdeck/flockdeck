@@ -1,5 +1,5 @@
 import type { ConnectionState, HostError } from "../net/transport.ts";
-import { ownerOnly } from "../devices/model.ts";
+import { ownerOnly } from "../devices/owneronly.ts";
 import { capital } from "./text.ts";
 
 /** A call failed because the host is gone. The disconnected dialog says so, so nothing else should. */

@@ -1,5 +1,5 @@
 // Window state and the actions that change it.
-import { ownerOnly } from "../devices/model.ts";
+import { ownerOnly } from "../devices/owneronly.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, ClaudeStatus, LastCommit, PendingRequest, Project, Repo, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage, WhatsNew, ProviderList, StateNotice } from "../../../proto/ts/proto.ts";
 import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";

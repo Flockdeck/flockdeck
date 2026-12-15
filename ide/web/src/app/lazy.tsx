@@ -4,8 +4,10 @@
 // cannot load them at all, and says to reload.
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { Button, ErrorText } from "../controls/index.ts";
-import { Loading } from "./bits.tsx";
+// Each from its own module: this is in the entry, which the controls as a whole are not.
+import { Button } from "../controls/Button.tsx";
+import { ErrorText } from "../controls/Notes.tsx";
+import { Loading } from "./loading.tsx";
 import { pageUpdated } from "./updated.ts";
 
 /**
