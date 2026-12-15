@@ -124,6 +124,8 @@ type testClient struct {
 	id       uint64
 	waiting  map[uint64]chan proto.Response
 	received atomic.Int64
+	// data counts the stream frames it was sent: terminal output among them.
+	data atomic.Int64
 	// streams keeps what each stream sent, for a test that reads streams;
 	// nil, they are only counted.
 	streams map[uint32]*keptStream
@@ -214,6 +216,7 @@ func (c *testClient) read() {
 		}
 		switch f.Type {
 		case proto.FrameData:
+			c.data.Add(1)
 			c.mu.Lock()
 			if c.streams != nil {
 				k := c.kept(f.Stream)
