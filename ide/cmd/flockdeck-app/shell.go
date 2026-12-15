@@ -166,6 +166,17 @@ func (s systemNotifier) Notify(n attention.Notice) {
 	}
 }
 
+// Withdraw takes the notice back where the system lets an app do so; on
+// Windows the service has no way to, and it stays until dismissed.
+func (s systemNotifier) Withdraw() {
+	if !s.service.running() {
+		return
+	}
+	if err := s.ns.RemoveDeliveredNotification(noticeID); err != nil {
+		log.Printf("notification: %v", err)
+	}
+}
+
 // clicked is the notice a click on a notification was about.
 func clicked(r notifications.NotificationResult) (attention.Notice, bool) {
 	if r.Error != nil {
