@@ -32,6 +32,13 @@ export const mayBeStuck = (s: Pick<Session, "state" | "stuckSince">): boolean =>
 export const stuckText = "Claude has written nothing, sent no events and used no CPU for several minutes. Restart resumes its conversation.";
 
 /** The state in words. The dot is never the only way it is told. */
+/**
+ * What a screen reader hears of a session's state as it changes: the state
+ * line, without the tool a working session is running, which changes with
+ * every step and would be read out each time.
+ */
+export const heardState = (s: Session): string => (s.state === "working" && !s.resuming && !mayBeStuck(s) ? "working" : stateLine(s));
+
 export function stateLine(s: Session): string {
   if (s.resuming) return "starting again";
   if (mayBeStuck(s)) return "may be stuck";

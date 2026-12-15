@@ -2,7 +2,7 @@
 import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
@@ -12,7 +12,7 @@ import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
 import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
-import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, heardState, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { useSessionAttach } from "./images.ts";
@@ -51,10 +51,9 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         <div class="session-line">
           <b class="ellipsis">{s.name}</b>
           <ProviderBadge id={s.provider} />
-          {/* Said as it changes, so that a session that starts waiting is heard. */}
-          <span role="status" class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>
-            {stateLine(s)}
-          </span>
+          <span class={"session-state " + (s.state === "waiting" || s.state === "limited" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
+          {/* Said as the state changes, so that a session that starts waiting is heard, and not at each tool it runs. */}
+          <Announce text={heardState(s)} />
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" aria-expanded={menu.isOpen} onClick={(e) => menu.open(e, sessionMenu(app, s))}>
