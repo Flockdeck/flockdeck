@@ -38,6 +38,8 @@ export const pages: {
     ],
     aliases: {
       Accent: ["theme", "colour", "color"],
+      Layout: ["panes", "panels", "dock", "sidebar"],
+      "Keep versions for": ["retention", "how long"],
       "Start Flockdeck when you sign in": ["autostart", "start at login", "launch at startup"],
       "Ask before starting a session when memory is low": ["RAM", "out of memory"],
       "Local history": ["backup", "earlier versions"],
@@ -50,7 +52,13 @@ export const pages: {
     keptBy: "host",
     allProjects: true,
     settings: ["Fold markers beside the line numbers", "Sticky lines", "Inlay hints", "TODO words", "Debugging", "js-debug path"],
-    aliases: { "js-debug path": ["debugger", "node debugging"], "Fold markers beside the line numbers": ["folding", "gutter"] },
+    aliases: {
+      "js-debug path": ["debugger", "node debugging"],
+      "Fold markers beside the line numbers": ["folding", "gutter", "collapse"],
+      "Sticky lines": ["sticky scroll", "scope", "function name at the top"],
+      "Inlay hints": ["parameter names", "type hints"],
+      "TODO words": ["FIXME", "HACK", "comments"],
+    },
   },
   {
     id: "terminal",
@@ -60,7 +68,12 @@ export const pages: {
     allProjects: true,
     someOnDevice: true,
     settings: ["Font size", "Cursor", "Scrollback", "Screen reader mode"],
-    aliases: { "Font size": ["text size", "zoom"], "Screen reader mode": ["accessibility"] },
+    aliases: {
+      "Font size": ["text size", "zoom"],
+      Cursor: ["caret", "blink"],
+      Scrollback: ["history", "lines kept", "buffer"],
+      "Screen reader mode": ["accessibility", "NVDA", "VoiceOver", "JAWS"],
+    },
   },
   {
     id: "keys",
@@ -126,8 +139,9 @@ export const pages: {
     page: lazy(() => import("./Remote.tsx").then((m) => m.Remote)),
     keptBy: "host",
     settings: ["Remote access", "Join code from another desktop", "Invite", "Account", "Plan", "Billing", "Desktops", "Join code for another desktop", "Delete account", "Relay"],
+    aliases: { "Remote access": ["phone", "reach from anywhere", "away from the computer"], Billing: ["subscription", "invoice", "payment"] },
   },
-  { id: "devices", label: "Devices", page: lazy(() => import("../devices/Devices.tsx").then((m) => m.DevicesPage)), keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"] },
+  { id: "devices", label: "Devices", page: lazy(() => import("../devices/Devices.tsx").then((m) => m.DevicesPage)), keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"], aliases: { "Pair a device": ["add phone", "QR code"], Revoke: ["remove device", "lost phone"] } },
   { id: "audit", label: "Audit log", page: lazy(() => import("./AuditLog.tsx").then((m) => m.AuditLog)), keptBy: "host", settings: ["Audit log"] },
   {
     id: "updates",
@@ -135,7 +149,7 @@ export const pages: {
     page: lazy(() => import("./Updates.tsx").then((m) => m.Updates)),
     keptBy: "host",
     settings: ["Version", "Check for updates", "Check once a day", "Install a version", "Restart Flockdeck", "Detach", "Quit Flockdeck"],
-    aliases: { "Check for updates": ["upgrade"], "Install a version": ["downgrade", "roll back"] },
+    aliases: { "Check for updates": ["upgrade", "new version"], "Check once a day": ["automatic updates"], "Install a version": ["downgrade", "roll back"], "Quit Flockdeck": ["stop", "exit", "shut down"] },
   },
   {
     id: "help",
@@ -143,5 +157,6 @@ export const pages: {
     page: lazy(() => import("./Help.tsx").then((m) => m.Help)),
     keptBy: "host",
     settings: ["Help", "What's new", "Host log", "Check this computer", "Install Flockdeck on another machine"],
+    aliases: { "Host log": ["logs", "errors", "diagnostics"], "What's new": ["release notes", "changelog"], "Check this computer": ["doctor", "troubleshoot"] },
   },
 ];

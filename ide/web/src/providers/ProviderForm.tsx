@@ -104,13 +104,17 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
         </>
       )}
       <TextArea label="Other variables" value={env} onInput={setEnv} rows={3} hint="One NAME=value a line, added to Claude Code's environment." error={"error" in parsed ? parsed.error : undefined} />
-      <span class="muted">Stored on {app.machine}. The token is not shown again.</span>
+      <span class="muted">Stored on {app.machine}. The token is not shown again. {providerTakesEffect(ollama)}</span>
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </Dialog>
   );
 }
 
 /** What an Ollama provider's model is: a name from Ollama's library, downloaded once saved. */
+/** When a saved change reaches the sessions: those started after it, and Ollama's server once its sessions have ended. */
+export const providerTakesEffect = (ollama: boolean) =>
+  `Sessions started after you save use these settings; running ones keep theirs until they restart.${ollama ? " Flockdeck's Ollama server starts again with its new settings once none of its sessions are running." : ""}`;
+
 export const ollamaModelHint = "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.";
 
 /** What the context length costs. */

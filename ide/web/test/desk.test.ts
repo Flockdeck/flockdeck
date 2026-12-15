@@ -206,6 +206,11 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("when you sign in"), [{ id: "general", matched: ["Start Flockdeck when you sign in"] }]);
   assert.deepEqual(findSettings("pairing by email"), [{ id: "devices", matched: ["Allow pairing by email"] }]);
   assert.deepEqual(findSettings("quit"), [{ id: "updates", matched: ["Quit Flockdeck"] }]);
+  // A setting is found by what it does, not only by its label.
+  assert.deepEqual(findSettings("blink"), [{ id: "terminal", matched: ["Cursor"] }]);
+  assert.deepEqual(findSettings("parameter names"), [{ id: "editor", matched: ["Inlay hints"] }]);
+  assert.deepEqual(findSettings("lost phone"), [{ id: "devices", matched: ["Revoke"] }]);
+  assert.deepEqual(findSettings("release notes"), [{ id: "help", matched: ["What's new"] }]);
   // What someone new types for what they are after: Claude's sign-in before
   // starting at sign-in, the model new sessions use, and the sound of a notice.
   assert.deepEqual(findSettings("log in"), [{ id: "claude", matched: ["Sign-in"] }]);
