@@ -2,6 +2,8 @@ module github.com/jmwri/flockdeck/ide/cmd/flockdeck-app
 
 go 1.27.0
 
+toolchain go1.27.5
+
 require (
 	github.com/jmwri/flockdeck v0.0.0
 	github.com/wailsapp/wails/v3 v3.0.0-beta.22

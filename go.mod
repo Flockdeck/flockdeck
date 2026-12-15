@@ -2,6 +2,8 @@ module github.com/jmwri/flockdeck
 
 go 1.27.0
 
+toolchain go1.27.5
+
 // Every release from v0.3.31 is under the PolyForm Noncommercial License
 // 1.0.0. The releases retracted below were published under the MIT License,
 // before the relicense, so they are withdrawn from the go command's view of
