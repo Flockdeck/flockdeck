@@ -172,8 +172,8 @@ export function General() {
               type="button"
               class="swatch"
               style={{ "--swatch": a.value }}
-              aria-label={a.name}
-              title={a.name}
+              aria-label={a.value === defaults.accent ? `${a.name} (default)` : a.name}
+              title={a.value === defaults.accent ? `${a.name} (default)` : a.name}
               aria-pressed={settings.accent === a.value}
               disabled={readOnly}
               onClick={() => void app.saveSettings({ accent: a.value })}

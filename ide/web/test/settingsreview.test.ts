@@ -219,3 +219,13 @@ test("every switch in Settings says its default, as each list marks its own", as
   assert.match(said["Sticky lines"]!, /On by default\.$/);
   assert.match(said["Ask before a session starts a helper"]!, /^Off, a manager session .* On by default\.$/);
 });
+
+test("the default accent is marked, as each list's default is", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".swatch"));
+  const names = [...view.root.querySelectorAll(".swatch")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(names, ["Blue (default)", "Violet", "Teal"]);
+});
