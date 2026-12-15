@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -132,14 +133,14 @@ func TestTheReflogRunsNoSignatureProgram(t *testing.T) {
 }
 
 // commits.json only says which session made a commit, so a damaged one is
-// started over rather than keeping the host from starting.
+// started over rather than keeping the host from starting, and kept aside
+// rather than written over by the next save.
 func TestADamagedCommitsFileIsStartedOver(t *testing.T) {
 	f := newFixture(t)
 	path := filepath.Join(t.TempDir(), "commits.json")
-	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	movedAside := statefiletest.Damage(t, path)
 	if b := f.reopenWith(t, CommitsFile(path)); b.CommitSession("c0") != "" {
 		t.Error("a damaged file credited a commit")
 	}
+	movedAside()
 }

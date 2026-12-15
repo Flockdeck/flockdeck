@@ -27,10 +27,14 @@ type CommitStore interface {
 // CommitsFile is a CommitStore in one JSON file.
 type CommitsFile string
 
+// Load reads the file. A damaged one is moved aside and read as empty: it only
+// says which session made a commit, so the history goes on without it.
 func (f CommitsFile) Load() (map[string]CommitAuthor, error) {
 	m := map[string]CommitAuthor{}
-	_, err := statefile.Load(string(f), &m)
-	return m, err
+	if _, _, err := statefile.Recover(string(f), &m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 func (f CommitsFile) Save(m map[string]CommitAuthor) error { return statefile.Save(string(f), m) }
