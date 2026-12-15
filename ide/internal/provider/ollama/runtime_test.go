@@ -143,6 +143,8 @@ func TestModelThatSpillsIntoRAMIsRefused(t *testing.T) {
 		t.Errorf("the model was not unloaded; requests:\n%s", r.requests())
 	}
 	r.assertRefused("doesn't fit in GPU memory")
+	// And what to do about it.
+	r.assertRefused("Lower the context length in Settings > Providers, or choose a smaller model.")
 	if st := r.rt.Status(r.spec.ID); st.Code != CodeNoGPUFit {
 		t.Errorf("code = %q, want %q", st.Code, CodeNoGPUFit)
 	}
@@ -168,6 +170,9 @@ func TestLowMemoryRefusesBeforeLoading(t *testing.T) {
 				t.Errorf("a model was loaded anyway; requests:\n%s", r.requests())
 			}
 			r.assertRefused(tc.want)
+			if tc.mem.err == nil {
+				r.assertRefused("needed. Close programs that use a lot of memory, then try again.")
+			}
 		})
 	}
 }
@@ -250,7 +255,7 @@ func TestPullFailureIsReported(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("Pull = %v, want the server's error", err)
 	}
-	if st := r.rt.Status(r.spec.ID); st.State != Refused || st.Code != CodePullFailed || !strings.Contains(st.Reason, "disk full") {
+	if st := r.rt.Status(r.spec.ID); st.State != Refused || st.Code != CodePullFailed || !strings.Contains(st.Reason, "disk full. Check the model name at ollama.com/library") {
 		t.Errorf("status = %+v, want refused with the reason", st)
 	}
 }
@@ -301,7 +306,7 @@ func TestNotInstalledIsRefused(t *testing.T) {
 	if _, err := r.prepare(); err == nil || err.Error() != "Ollama is not installed" {
 		t.Fatalf("Prepare = %v, want %q", err, "Ollama is not installed")
 	}
-	r.assertRefused("Ollama is not installed")
+	r.assertRefused("Ollama is not installed. Get it from ollama.com, then try again.")
 }
 
 // Find looks on PATH, then where the Windows installer puts Ollama.
