@@ -78,6 +78,10 @@ func NewScratch(commonDir string) (*Scratch, error) {
 		// identity configured would otherwise refuse. Nothing here is kept.
 		"GIT_AUTHOR_NAME=Flockdeck", "GIT_AUTHOR_EMAIL=radar@flockdeck.invalid",
 		"GIT_COMMITTER_NAME=Flockdeck", "GIT_COMMITTER_EMAIL=radar@flockdeck.invalid",
+		// One date for every commit made here, so that a snapshot of the same
+		// tree on the same commit is the same commit each time, and what was
+		// learned of it can be kept.
+		"GIT_AUTHOR_DATE=946684800 +0000", "GIT_COMMITTER_DATE=946684800 +0000",
 		// From git 2.44: a partial clone's merge-tree does not go to the
 		// network for a blob it lacks.
 		"GIT_NO_LAZY_FETCH=1",
