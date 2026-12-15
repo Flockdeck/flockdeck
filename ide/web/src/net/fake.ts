@@ -1148,6 +1148,14 @@ export class FakeHost {
         this.emit("device.changed", d);
         return {};
       }
+      case "devices.verify": {
+        const d = this.devices.find((x) => x.pending && x.fingerprint === p.fingerprint);
+        if (!d) throw new HostError("not_found", "no device waits with that code");
+        if (p.yes) delete d.pending;
+        else this.devices = this.devices.filter((x) => x !== d);
+        after.push(() => this.emit("device.changed", { ...d }));
+        return {};
+      }
       case "devices.setRole": {
         // As the host's trust.Store.SetRole: a device paired by email whose code
         // nobody compared is made an Owner only at the computer, with the

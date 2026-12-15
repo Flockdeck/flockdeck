@@ -103,7 +103,9 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
   useVerifyWhenPaired(asked, devs, onAsk);
 
   if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {
-    return <Grant key={asked.kind} ask={asked} onClose={() => (cancel(), void devs.load())} />;
+    // A device just verified can watch; a phone is paired to answer Claude too, so making it an Owner is offered next, and Cancel leaves it Watch.
+    const next = asked.kind === "verify" ? () => (onAsk({ kind: "owner", device: asked.device }), void devs.load()) : undefined;
+    return <Grant key={asked.kind} ask={asked} onClose={() => (cancel(), void devs.load())} onVerified={next} />;
   }
   const d = asked.device;
 

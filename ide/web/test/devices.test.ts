@@ -99,6 +99,15 @@ test("when a device opens the pairing link, the dialog moves on to its safety co
   await settled(() => host.pairDevice("Pixel"));
   await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Verify "Pixel"?', 5000);
   assert.match(view.root.textContent!, /12345/, "its safety code is shown to compare");
+  // Verified, it can watch; making it an Owner, to answer Claude from it, comes next, and Cancel leaves it Watch.
+  const tick = () => settled(() => [...view.root.querySelectorAll<HTMLLabelElement>(".dialog label")].find((l) => l.textContent === "The codes match")!.click());
+  await tick();
+  await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Verify").click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Make "Pixel" an Owner?', 5000);
+  assert.equal(host.devices.find((d) => d.name === "Pixel")!.pending, undefined, "it is verified");
+  await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Cancel").click());
+  assert.equal(view.root.querySelector(".dialog"), null);
+  assert.equal(host.devices.find((d) => d.name === "Pixel")!.role, "watch");
 });
 
 test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
