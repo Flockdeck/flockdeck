@@ -2,6 +2,7 @@ package files
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +30,15 @@ func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
 	for _, p := range bad {
 		if c, err := Clean(p); err == nil {
 			t.Errorf("Clean(%q) = %q, want a refusal", p, c)
+		}
+	}
+	// A name Windows keeps for a device is refused as that, not as a path
+	// outside the project.
+	if runtime.GOOS == "windows" {
+		for _, p := range []string{"CON", "sub/nul", "CONOUT$", "COM1"} {
+			if _, err := Clean(p); err == nil || !strings.Contains(err.Error(), "for a device") {
+				t.Errorf("Clean(%q): %v", p, err)
+			}
 		}
 	}
 	for _, p := range []string{"a.txt", "sub/a.txt", "a/./b", "", ".", ".gitignore", "a/.github/x"} {

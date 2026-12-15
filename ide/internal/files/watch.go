@@ -249,7 +249,7 @@ func snapshotIn(root *os.Root, dir, folder string, before map[string]stamp) (map
 		if !fi.IsDir() {
 			s.size, s.mod = fi.Size(), fi.ModTime()
 		}
-		out[d.Name()] = s
+		out[shown(d.Name())] = s
 	}
 	return out, true
 }
