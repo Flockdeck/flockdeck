@@ -49,6 +49,12 @@ Fixes:
 - Worktrees are made one at a time, so two managers asking for one
   branch leave no unrecognised worktree.
 
+Performance:
+
+- The conflict forecast keeps each worktree's snapshot and rebuilds
+  only those that changed: 24 git commands instead of 82 for a refresh
+  with nothing changed, with 5 worktrees of 100,000 files.
+
 ## v1.0.36 (15 December 2026)
 
 Views:
