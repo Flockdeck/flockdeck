@@ -2,6 +2,7 @@
 // saying what was lost and where the old file is kept, until dismissed.
 import { useContext } from "preact/hooks";
 import { Banner, Button } from "../controls/index.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { useApp, useAppPick } from "./ctx.ts";
 import { visible } from "./text.ts";
@@ -24,7 +25,7 @@ export function StateNotices() {
                 Show in folder
               </Button>
             )}
-            <Button small onClick={() => void app.dismissStateNotice(n.path)}>
+            <Button small onClick={() => (focusNearWhenGone(document.activeElement?.closest(".banner")), void app.dismissStateNotice(n.path))}>
               Dismiss
             </Button>
           </div>
