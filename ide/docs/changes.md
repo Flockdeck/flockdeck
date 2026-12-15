@@ -41,6 +41,8 @@ Fixes:
   or the old program put back, on the next start.
 - A commit stopped partway no longer leaves a file staged back to its
   old content.
+- A worktree Flockdeck stopped while creating is still Flockdeck's, and
+  discards as usual.
 
 Performance:
 
