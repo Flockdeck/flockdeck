@@ -11,7 +11,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { SessionsTool, NeedsYou, whereLine } from "../src/sessions/Sessions.tsx";
-import { sessionMenu, restartText } from "../src/sessions/actions.ts";
+import { sessionMenu, restartText, queuedLost } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor } from "../src/app/shortcuts.ts";
@@ -469,6 +469,13 @@ test("Needs you says which project and folder each waiting session works in", { 
 test("restarting a session says what it loses: an unanswered question when it waits, the turn when it works", () => {
   assert.match(restartText({ state: "waiting" }), /^Claude is waiting for your answer\. The question goes unanswered/);
   assert.match(restartText({ state: "working" }), /^Claude is working\./);
+});
+
+test("ending a session says that the prompt queued for it is not sent: the host drops it with the session", () => {
+  assert.equal(queuedLost([{ name: "a" }]), "");
+  assert.equal(queuedLost([{ name: "a", queued: "go on" }]), " Its queued prompt is not sent.");
+  assert.equal(queuedLost([{ name: "a", queued: "go on" }, { name: "b" }]), " The prompt queued for a is not sent.");
+  assert.equal(queuedLost([{ name: "a", queued: "x" }, { name: "b", queued: "y" }]), " The prompts queued for a and b are not sent.");
 });
 
 test("the page's title starts with how many sessions wait, for a browser tab or window list", () => {
