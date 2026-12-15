@@ -443,7 +443,7 @@ func (c *remoteCmd) joinCode(ctx context.Context) error {
 	j := r.JoinCode
 	fmt.Fprintf(c.out, "Join code %s. It works once and expires at %s.\n\n", j.Code, j.Expires.Local().Format("15:04"))
 	c.showQR(j.Code)
-	fmt.Fprintf(c.out, "On the other desktop, run:\n\n  %s\n\nor enter the code in Settings, under Remote and account, before turning remote access on.\n", joinCommand(j.Code))
+	fmt.Fprintf(c.out, "On the other desktop, run:\n\n  %s\n\nor enter the code in Settings > Remote and account before turning remote access on.\n", joinCommand(j.Code))
 	return nil
 }
 

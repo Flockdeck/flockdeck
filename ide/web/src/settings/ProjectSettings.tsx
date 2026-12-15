@@ -29,7 +29,7 @@ export function ProjectSettings() {
   const local = !isAnthropic(project.provider);
   return (
     <div class="settings-stack">
-      <ProjectProviderSelect project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings, Providers." />
+      <ProjectProviderSelect project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings > Providers." />
       {local ? (
         <p class="muted">New sessions run the model {providerName(providers, project.provider)} is set to, unless a session names another.</p>
       ) : (
