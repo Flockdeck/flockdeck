@@ -12,7 +12,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
 import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
-import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
+import { keepLineCounts, offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 import { MaxLSPText } from "../../proto/ts/proto.ts";
 import { h } from "preact";
@@ -393,4 +393,28 @@ test("Ctrl+Alt+Q shows the documentation at the caret until it moves", { timeout
   assert.equal(view.root.querySelector(".cm-tooltip.lsp-card pre")!.textContent, "const oops: never");
   await settled(() => editor.dispatch({ selection: { anchor: 0 } }));
   assert.equal(view.root.querySelector(".cm-tooltip.lsp-card"), null);
+});
+
+test("typing in a long plain file places the caret without reading every line again, and a stray line ending typed is still counted", () => {
+  let state = EditorState.create({ doc: Array.from({ length: 50000 }, (_, i) => `line ${i}`).join("\n"), extensions: [keepLineCounts, EditorState.lineSeparator.of("\n")] });
+  assert.deepEqual(posAt(state.doc, state.doc.line(3).from + 2), { line: 2, character: 2 });
+  const proto = Object.getPrototypeOf(state.doc) as { iterLines: (...a: unknown[]) => unknown };
+  const real = proto.iterLines;
+  let reads = 0;
+  proto.iterLines = function (this: unknown, ...a: unknown[]) {
+    reads++;
+    return real.apply(this, a);
+  };
+  try {
+    for (let i = 0; i < 20; i++) {
+      state = state.update({ changes: { from: 0, insert: "x" } }).state;
+      assert.deepEqual(posAt(state.doc, state.doc.line(3).from), { line: 2, character: 0 });
+    }
+    assert.equal(reads, 0, "a keystroke read every line");
+    // A lone \r typed into a line splits it for a language server.
+    state = state.update({ changes: { from: 1, insert: "\r" } }).state;
+    assert.deepEqual(posAt(state.doc, state.doc.line(3).from), { line: 3, character: 0 });
+  } finally {
+    proto.iterLines = real;
+  }
 });

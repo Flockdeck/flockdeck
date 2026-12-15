@@ -1,5 +1,5 @@
 // Places in the editor as language servers name them.
-import type { EditorState, Text } from "@codemirror/state";
+import { StateField, type EditorState, type Text, type Transaction } from "@codemirror/state";
 import type { LSPPosition } from "../../../../proto/ts/proto.ts";
 
 /*
@@ -53,6 +53,27 @@ function strayLines(doc: Text): Lines | null {
   counted.set(doc, found);
   return found;
 }
+
+/**
+ * Says of an edit's new text that it has no stray line ending, without
+ * reading it, when the text before had none and nothing inserted has one.
+ * Reading every line again at each keystroke slowed typing in a long file.
+ */
+export function carryPlain(tr: Pick<Transaction, "docChanged" | "startState" | "changes" | "newDoc">): void {
+  if (!tr.docChanged || counted.get(tr.startState.doc) !== null || counted.has(tr.newDoc)) return;
+  let stray = false;
+  tr.changes.iterChanges((_fa, _ta, _fb, _tb, inserted) => {
+    if (stray) return;
+    for (const text of inserted.iterLines()) if (/[\r\n]/.test(text)) stray = true;
+  });
+  if (!stray) counted.set(tr.newDoc, null);
+}
+
+/** Keeps the count of a plain text's lines with each edit. */
+export const keepLineCounts = StateField.define<null>({
+  create: () => null,
+  update: (v, tr) => (carryPlain(tr), v),
+});
 
 /** A place in the editor as a language server names it. */
 export function posAt(doc: Text, offset: number): LSPPosition {
