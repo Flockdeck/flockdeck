@@ -193,6 +193,9 @@ test("a local model is downloaded only on a click, and the page follows the down
   await until(() => view.root.textContent!.includes("3.0 GB of 8.0 GB"));
   assert.equal(view.root.querySelector(".provider-status [role=status]"), region);
   assert.equal(region.textContent, "Downloading the model");
+  // A download that fails leaves Download model the next step, as before it.
+  await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "pull_failed", reason: "The download of qwen3:30b failed: disk full." }));
+  await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
   await settled(() => host.setProviderStatus({ id: "loc", state: "ready", vram: 18 * 2 ** 30, warning: "The Ollama app has llama3 loaded as well." }));
   await until(() => view.root.textContent!.includes("Ready, using 18.0 GB of GPU memory"));
   assert.ok(view.root.textContent!.includes("The Ollama app has llama3 loaded as well."));
