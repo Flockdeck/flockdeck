@@ -33,6 +33,14 @@ test("the list's state filters, search and helper nesting", () => {
   // A helper whose parent is filtered out stays at the first step.
   assert.deepEqual(withHelpers([list[1]!]).map((r) => r.depth), [0]);
   assert.deepEqual(withHelpers([session("x", { parentId: "y" }), session("y", { parentId: "x" })]).map((r) => r.s.id).sort(), ["x", "y"]);
+  // Each session's parent is read a few times, not once for every other session.
+  let reads = 0;
+  const many = Array.from({ length: 1000 }, (_, i) => {
+    const parentId = i === 0 ? undefined : `s${Math.floor(i / 10)}`;
+    return Object.defineProperty({ id: `s${i}` }, "parentId", { get: () => (reads++, parentId), enumerable: true }) as { id: string; parentId?: string };
+  });
+  assert.equal(withHelpers(many).length, 1000);
+  assert.ok(reads < 5000, `${reads} reads of a parent for 1000 sessions`);
   // End finished ends turns that ended, not exited or idle ones.
   assert.deepEqual(endable(list).map((s) => s.id), ["c"]);
   assert.equal(nameList(["a", "b", "c", "d", "e"]), "a, b, c and 2 more");

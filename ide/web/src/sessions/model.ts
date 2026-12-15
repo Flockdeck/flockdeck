@@ -384,13 +384,21 @@ export function sessionMatches(s: Session, query: string, project = ""): boolean
  */
 export function withHelpers<T extends Pick<Session, "id" | "parentId">>(list: readonly T[]): { s: T; depth: number }[] {
   const ids = new Set(list.map((s) => s.id));
+  // Each session's helpers, in list order: read once, not by a pass over the list for each session.
+  const helpers = new Map<string, T[]>();
+  for (const s of list) {
+    if (!s.parentId) continue;
+    const of = helpers.get(s.parentId);
+    if (of) of.push(s);
+    else helpers.set(s.parentId, [s]);
+  }
   const out: { s: T; depth: number }[] = [];
   const seen = new Set<string>();
   const walk = (s: T, depth: number) => {
     if (seen.has(s.id)) return;
     seen.add(s.id);
     out.push({ s, depth });
-    for (const c of list) if (c.parentId === s.id) walk(c, depth + 1);
+    for (const c of helpers.get(s.id) ?? []) walk(c, depth + 1);
   };
   for (const s of list) if (!s.parentId || !ids.has(s.parentId)) walk(s, 0);
   // Sessions that name each other as parent, which the host never sends, are still listed.
