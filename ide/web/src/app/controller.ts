@@ -370,6 +370,8 @@ export class Controller {
 
   /** Whether the window is hidden and has gone quiet (whileHidden). */
   #quiet = false;
+  /** The version of the host this window first connected to. */
+  #firstVersion: string | undefined;
   /** Offers a reload when a quiet window is shown again after an update. */
   #offerReload = offerReload((text, action) => this.say(text, action));
   /** Settles when a quiet window is shown again. */
@@ -543,8 +545,22 @@ export class Controller {
     this.store.set({ everConnected: true, relayDown: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
+    this.#updatedUnder(conn.hello.version);
     void this.#offerWhatsNew(conn.hello.version);
     void this.#loadStateNotices();
+  }
+
+  /**
+   * A window open while its host was updated runs the old code against the
+   * new host: it is offered a reload when it connects again. Never reloaded
+   * by itself, and unsaved text is asked about as the page unloads. A remote
+   * client's code is not the host's, and has its own check.
+   */
+  #updatedUnder(version: string): void {
+    this.#firstVersion ??= version;
+    if (this.#remote || version === this.#firstVersion) return;
+    this.#firstVersion = version;
+    this.say(`Flockdeck was updated to ${versionName(version)}. Reload this window to use the new version.`, { label: "Reload", run: () => location.reload() });
   }
 
   /** After an update, the first window to connect offers the release's notes, once on each device. */

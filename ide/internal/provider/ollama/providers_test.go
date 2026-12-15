@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,7 +28,7 @@ type adapter struct {
 
 func newAdapter(r *rig) *adapter {
 	a := &adapter{p: provider.Provider{ID: r.spec.ID, Name: "Local", Kind: proto.ProviderOllama, Model: r.spec.Model, Port: r.spec.Port}}
-	a.Providers = ForProviders(r.opts, func(st proto.ProviderStatus) {
+	a.Providers = ForProviders(r.opts, r.notes, func(st proto.ProviderStatus) {
 		a.mu.Lock()
 		a.changes = append(a.changes, st)
 		a.mu.Unlock()
@@ -108,6 +109,57 @@ func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
 		t.Errorf("status = %+v, want ready with its VRAM", st)
 	}
 	a.Release(a.p)
+}
+
+// stoppedDuring is the notes folder of a host stopped during a download.
+func stoppedDuring(t *testing.T) string {
+	t.Helper()
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil; c.PullHold = true })
+	a := newAdapter(r)
+	if err := a.Download(a.p); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); a.Status(a.p).State != proto.ProviderDownloading; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the download did not start")
+		}
+	}
+	done := a.downloadDone(a.p.ID)
+	a.Close()
+	<-done
+	return r.notes
+}
+
+// A download the host stopped during, as an update stops it, is gone on
+// with by the next host until it ends; one whose provider has another model
+// by then is not.
+func TestADownloadAHostStoppedDuringGoesOn(t *testing.T) {
+	notes := stoppedDuring(t)
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	r.notes = notes
+	a := newAdapter(r)
+	a.Resume(func(string) (provider.Provider, error) { return a.p, nil })
+	a.downloaded(t)
+	if st := a.Status(a.p); st.State != proto.ProviderStopped {
+		t.Errorf("after going on with it: %+v", st)
+	}
+	if left, _ := filepath.Glob(filepath.Join(notes, "*")); len(left) != 0 {
+		t.Errorf("notes left once it finished: %v", left)
+	}
+
+	notes = stoppedDuring(t)
+	r = newRig(t, func(c *fakeConfig) { c.Models = nil })
+	r.notes = notes
+	b := newAdapter(r)
+	changed := b.p
+	changed.Model = "other:test"
+	b.Resume(func(string) (provider.Provider, error) { return changed, nil })
+	if b.downloadDone(b.p.ID) != nil {
+		t.Error("a download of a model the provider no longer has went on")
+	}
+	if left, _ := filepath.Glob(filepath.Join(notes, "*")); len(left) != 0 {
+		t.Errorf("notes left: %v", left)
+	}
 }
 
 func TestASecondDownloadWaitsForTheFirst(t *testing.T) {

@@ -128,7 +128,15 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 	case !m.projectOpen(s.ProjectID):
 		why = "its project is closed"
 	default:
+		m.mu.Lock()
+		if s.cut {
+			s.launchNotice = cutNotice
+		}
+		m.mu.Unlock()
 		if _, err := m.restart(ctx, s, nil, 0, 0, againStart); err != nil {
+			m.mu.Lock()
+			s.launchNotice = ""
+			m.mu.Unlock()
 			if ctx.Err() != nil {
 				return nil, nil, false // the host is stopping; the next one tries
 			}
@@ -148,6 +156,11 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 	m.keepStopped(s, true, notice)
 	return nil, nil, false
 }
+
+// cutNotice is the notice of a session started again after the host
+// stopped in the middle of its turn: Claude resumes the conversation, and
+// waits to be told to go on.
+const cutNotice = "Flockdeck restarted during this session's turn, so the turn stopped part way. Its conversation was resumed: tell it to carry on."
 
 // keepStopped saves s as not to be started again, with the notice that says
 // why, and lets go of the claim on it when claimed.

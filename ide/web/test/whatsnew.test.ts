@@ -140,3 +140,37 @@ test("on the phone the notice's Read opens the notes, and More has What's new", 
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((r) => r.textContent!.startsWith("What's new"))!.click());
   await until(() => !!view.root.querySelector(".whatsnew"));
 });
+
+test("a window open while its host was updated is offered a reload when it connects again, once, and a remote client is not", async (t) => {
+  for (const remote of [false, true]) {
+    const host = new FakeHost();
+    host.version = "1.0.36";
+    const client = createClient(host.connect);
+    const app = deskController(client, memoryStorage(), 1440, remote ? "desk" : undefined);
+    t.after(() => (app.dispose(), client.close()));
+    const toast = () => app.state.toast;
+    await until(() => app.state.conn.status === "connected");
+    assert.equal(toast(), undefined, "the first connection");
+
+    host.version = "1.0.37";
+    host.disconnect();
+    await until(() => app.state.conn.status !== "connected");
+    client.retryNow();
+    await until(() => app.state.conn.status === "connected");
+    await settled();
+    const said = toast()?.text ?? "";
+    if (remote) {
+      assert.ok(!said.includes("Reload this window"), said);
+      continue;
+    }
+    assert.ok(said.includes("Flockdeck was updated to") && toast()?.action?.label === "Reload", said);
+
+    app.store.set({ toast: undefined });
+    host.disconnect();
+    await until(() => app.state.conn.status !== "connected");
+    client.retryNow();
+    await until(() => app.state.conn.status === "connected");
+    await settled();
+    assert.ok(!(toast()?.text ?? "").includes("Reload this window"), "offered again for the same version");
+  }
+});

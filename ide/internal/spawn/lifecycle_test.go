@@ -97,3 +97,36 @@ func TestAHelperWhoseFolderWentIsReportedSo(t *testing.T) {
 		t.Fatalf("the manager was told %q: %v", got, err)
 	}
 }
+
+// A helper idle with no answer once it began, whose turn the user
+// interrupted or a restart cut short, is reported to its manager's wait, not
+// waited for until the time runs out; one not started on its task yet is
+// still waited for.
+func TestAHelperStoppedPartWayIsReported(t *testing.T) {
+	idle := func(id string) proto.Session {
+		return proto.Session{ID: id, ParentID: lead.ID, Name: "helper", State: proto.StateIdle, PID: 1}
+	}
+	dir := t.TempDir()
+	team, _ := newTeam(t, dir, true)
+	id := start(t, team, "x")
+	team.Event(idle(id), "")
+	if got, _ := team.Wait(context.Background(), lead.ID, nil, 50*time.Millisecond); !strings.Contains(got, "Time ran out") {
+		t.Fatalf("a helper not started on its task: %q", got)
+	}
+	team.Event(proto.Session{ID: id, Name: "helper", State: proto.StateWorking}, "")
+	team.Event(idle(id), "")
+	got, err := team.Wait(context.Background(), lead.ID, nil, time.Minute)
+	if err != nil || !strings.Contains(got, "stopped part way through its turn") {
+		t.Fatalf("an interrupted helper: %q %v", got, err)
+	}
+
+	// The host restarts: the helper comes back idle, its turn cut short.
+	again, g := newTeam(t, dir, true)
+	g.list = append(g.list, idle(id))
+	again.Bind(g)
+	again.Event(idle(id), "")
+	got, err = again.Wait(context.Background(), lead.ID, nil, time.Minute)
+	if err != nil || !strings.Contains(got, "stopped part way through its turn") {
+		t.Fatalf("a helper cut short by a restart: %q %v", got, err)
+	}
+}

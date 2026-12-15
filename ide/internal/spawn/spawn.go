@@ -94,6 +94,10 @@ type child struct {
 	// limit is what a limited helper ran into.
 	limit  *proto.SessionLimit
 	finish int // counts finishes, so that an old one is not stored late
+	// begun says the helper started on its task: it worked since it was
+	// started, or a host before this one saw it unfinished. Idle with no
+	// answer then, its turn stopped part way.
+	begun bool
 }
 
 type ask struct {
@@ -180,7 +184,7 @@ func Open(o Options) (*Team, error) {
 			o.Log.Printf("spawn: %s is not a result", f)
 			continue
 		}
-		t.children[r.SessionID] = &child{record: r, state: proto.StateUnknown}
+		t.children[r.SessionID] = &child{record: r, state: proto.StateUnknown, begun: r.FinishedAt == "" && !r.Stopping}
 	}
 	return t, nil
 }
@@ -311,6 +315,7 @@ func (t *Team) Event(s proto.Session, final string) {
 	c.lastEvent = t.now()
 	was, waiting, name := c.state, c.waiting, c.Name
 	c.state, c.waiting, c.Name, c.limit = s.State, s.WaitingFor, s.Name, s.Limit
+	c.begun = c.begun || s.State == proto.StateWorking
 	switch {
 	// A helper that ran out of Claude usage has stopped as well: its parent
 	// is told, with what it did so far, so it can have it moved or wait.
