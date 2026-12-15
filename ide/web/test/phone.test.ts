@@ -912,3 +912,38 @@ test("Review says at the top how many branches wait to be merged, and the line g
   assert.ok(document.activeElement === heading, "and takes the focus to them");
   assert.equal(toMergeText(1), "1 branch to merge");
 });
+
+test("with the list narrowed to a project that has no sessions, New session starts in that project", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  host.addSession(a.id, "Busy");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.sessions && app.state.projects?.length === 2);
+  await settled(() => app.switchProject(a.id));
+  let started = 0;
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => started++, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "lemons").click());
+  assert.match(view.root.textContent!, /No sessions in lemons/);
+  await settled(() => button(view.root, "New session").click());
+  assert.equal(started, 1);
+  assert.equal(app.state.projectId, b.id);
+});
+
+test("the phone's Start offers Role with No role, as the desk does, even before the project has roles", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  const role = () => [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Role");
+  await until(() => !!role());
+  const select = view.root.querySelector<HTMLSelectElement>(`[id="${role()!.getAttribute("for")}"]`)!;
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
+  assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
+});

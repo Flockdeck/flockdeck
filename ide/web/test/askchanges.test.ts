@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Session } from "../../proto/ts/proto.ts";
 import { deskController } from "./deskapp.ts";
-import { App } from "../src/app/ctx.ts";
+import { App, isMac } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -52,4 +52,28 @@ test("Ask for changes on a merge card queues the request for the helper", { time
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias" });
   await until(() => view.root.querySelector(".ask-changes") === null);
+});
+
+test("on the Confirm merge page, Ctrl+Enter in Ask for changes sends it, and does not open the merge", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "a\n" });
+  const helper = host.addSession(p.id, "fix-flag", { checkout: "/w/fix", parentId: "lead", state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object" && (app.state.sessions?.length ?? 0) > 0);
+  const view = await mount(h(App.Provider, { value: app }, h("div", { class: "page" }, h(MergeCard, { checkout: "/w/fix", mergeKey: true }))));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Ask for changes...").click());
+  assert.match(view.root.querySelector(".ask-changes")!.textContent!, /(Ctrl|Cmd)\+Enter sends it/);
+  const box = view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!;
+  await settled(() => {
+    box.value = "Keep the old flag name as an alias";
+    box.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  const mac = isMac();
+  await settled(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true })));
+  assert.equal(app.state.dialog, undefined, "the merge is not asked");
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias" });
 });

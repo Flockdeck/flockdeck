@@ -1,11 +1,12 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppPick } from "../../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
-import { upload } from "../actions.ts";
+import { useImageUploads } from "../images.ts";
+import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
 import { branchError, checkoutName, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
@@ -37,11 +38,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [images, setImages] = useState<{ name: string; path: string }[]>([]);
-  const [imageProblem, setImageProblem] = useState<string>();
-  const [command, setCommand] = useState<string>();
-  // Why the host would refuse to start it, such as a Claude Code too old for the effort.
-  const [note, setNote] = useState<string>();
+  const uploads = useImageUploads(projectId);
+  const images = uploads.images;
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
@@ -81,24 +79,13 @@ export function NewSession(p: { checkout?: string | undefined }) {
     ...termSize,
   });
 
-  // The host builds the command, so what is shown is what runs.
-  useEffect(() => {
-    if (!projectId || app.readOnly) return;
-    let current = true;
-    const t = setTimeout(() => {
-      app.transport.call("sessions.preview", params()).then(
-        (r) => current && (setCommand(r.command), setNote(r.note)),
-        () => current && (setCommand(undefined), setNote(undefined)),
-      );
-    }, 300);
-    return () => {
-      current = false;
-      clearTimeout(t);
-    };
-  }, [projectId, checkout, p.checkout, name, prompt, model, providerId, roleId, mode, effort, worktree, branch, repo, set.also.join("\n"), images, conn.status]);
+  const preview = useStartPreview(projectId ? params() : undefined);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
-  const why = app.whyReadOnly ?? bad;
+  // The key that starts it from anywhere in the form, said where it helps.
+  const startKey = `${isMac() ? "Cmd" : "Ctrl"}+Enter`;
+  // A refusal the host can tell before Start is pressed, such as a Claude Code too old for the effort.
+  const why = app.whyReadOnly ?? (uploads.uploading ? "Waiting for the image to upload" : (bad ?? preview?.note));
 
   const start = async () => {
     if (why || starting) return;
@@ -119,18 +106,6 @@ export function NewSession(p: { checkout?: string | undefined }) {
       // A failed launch keeps the worktree; its output names it.
       setFailure(err);
       setStarting(false);
-    }
-  };
-
-  const attach = async (files: File[]) => {
-    setImageProblem(undefined);
-    for (const f of files) {
-      try {
-        const path = await upload(app, projectId!, f);
-        setImages((list) => [...list, { name: f.name, path }]);
-      } catch (e) {
-        setImageProblem((e as Error).message);
-      }
     }
   };
 
@@ -193,7 +168,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {worktree && <RepoSelect choice={choice} />}
       {worktree && <SetPicks choice={choice} set={set} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
-      <TextArea label="First message" value={prompt} onInput={setPrompt} hint="Optional. Left empty, Claude starts and waits for you in its terminal." />
+      <TextArea label="First message" value={prompt} onInput={setPrompt} hint={`Optional. Left empty, Claude starts and waits for you in its terminal. ${startKey} starts the session.`} />
       {/* Closed, so a first session needs only Start; the line says what is set. */}
       <details class="new-options">
         <summary>
@@ -201,7 +176,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </summary>
         <Input label="Name" value={name} onInput={setName} />
         <div class="role-row">
-          <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+          <Select label="Role" value={roleId} options={roleOptions(roles)} onInput={setRole} />
           <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
             Edit roles
           </Button>
@@ -218,7 +193,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         {images.map((i) => (
           <span class="attachment" key={i.path}>
             {i.name}
-            <button type="button" class="icon-btn" aria-label={"Remove " + i.name} onClick={() => setImages(images.filter((x) => x !== i))}>
+            <button type="button" class="icon-btn" aria-label={"Remove " + i.name} onClick={() => uploads.remove(i)}>
               ×
             </button>
           </span>
@@ -233,20 +208,24 @@ export function NewSession(p: { checkout?: string | undefined }) {
             // Copied before the field is cleared, so the same file can be picked again.
             const picked = [...(e.currentTarget.files ?? [])];
             e.currentTarget.value = "";
-            void attach(picked);
+            void uploads.attach(picked);
           }}
         />
       </div>
-      {imageProblem && <ErrorText as="span">{imageProblem}</ErrorText>}
-      {command && (
+      {uploads.uploading && (
+        <span class="muted" role="status">
+          Uploading...
+        </span>
+      )}
+      {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
+      {preview && (
         <div class="field">
           <span class="field-label">Command</span>
-          <pre class="runs">{command}</pre>
-          {note && <ErrorText as="span">{note}</ErrorText>}
+          <pre class="runs">{preview.command}</pre>
         </div>
       )}
       <div class="actions">
-        <Button submit variant="primary" disabledReason={starting ? undefined : why} busyLabel={starting ? "Starting..." : undefined}>
+        <Button submit variant="primary" hint={startKey} disabledReason={starting ? undefined : why} busyLabel={starting ? "Starting..." : undefined}>
           Start session
         </Button>
         <Button variant="link" onClick={() => app.startTeamWith(prompt)}>

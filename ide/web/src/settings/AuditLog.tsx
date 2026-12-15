@@ -2,7 +2,7 @@
 import { Loading } from "../app/bits.tsx";
 import { useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, ErrorText } from "../controls/index.ts";
+import { Button, Options, Placeholder, ErrorText } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
@@ -41,11 +41,7 @@ export function AuditLog() {
       <div class="audit-bar">
         <input class="input" aria-label="Filter" placeholder="Filter" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
         <select class="input" aria-label="Events" value={action} onInput={(e) => setAction(e.currentTarget.value)}>
-          {actions.map((a) => (
-            <option key={a.value} value={a.value}>
-              {a.label}
-            </option>
-          ))}
+          <Options options={actions} value={action} />
         </select>
         <Button onClick={download}>Download</Button>
       </div>

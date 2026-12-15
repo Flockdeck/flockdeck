@@ -39,6 +39,8 @@ export const ScratchCheckout = "scratch";
 
 export const ProviderReservedEnv: readonly string[] = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL"];
 export const ProviderExtraEnv: readonly string[] = ["MAX_THINKING_TOKENS", "API_TIMEOUT_MS", "DISABLE_TELEMETRY"];
+export const AuditActions = ["pair_link", "pair", "email_pairing", "verify", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off", "billing link", "join code", "remove desktop", "delete account", "update", "restart", "quit", "autostart_on", "autostart_off", "merge", "checks_allow", "delete branch", "discard branch", "discard detached tree", "key_set", "key_remove", "provider_set", "provider_remove", "provider_pull", "role_save", "role_delete", "spawn_ask", "spawn_unasked", "spawn_allow", "spawn_refuse", "run save", "run delete", "run start", "tests start", "tests start with coverage", "debug start", "debug stop", "debug set variable", "debug breakpoints"] as const;
+export type AuditAction = (typeof AuditActions)[number];
 
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal" | "low_memory";
 export type Role = "owner" | "watch";

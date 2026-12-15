@@ -11,10 +11,11 @@ import { TerminalView } from "../term/TerminalView.tsx";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
-import { attachToSession, end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
+import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
 import { branchTitle, checkoutName, editedFiles, editedPath, imageTypes, processLine, resumingText, stateLine } from "./model.ts";
 import { EditedFiles } from "./EditedFiles.tsx";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
+import { useSessionAttach } from "./images.ts";
 import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
@@ -36,6 +37,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const picker = useRef<HTMLInputElement>(null);
   const queueing = useAppPick("queueing").queueing === sessionId;
   const setQueueing = (on: boolean) => app.store.set({ queueing: on ? sessionId : undefined });
+  const image = useSessionAttach();
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   // Relative to the session's own checkout; one outside it is absolute and not linked.
@@ -64,7 +66,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           </div>
         )}
         <div class="session-line">
-          <span class="muted">{checkoutName(s)}</span>
+          <span class="muted ellipsis">{checkoutName(s)}</span>
           {file && (
             <Button small variant="link" onClick={() => app.open({ kind: "file", path: file, checkout })}>
               {visible(file)}
@@ -86,6 +88,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             small
             variant="link"
             disabledReason={whyNoAttach(s)}
+            busyLabel={image.attaching ? "Uploading..." : undefined}
             onClick={() => picker.current?.click()}
           >
             Attach image
@@ -97,7 +100,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             accept={imageTypes.join(",")}
             onChange={(e) => {
               const f = e.currentTarget.files?.[0];
-              if (f) void attachToSession(app, s, f);
+              if (f) image.attach(s, f);
               e.currentTarget.value = "";
             }}
           />

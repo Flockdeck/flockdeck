@@ -294,6 +294,31 @@ type DeviceNotice struct {
 	At       string `json:"at"`
 }
 
+// AuditGroups are the actions the audit log records, by kind, in the order
+// the audit log page offers them as filters. Every action the host writes is
+// listed: a test reads each call that writes one.
+var AuditGroups = []struct {
+	Name    string
+	Actions []string
+}{
+	{"devices", []string{"pair_link", "pair", "email_pairing", "verify", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off"}},
+	{"account", []string{"billing link", "join code", "remove desktop", "delete account"}},
+	{"flockdeck", []string{"update", "restart", "quit", "autostart_on", "autostart_off"}},
+	{"git", []string{"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree"}},
+	{"keys and providers", []string{"key_set", "key_remove", "provider_set", "provider_remove", "provider_pull"}},
+	{"roles and helpers", []string{"role_save", "role_delete", "spawn_ask", "spawn_unasked", "spawn_allow", "spawn_refuse"}},
+	{"runs and debugging", []string{"run save", "run delete", "run start", "tests start", "tests start with coverage", "debug start", "debug stop", "debug set variable", "debug breakpoints"}},
+}
+
+// AuditActions are AuditGroups' actions, in order.
+var AuditActions = func() []string {
+	var all []string
+	for _, g := range AuditGroups {
+		all = append(all, g.Actions...)
+	}
+	return all
+}()
+
 // AuditEntry is one line of the audit log.
 type AuditEntry struct {
 	Time     string `json:"time"`

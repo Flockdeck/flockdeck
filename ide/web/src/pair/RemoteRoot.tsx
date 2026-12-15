@@ -9,7 +9,7 @@ import { App } from "../app/ctx.ts";
 import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
 import { backEntry, type BackEntry } from "../phone/app/back.ts";
-import { Banner, Button, Input, Dialog } from "../controls/index.ts";
+import { Banner, Button, Input, Dialog, ErrorText } from "../controls/index.ts";
 import { ForgetMachine, RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
@@ -161,6 +161,7 @@ function Machines(p: {
   const [error, setError] = useState<string>();
   const [forgetting, setForgetting] = useState<Machine>();
   const [comparing, setComparing] = useState<{ machine: Machine; code: string[] }>();
+  const [forgetFailed, setForgetFailed] = useState<string>();
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
@@ -221,11 +222,21 @@ function Machines(p: {
         ))}
       {forgetting && (
         <Banner tone="warning" title={`Forget ${forgetting.name}? You will need a new pairing link.`}>
+          {forgetFailed && <ErrorText as="span">{forgetFailed}</ErrorText>}
           <div class="remote-actions">
-            <Button variant="danger" onClick={() => void forgetMachine(p.remote, forgetting.id).then(() => (setForgetting(undefined), load()))}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setForgetFailed(undefined);
+                forgetMachine(p.remote, forgetting.id).then(
+                  () => (setForgetting(undefined), load()),
+                  (e: unknown) => setForgetFailed(forgetFailedText(forgetting.name, e)),
+                );
+              }}
+            >
               Forget
             </Button>
-            <Button onClick={() => setForgetting(undefined)}>Cancel</Button>
+            <Button onClick={() => (setForgetting(undefined), setForgetFailed(undefined))}>Cancel</Button>
           </div>
         </Banner>
       )}
@@ -468,6 +479,9 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   }
 }
 
+/** What a forget that did not happen says: the machine is still kept here. */
+export const forgetFailedText = (name: string, e: unknown) => `${name} is still paired with this device: ${(e as Error).message}`;
+
 /**
  * Forgets a machine here, and ends its push subscription, so it can no longer
  * notify this browser. app is the open connection to it, if there is one.
@@ -518,8 +532,10 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     [],
   );
   const name = machine.name;
-  const forget = () =>
-    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave) });
+  // One that does not happen asks again, saying why.
+  const askForget = (text: string): void =>
+    setAsking({ title: `Forget ${name}?`, text, action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave, (e: unknown) => askForget(forgetFailedText(name, e))) });
+  const forget = () => askForget("You will need a new pairing link.");
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]

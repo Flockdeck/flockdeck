@@ -1,11 +1,13 @@
 // Starting a session, or resuming one, on the phone.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import type { ConversationMatch, EarlierConversation } from "../../../../proto/ts/proto.ts";
-import { useRoles } from "../../team/state.ts";
+import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
+import { roleOptions, useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
-import { exportTranscript, upload } from "../../sessions/actions.ts";
+import { exportTranscript } from "../../sessions/actions.ts";
+import { useImageUploads } from "../../sessions/images.ts";
+import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
@@ -74,9 +76,8 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const { projectId, status } = useAppPick("projectId", "status", "conn");
   const git = typeof status === "object";
   const [prompt, setPrompt] = useDraft(app.storage, draftKey(app.machine, `start.${projectId}`));
-  const [images, setImages] = useState<{ name: string; path: string }[]>([]);
-  const [uploading, setUploading] = useState(0);
-  const [imageError, setImageError] = useState<string>();
+  const uploads = useImageUploads(projectId);
+  const images = uploads.images;
   const [model, setModel] = useState("");
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
@@ -105,43 +106,29 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const newBranch = git && worktree;
   const branch = typed ?? nextSessionBranch(branches);
   const bad = newBranch ? branchError(branch, branches) : undefined;
-  const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploading > 0, branchError: bad });
-
-  const attach = async (files: FileList) => {
-    setImageError(undefined);
-    const list = [...files];
-    setUploading((n) => n + list.length);
-    for (const f of list) {
-      try {
-        const path = await upload(app, projectId!, f);
-        setImages((have) => [...have, { name: f.name, path }]);
-      } catch (e) {
-        setImageError((e as Error).message);
-      }
-      setUploading((n) => n - 1);
-    }
-  };
+  const params = (): SessionStartParams => ({
+    projectId: projectId!,
+    checkout: "",
+    prompt: prompt || undefined,
+    model: model || undefined,
+    provider: provider.id || undefined,
+    permissionMode: mode || undefined,
+    effort: effort || undefined,
+    roleId: role || undefined,
+    newBranch: newBranch ? branch : undefined,
+    ...(newBranch ? setParam(choice, set) : {}),
+    images: images.length ? images.map((i) => i.path) : undefined,
+    // The terminal screen sets the real size.
+    ...termSize,
+  });
+  const preview = useStartPreview(projectId ? params() : undefined);
+  const blocked = startBlocked({ readOnly: app.readOnly, projectId, uploading: uploads.uploading, branchError: bad, refused: preview?.note });
 
   const start = () => {
     if (blocked || starting.busy) return;
     void starting.run(async () => {
       await startOrAsk(app, async (startAnyway) => {
-        const s = await app.transport.call("sessions.start", {
-          projectId: projectId!,
-          checkout: "",
-          prompt: prompt || undefined,
-          model: model || undefined,
-          provider: provider.id || undefined,
-          permissionMode: mode || undefined,
-          effort: effort || undefined,
-          roleId: role || undefined,
-          newBranch: newBranch ? branch : undefined,
-          ...(newBranch ? setParam(choice, set) : {}),
-          images: images.length ? images.map((i) => i.path) : undefined,
-          // The terminal screen sets the real size.
-          ...termSize,
-          startAnyway,
-        });
+        const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
         // Listed first, so it opens even if reading the list again fails.
         app.keepSession(s);
         setPrompt("");
@@ -161,7 +148,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       accept={imageTypes.join(",")}
       onChange={(e) => {
         const input = e.currentTarget;
-        if (input.files?.length) void attach(input.files).then(() => (input.value = ""));
+        if (input.files?.length) void uploads.attach([...input.files]).then(() => (input.value = ""));
       }}
     />
   );
@@ -180,13 +167,13 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {images.map((i) => (
         <div class="phone-attachment" key={i.path}>
           <span class="ellipsis">{i.name}</span>
-          <button type="button" aria-label={"Remove " + i.name} onClick={() => setImages(images.filter((x) => x !== i))}>
+          <button type="button" aria-label={"Remove " + i.name} onClick={() => uploads.remove(i)}>
             ×
           </button>
         </div>
       ))}
-      {uploading > 0 && <p class="muted" role="status">Uploading...</p>}
-      {imageError && <ErrorText as="span">{imageError}</ErrorText>}
+      {uploads.uploading && <p class="muted" role="status">Uploading...</p>}
+      {uploads.problem && <ErrorText as="span">{uploads.problem}</ErrorText>}
       {/* Closed, so the form fits a small screen; the line says what is set. */}
       <details class="phone-options">
         <summary>
@@ -194,9 +181,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </summary>
         <div class="phone-options-body">
           <ProviderModelFields choice={provider} model={model} onModel={setModel} />
-          {roles.length > 0 && (
-            <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
-          )}
+          <Select label="Role" value={role} options={roleOptions(roles)} onInput={setRole} hint={roles.length === 0 ? "Roles are made in Team on the desk." : undefined} />
           <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
           <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
         </div>

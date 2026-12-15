@@ -98,7 +98,7 @@ export const allowedDesign: string[] = [
   "styles/shell.css grid-template-columns 60px",
   "styles/shell.css grid-template-columns 640px",
   "styles/shell.css height 12px",
-  "styles/shell.css height 23px",
+  "styles/shell.css min-height 23px",
   "styles/shell.css height 30px",
   "styles/shell.css height 8px",
   "styles/shell.css margin-left 120px",
