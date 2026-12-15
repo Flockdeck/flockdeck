@@ -244,7 +244,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 
 | Method | Role | Notes |
 |---|---|---|
-| `hello` | Watch | First request on every connection; the answer names the connection's role. Since minor 5 a client may send requests after it without waiting for the answer; they are served after it, by the role it names |
+| `hello` | Watch | First request on every connection; the answer names the connection's role. Since minor 5 a client may send requests after it without waiting for the answer; they are served after it, by the role it names. Since minor 9 a connection with no successful `hello` 30 seconds after it opened is closed |
 | `events.want` | Watch | Names the events the connection reads; the others are not sent to it |
 | `projects.list` | Watch | |
 | `projects.open` | Owner | |

@@ -25,10 +25,13 @@ func TestNativeHostAgainstWasm(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	module := filepath.Join(t.TempDir(), "secure.wasm")
-	build := exec.Command("go", "build", "-trimpath", "-o", module, "github.com/jmwri/flockdeck/ide/wasm")
+	// -x names each step as it starts: a Windows runner once saw the build
+	// exit 1 with nothing printed, and this says which step that was.
+	build := exec.Command("go", "build", "-x", "-trimpath", "-o", module, "github.com/jmwri/flockdeck/ide/wasm")
 	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		t.Fatalf("building the wasm module: %v; the last of its %d lines:\n%s", err, len(lines), strings.Join(lines[max(0, len(lines)-40):], "\n"))
 	}
 	goroot, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {

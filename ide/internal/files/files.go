@@ -61,6 +61,11 @@ func Clean(p string) (string, error) {
 	if filepath.Separator == '\\' && strings.Contains(c, ":") {
 		return "", api.Errorf(proto.CodeInvalid, "a name cannot contain a colon")
 	}
+	// Windows has no file by such a name, and says so with an error that is
+	// not "nothing there".
+	if filepath.Separator == '\\' && strings.ContainsFunc(c, func(r rune) bool { return r < ' ' || strings.ContainsRune(`<>"|?*`, r) }) {
+		return "", api.Errorf(proto.CodeInvalid, `a name cannot contain < > " | ? * or a control character`)
+	}
 	// Windows drops a trailing dot or space: "a.txt." would be a.txt.
 	if filepath.Separator == '\\' && c != "." {
 		for part := range strings.SplitSeq(c, "/") {

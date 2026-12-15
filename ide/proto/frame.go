@@ -26,9 +26,11 @@ import (
 //   - 6: an answer's Answers, every question of a request at once.
 //   - 7: files.find, the command box's files found by the host.
 //   - 8: push.showing's Focused, a window with the focus holding pushes.
+//   - 9: a connection with no successful hello 30 seconds after it
+//     opened is closed.
 const (
 	Major = 1
-	Minor = 8
+	Minor = 9
 )
 
 // How a local client connects.
