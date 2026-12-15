@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LineRange, ReviewComment } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { useSelect } from "../app/store.ts";
+import { createStore, useSelect, type Store } from "../app/store.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
@@ -40,8 +40,11 @@ interface Commenting {
   outdated: ReviewComment[];
   /** Why no comment can be written here, or nothing. */
   why?: string;
-  /** The new comment being written, and the line it was started on. */
-  draft?: { from: DiffLineAt; range: LineRange };
+  /**
+   * The new comment being written, and the line it was started on. A store,
+   * so that starting one redraws the lines it covers, not every line.
+   */
+  drafting: Store<{ draft?: Draft | undefined }>;
   /** Starts a comment on a line, or with extend, stretches the one being written to it. */
   point(at: DiffLineAt, extend: boolean): void;
   cancel(): void;
@@ -50,29 +53,44 @@ interface Commenting {
   error?: string;
 }
 
+interface Draft {
+  from: DiffLineAt;
+  range: LineRange;
+}
+
 const Context = createContext<Commenting | undefined>(undefined);
+/** Read by a line drawn outside any review, which has no comment to start. */
+const noDrafting = createStore<{ draft?: Draft | undefined }>({});
 export const CommentsProvider = Context.Provider;
 
 export function useCommenting(checkout: string, lines: DiffLineAt[]): Commenting {
   const app = useApp();
   const { comments, error } = useDrafts(checkout);
-  const [draft, setDraft] = useState<Commenting["draft"]>();
+  const [drafting] = useState(() => createStore<{ draft?: Draft | undefined }>({}));
   const [editing, edit] = useState<string>();
   const shown = useMemo(() => shownText(lines), [lines]);
   const { after, outdated } = useMemo(() => placeComments(comments, lines), [comments, lines]);
-  return {
-    checkout,
-    comments,
-    after,
-    outdated,
-    why: app.whyReadOnly,
-    draft,
-    point: (at, extend) => setDraft(extend && draft ? { from: draft.from, range: rangeOf(shown, draft.from, at) } : { from: at, range: rangeOf(shown, at, at) }),
-    cancel: () => setDraft(undefined),
-    editing,
-    edit,
-    error,
-  };
+  const why = app.whyReadOnly;
+  // The same object while nothing in it changes: every line of the diff reads it.
+  return useMemo(
+    () => ({
+      checkout,
+      comments,
+      after,
+      outdated,
+      why,
+      drafting,
+      point: (at: DiffLineAt, extend: boolean) => {
+        const { draft } = drafting.get();
+        drafting.set({ draft: extend && draft ? { from: draft.from, range: rangeOf(shown, draft.from, at) } : { from: at, range: rangeOf(shown, at, at) } });
+      },
+      cancel: () => drafting.set({ draft: undefined }),
+      editing,
+      edit,
+      error,
+    }),
+    [checkout, comments, after, outdated, why, drafting, shown, editing, error],
+  );
 }
 
 const inRange = (at: DiffLineAt, r: LineRange) => at.path === r.path && at.side === r.side && at.line >= r.line && at.line <= r.endLine;
@@ -84,7 +102,7 @@ const inRange = (at: DiffLineAt, r: LineRange) => at.path === r.path && at.side 
  */
 export function LineNumber({ at, class: cls, tabbable = true }: { at: DiffLineAt; class?: string; tabbable?: boolean }) {
   const c = useContext(Context);
-  const picked = c?.draft && inRange(at, c.draft.range) ? " is-picked" : "";
+  const picked = useSelect(c?.drafting ?? noDrafting, ({ draft }) => !!draft && inRange(at, draft.range)) ? " is-picked" : "";
   if (!c || c.why) return <span class={(cls ?? "diff-num") + picked}>{at.line}</span>;
   return (
     <button
@@ -242,13 +260,18 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
 
 /** The comments that end on a line, and the one being written if it ends there. */
 export function LineComments({ at }: { at: DiffLineAt }) {
+  const c = useContext(Context);
+  const key = lineKey(at);
+  const writing = useSelect(c?.drafting ?? noDrafting, ({ draft }) => (draft && lineKey({ ...draft.range, line: draft.range.endLine }) === key ? draft.range : undefined));
+  const here = c?.after.get(key);
+  if (!c || (!here?.length && !writing)) return null;
+  return <LineThread c={c} here={here ?? []} writing={writing} />;
+}
+
+/** A line's comments, and the one being written under it. */
+function LineThread({ c, here, writing }: { c: Commenting; here: ReviewComment[]; writing: LineRange | undefined }) {
   const app = useApp();
   useAppPick("projectId");
-  const c = useContext(Context);
-  if (!c) return null;
-  const here = c.after.get(lineKey(at)) ?? [];
-  const writing = c.draft && lineKey({ ...c.draft.range, line: c.draft.range.endLine }) === lineKey(at) ? c.draft.range : undefined;
-  if (here.length === 0 && !writing) return null;
   return (
     <div class="diff-comments">
       {here.map((x) => (

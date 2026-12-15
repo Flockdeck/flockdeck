@@ -1,7 +1,7 @@
 // CodeMirror, kept in step with a buffer. The buffer is the truth: the editor
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useId, useRef } from "preact/hooks";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
@@ -17,7 +17,7 @@ import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, lspCommands, problemCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
-import { offsetIn, posAt } from "./lsp/places.ts";
+import { keepLineCounts, offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { coverageGutter, setCoverage } from "./coverage.ts";
@@ -84,6 +84,9 @@ const theme = EditorView.theme(
   { dark: true },
 );
 
+/** What the editor's screen reader hears of the keys: Tab indents, so it says how to leave. */
+export const editorKeysText = "Tab indents. Press Escape, then Tab, to move on from the editor. F6 moves to the next part of the window.";
+
 export const look: Extension = [theme, syntaxHighlighting(highlight)];
 
 // The state of a file's editor is kept in the buffers while the file is held,
@@ -95,6 +98,8 @@ interface Box {
   showMenu?: (at: { x: number; y: number }, items: MenuItem[], label?: string) => void;
   /** The text this editor last gave the buffer: one that differs came from another view. */
   sent?: string;
+  /** The element that says how to leave the editor from the keyboard. */
+  keysId?: string;
 }
 interface Kept {
   state: EditorState;
@@ -271,11 +276,12 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       keepClips(),
       liveTemplates(() => ({ path: box.current.path, mine: box.current.templates ?? [] })),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      keepLineCounts,
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,
       // The file's path now, as a move changes it under a kept state.
-      EditorView.contentAttributes.of(() => ({ "aria-label": box.current.path })),
+      EditorView.contentAttributes.of(() => ({ "aria-label": box.current.path, "aria-describedby": box.keysId ?? "" })),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
@@ -310,6 +316,8 @@ export function CodeEditor(props: CodeEditorProps) {
   const latest = useRef<Box>({ current: props });
   latest.current.current = props;
   latest.current.showMenu = menu.show;
+  const keysId = useId();
+  latest.current.keysId = keysId;
 
   useEffect(() => {
     const old = buffers.editors.get(props.id) as Kept | undefined;
@@ -318,6 +326,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const box = usable ? old.box : latest.current;
     box.current = props;
     box.showMenu = menu.show;
+    box.keysId = keysId;
     latest.current = box;
     const v = new EditorView({ state: usable ? old.state : create(box, markers, stuck), parent: host.current! });
     view.current = v;
@@ -455,6 +464,9 @@ export function CodeEditor(props: CodeEditorProps) {
     // The menu is beside CodeMirror's element, which it owns.
     <div class="editor-menu" onContextMenu={onMenu}>
       <div class="editor" ref={host} />
+      <span class="sr" id={keysId}>
+        {editorKeysText}
+      </span>
       {menu.node}
     </div>
   );

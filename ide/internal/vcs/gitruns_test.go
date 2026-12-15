@@ -145,3 +145,54 @@ func TestAStatusOfTooManyChangesSaysSo(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// Each run of git costs about 130 ms on Windows, start to start, and the
+// review reads a branch on every change while an agent works. These are the
+// runs a branch with one commit takes, so that a question asked twice shows
+// up here rather than as a slower review. The configuration check of a read
+// is kept for two seconds, so whether it runs depends on the clock: it is
+// left out of the count.
+func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
+	main, side := branched(t)
+	counted := func(f func() error) []string {
+		t.Helper()
+		var err error
+		runs := gittest.Runs(t, func() { err = f() })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kept []string
+		for _, r := range runs {
+			// The read's pattern ends its list of programs at lfs; the
+			// write's, which is asked each time, goes on.
+			if !strings.Contains(r, "--get-regexp") || !strings.Contains(r, `|lfs\..*)$)`) {
+				kept = append(kept, r)
+			}
+		}
+		return kept
+	}
+	for _, c := range []struct {
+		name string
+		want int
+		f    func() error
+	}{
+		{"a branch's summary", 7, func() error { _, err := BranchSummary(ctx, side, main, 10); return err }},
+		{"the merge preview", 17, func() error { _, err := MergePreview(ctx, side, main); return err }},
+		{"the merge summary", 13, func() error { _, err := MergeSummary(ctx, side, main); return err }},
+	} {
+		if runs := counted(c.f); len(runs) != c.want {
+			t.Errorf("%s ran git %d times, want %d:\n%s", c.name, len(runs), c.want, strings.Join(runs, "\n"))
+		}
+	}
+	s, err := MergeSummary(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The summary's runs, the second read of main's commit, the merge, the two
+	// git merge starts of its own (stash create and maintenance run --auto) and
+	// the commit the merge made.
+	runs := counted(func() error { _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); return err })
+	if len(runs) != 18 {
+		t.Errorf("the merge ran git %d times, want 18:\n%s", len(runs), strings.Join(runs, "\n"))
+	}
+}

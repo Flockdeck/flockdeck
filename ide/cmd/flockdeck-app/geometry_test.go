@@ -58,3 +58,14 @@ func TestWhereTheWindowWasIsKept(t *testing.T) {
 		t.Error("with no state directory nothing is kept, and nothing fails")
 	}
 }
+
+// A kept size smaller than the window allows, or below zero, is not used,
+// whether or not the screens are known yet.
+func TestAKeptSizeTheWindowCouldNotHaveIsNotUsed(t *testing.T) {
+	on := screensOf(nil)
+	for _, last := range []geometry{{X: 10, Y: 10, Width: -5, Height: 400}, {X: 10, Y: 10, Width: 800, Height: 3}} {
+		if g, placed := place(last, on); placed || g.Width != defaultWidth || g.Height != defaultHeight {
+			t.Errorf("before the screens are known, %+v opens as %+v, placed %v", last, g, placed)
+		}
+	}
+}

@@ -251,21 +251,25 @@ export const models = [
 /** The permission modes a session can start in. Empty passes none: the
  * user's setting. bypassPermissions is left out on purpose. */
 export const permissionModes = [
-  { value: "", label: "Your setting" },
-  { value: "default", label: "default" },
-  { value: "acceptEdits", label: "acceptEdits" },
-  { value: "plan", label: "plan" },
-  { value: "auto", label: "auto" },
-  { value: "dontAsk", label: "dontAsk" },
+  { value: "", label: "Your setting (recommended)" },
+  { value: "default", label: "Ask first (default)" },
+  { value: "acceptEdits", label: "Accept edits (acceptEdits)" },
+  { value: "plan", label: "Plan first (plan)" },
+  { value: "auto", label: "Automatic check (auto)" },
+  { value: "dontAsk", label: "Don't ask (dontAsk)" },
 ];
 
+// As Claude Code describes its modes: default prompts for what its settings
+// do not allow, acceptEdits takes file edits without asking, plan runs no
+// tool that changes anything, auto has a model approve or deny what would
+// ask, and dontAsk denies what is not allowed already.
 const modeHints: Record<string, string> = {
-  "": "As Claude Code is set up for this folder.",
-  default: "Asks before each edit and command.",
-  acceptEdits: "Edits files without asking, and asks before commands.",
+  "": "Starts as your Claude Code settings say. With nothing set there, Claude asks you before edits and commands they do not already allow.",
+  default: "Asks you before edits and commands your settings do not already allow.",
+  acceptEdits: "Edits files without asking, and asks before commands your settings do not already allow.",
   plan: "Reads and plans, and changes nothing until you accept the plan.",
-  auto: "Claude Code decides which actions to ask you about.",
-  dontAsk: "Uses only the tools its settings allow, and refuses the rest without asking.",
+  auto: "A model checks each action that would ask you, and allows or blocks it in your place.",
+  dontAsk: "Uses only what your settings allow, and refuses the rest without asking.",
 };
 
 /** What the closed Options line says: the choices that are not the
@@ -281,10 +285,10 @@ export const modeHint = (mode: string): string | undefined => modeHints[mode];
 /** Why a session in a folder that is not a git repository has no branch of its own. */
 export const notGitText = "This folder is not a git repository, so sessions share it and get no branch or worktree of their own.";
 
-/** The values of claude's --effort. Empty passes none: the user's setting. */
 /** What Effort is, where it is chosen for a new session. */
 export const effortHint = "How much Claude thinks before it acts. Higher is slower and uses more of your usage. Your setting is Claude Code's own.";
 
+/** The values of claude's --effort. Empty passes none: the user's setting. */
 export const efforts = [
   { value: "", label: "Your setting" },
   { value: "low", label: "low" },
@@ -380,13 +384,21 @@ export function sessionMatches(s: Session, query: string, project = ""): boolean
  */
 export function withHelpers<T extends Pick<Session, "id" | "parentId">>(list: readonly T[]): { s: T; depth: number }[] {
   const ids = new Set(list.map((s) => s.id));
+  // Each session's helpers, in list order: read once, not by a pass over the list for each session.
+  const helpers = new Map<string, T[]>();
+  for (const s of list) {
+    if (!s.parentId) continue;
+    const of = helpers.get(s.parentId);
+    if (of) of.push(s);
+    else helpers.set(s.parentId, [s]);
+  }
   const out: { s: T; depth: number }[] = [];
   const seen = new Set<string>();
   const walk = (s: T, depth: number) => {
     if (seen.has(s.id)) return;
     seen.add(s.id);
     out.push({ s, depth });
-    for (const c of list) if (c.parentId === s.id) walk(c, depth + 1);
+    for (const c of helpers.get(s.id) ?? []) walk(c, depth + 1);
   };
   for (const s of list) if (!s.parentId || !ids.has(s.parentId)) walk(s, 0);
   // Sessions that name each other as parent, which the host never sends, are still listed.

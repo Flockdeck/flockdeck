@@ -242,6 +242,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
     text.value = "Add a retry button";
     text.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await settled(() => button(view.root, "More modes").click());
   await settled(() => {
     choose("Model", "opus");
     choose("Permission mode", "auto");

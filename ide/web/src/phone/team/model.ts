@@ -8,8 +8,7 @@ export function teamText(helpers: readonly Pick<Helper, "finished">[]): string {
   return `Team: ${plural(helpers.length, "helper")}${done ? `, ${done} finished` : ""}`;
 }
 
-/** How many levels a row is indented at most: a 375 px screen keeps room for the names. */
-export const maxIndent = 2;
+import { maxIndent } from "../../team/indent.ts";
 
 /** A row's left padding, in px, for its depth in the team. */
 export const indentOf = (depth: number) => 12 + 16 * Math.min(depth, maxIndent);

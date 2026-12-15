@@ -2,6 +2,8 @@
 // "Confirm merge" tab.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Fragment } from "preact";
+import { memo } from "preact/compat";
+import { useCurrent } from "../app/store.ts";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
@@ -158,16 +160,19 @@ function Checks({ checkout }: { checkout: string }) {
  * be marked viewed and folds away. Without either, as for work not committed
  * yet, its lines are only shown.
  */
-function ReviewFileView(p: {
+// Drawn again only when its own props change: marking one file viewed, of a
+// thousand, redraws that file.
+const ReviewFileView = memo(function ReviewFileView(p: {
   file: ReviewFile;
   lines: DiffFile | undefined;
   compareWith: string;
   checkout: string;
   /** The commit of the branch's side, for a committed file outside the checkout: Compare reads it there by its path from the top. */
   topAt?: string;
-  /** changed: marked viewed once, and changed since. */
-  viewed?: { on: boolean; changed: boolean; set: (on: boolean) => void };
-  undo?: (h: Hunk) => void;
+  /** Whether the file is marked viewed, and whether it changed since; undefined where nothing is marked. */
+  viewed?: "viewed" | "changed" | "unviewed";
+  onViewed?: (f: DiffFile, on: boolean) => void;
+  undo?: (path: string, h: Hunk) => void;
 }) {
   const open = useOpen();
   const { file: rf, lines: f } = p;
@@ -189,8 +194,8 @@ function ReviewFileView(p: {
       <div class="diff-hunk diff-file-head" tabIndex={-1} data-review-file={rf.path}>
         <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
         <span class="muted diff-file-stat">{fileStatText(rf)}</span>
-        {p.viewed?.changed && <span class="review-changed">Changed since viewed</span>}
-        {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
+        {p.viewed === "changed" && <span class="review-changed">Changed since viewed</span>}
+        {p.viewed && f && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed === "viewed"} onChange={(on) => p.onViewed?.(f, on)} />}
       </div>
       {(rf.cut || rf.generated) && (
         <div class="review-cut">
@@ -209,9 +214,9 @@ function ReviewFileView(p: {
           )}
         </div>
       )}
-      {!p.viewed?.on && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
+      {p.viewed !== "viewed" && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
       {f &&
-        !p.viewed?.on &&
+        p.viewed !== "viewed" &&
         f.lines.map((l, i) => {
           if (!l) return <div class="branch-gap" key={i} />;
           // A hunk starts here: the line after a gap, or the first.
@@ -222,7 +227,7 @@ function ReviewFileView(p: {
             <Fragment key={i}>
               {hunk && p.undo && (
                 <div class="branch-hunk-bar">
-                  <Button small variant="link" label={`Undo this change to ${visible(rf.path)}, ${where(hunk)}...`} onClick={() => p.undo!(hunk)}>
+                  <Button small variant="link" label={`Undo this change to ${visible(rf.path)}, ${where(hunk)}...`} onClick={() => p.undo!(rf.path, hunk)}>
                     Undo this change...
                   </Button>
                 </div>
@@ -239,7 +244,7 @@ function ReviewFileView(p: {
         })}
     </section>
   );
-}
+});
 
 /** Where the focus is against el: inside it, or before or after it in the page. */
 /** A line takes the focus on its number, which comments, where it has one. */
@@ -298,13 +303,17 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const paired = useMemo(() => pairFiles(merge?.diffFiles ?? [], branchFiles(merge?.diff ?? "")), [merge?.diffFiles, merge?.diff]);
   const files = useMemo(() => paired.filter((f): f is DiffFile => !!f), [paired]);
   const uncommitted = useMemo(() => pairFiles(merge?.uncommittedFiles ?? [], branchFiles(merge?.uncommitted ?? "")), [merge?.uncommittedFiles, merge?.uncommitted]);
-  const mark = (f: DiffFile, on: boolean) => {
+  const mark = useCurrent((f: DiffFile, on: boolean) => {
     const r = setViewed(app.storage, key, viewed, f, on);
     setMarks({ key, marks: r.marks });
     // Read out when the user marks a file, not each time the diff changes.
     setSaid(viewedText(r.marks, files));
     if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
-  };
+  });
+  // The same functions each render, so that a file's view is drawn again only when it changes.
+  const [onViewed] = useState(() => (f: DiffFile, on: boolean) => mark.current(f, on));
+  const undoLatest = useCurrent((path: string, hunk: Hunk) => merge && askUndoHunk(app, projectId!, checkout, merge, path, hunk));
+  const [undoHunk] = useState(() => (path: string, hunk: Hunk) => void undoLatest.current(path, hunk));
   const lines = useMemo(
     () => files.flatMap((f) => f.lines.flatMap((l): DiffLineAt[] => (l ? [{ path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text }] : []))),
     [files],
@@ -371,8 +380,9 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                   compareWith={merge.intoCommit}
                   checkout={checkout}
                   topAt={merge.commit}
-                  viewed={f ? { on: isViewed(viewed, f), changed: changedSinceViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
-                  undo={app.whyReadOnly || ignoreSpace ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
+                  viewed={f ? (isViewed(viewed, f) ? "viewed" : changedSinceViewed(viewed, f) ? "changed" : "unviewed") : undefined}
+                  onViewed={onViewed}
+                  undo={app.whyReadOnly || ignoreSpace ? undefined : undoHunk}
                 />
               );
             })}

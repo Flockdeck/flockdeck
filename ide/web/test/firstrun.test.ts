@@ -13,7 +13,7 @@ import { SignInHelp } from "../src/claude/SignIn.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { EditorArea, folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
-import { effortHint, modeHint, notGitText } from "../src/sessions/model.ts";
+import { effortHint, modeHint, notGitText, permissionModes } from "../src/sessions/model.ts";
 import { roleHint, teamStartHint } from "../src/team/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
@@ -228,4 +228,25 @@ test("New session says what a role is, and a role that can start helpers starts 
   });
   assert.ok(view.root.textContent!.includes(teamStartHint));
   assert.match(view.root.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent ?? "", /\(shared\)/, "the manager works in the project folder");
+});
+
+test("Permission mode starts on your setting, said in one line, with every other mode under More modes", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const select = () => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === "Permission mode");
+    return l && view.root.querySelector<HTMLSelectElement>(`[id="${l.htmlFor}"]`);
+  };
+  await until(() => !!view.root.querySelector(".mode-field"));
+  assert.ok(!select(), "no list before More modes");
+  assert.ok(view.root.textContent!.includes("Your setting (recommended)"));
+  assert.ok(view.root.textContent!.includes(modeHint("")!));
+  await settled(() => button(view.root, "More modes").click());
+  assert.deepEqual([...select()!.options].map((o) => o.value), permissionModes.map((m) => m.value), "every mode is offered");
+  assert.equal(select()!.value, "", "your setting stays chosen");
 });

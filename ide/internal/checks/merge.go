@@ -87,7 +87,8 @@ func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoC
 	case s.Blocked != "":
 		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "%s", s.Blocked)
 	}
-	return vcs.Merge(ctx, from, into, commit, intoCommit, fastForward)
+	// The summary just read is the one vcs would read again.
+	return vcs.MergeSummarised(ctx, s, into, commit, intoCommit, fastForward)
 }
 
 // RegisterMerge adds the merge methods. They are the Owner's, and a merge is

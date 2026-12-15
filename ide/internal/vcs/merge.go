@@ -31,21 +31,35 @@ func line(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// at is the branch and commit of a checkout; branch is empty when detached.
-// The commit is asked in the run that checks the folder is a repository.
-func at(ctx context.Context, dir string) (branch, commit string, err error) {
-	_, answers, err := repoAsking(ctx, dir, "--verify", "HEAD")
+// place is where a checkout stands, as at reads it.
+type place struct {
+	branch string // empty when detached
+	commit string
+	// prefix is the checkout's folder inside its repository, as repo says it.
+	prefix string
+	// common is the repository's git directory, as gitx.CommonDir says it,
+	// or "" when that could not be read.
+	common string
+}
+
+// at is where the checkout dir stands. The commit, the folder's place in its
+// repository and the git directory are asked in the one run that checks the
+// folder is a repository, so what follows need not ask again.
+func at(ctx context.Context, dir string) (place, error) {
+	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "--verify", "HEAD")
 	if err != nil {
-		return "", "", err
+		return place{}, err
 	}
-	if len(answers) > 0 {
-		commit = strings.TrimSpace(answers[0])
+	p := place{prefix: prefix}
+	if len(answers) > 1 {
+		p.commit = strings.TrimSpace(answers[1])
+		p.common, _ = gitx.CommonDirFrom(dir, answers[0])
 	}
-	if commit == "" {
-		return "", "", coded(proto.CodeGit, "git did not say which commit this checkout is on")
+	if p.commit == "" {
+		return place{}, coded(proto.CodeGit, "git did not say which commit this checkout is on")
 	}
-	branch, _ = line(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
-	return branch, commit, nil
+	p.branch, _ = line(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	return p, nil
 }
 
 // MergePreview describes what merging from's branch into into's would take,
@@ -71,13 +85,16 @@ func MergeSummary(ctx context.Context, from, into string) (proto.MergeState, err
 
 func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace bool) (proto.MergeState, error) {
 	s := proto.MergeState{DiffFiles: []proto.ReviewFile{}, UncommittedFiles: []proto.ReviewFile{}}
-	var err error
-	if s.Branch, s.Commit, err = at(ctx, from); err != nil {
+	source, err := at(ctx, from)
+	if err != nil {
 		return s, err
 	}
-	if s.Into, s.IntoCommit, err = at(ctx, into); err != nil {
+	s.Branch, s.Commit = source.branch, source.commit
+	target, err := at(ctx, into)
+	if err != nil {
 		return s, err
 	}
+	s.Into, s.IntoCommit = target.branch, target.commit
 	// The status read below, the prediction and the merge itself would run
 	// what into's own config names.
 	if err := gitx.UnsafeWriteConfig(ctx, into); err != nil {
@@ -114,7 +131,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		}
 	}
 	if diffs {
-		if err := readDiffs(ctx, from, span, &s, ignoreSpace); err != nil {
+		if err := readDiffs(ctx, from, source.prefix, span, &s, ignoreSpace); err != nil {
 			return s, err
 		}
 	}
@@ -133,7 +150,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		}
 	}
 	if s.Blocked == "" && s.Commits > 0 {
-		at, err := replacesUntracked(ctx, into, s.IntoCommit+"..."+s.Commit)
+		at, err := replacesUntracked(ctx, into, target.prefix, s.IntoCommit+"..."+s.Commit)
 		if err != nil {
 			return s, err
 		}
@@ -142,7 +159,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		}
 	}
 	if s.Commits > 0 {
-		s.Conflicts, s.Regions = predicted(ctx, into, s.IntoCommit, s.Commit)
+		s.Conflicts, s.Regions = predicted(ctx, into, target.common, s.IntoCommit, s.Commit)
 		// reads no working tree: both are commits.
 		_, err := gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
 		s.FastForward = err == nil
@@ -213,10 +230,10 @@ func topLiterals(paths []string) []string {
 
 // predicted are the files git would leave conflicted if theirs were merged into
 // ours, and the regions in them that conflict, found without touching a
-// working tree. It is only a warning, so any failure says nothing.
-func predicted(ctx context.Context, dir, ours, theirs string) ([]string, []proto.ConflictRegion) {
-	common, err := gitx.CommonDir(dir)
-	if err != nil {
+// working tree. common is dir's git directory, "" when it could not be read.
+// It is only a warning, so any failure says nothing.
+func predicted(ctx context.Context, dir, common, ours, theirs string) ([]string, []proto.ConflictRegion) {
+	if common == "" {
 		return nil, nil
 	}
 	scratch, err := gitx.NewScratch(common)
@@ -323,8 +340,9 @@ func mergeMessage(ctx context.Context, dir string) string {
 }
 
 // readDiffs puts the branch's diff over span, and the work not committed yet,
-// in s, with ignoreSpace, leaving out changes of whitespace alone.
-func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, ignoreSpace bool) error {
+// in s, with ignoreSpace, leaving out changes of whitespace alone. prefix is
+// from's folder in its repository, as repo says it.
+func readDiffs(ctx context.Context, from, prefix, span string, s *proto.MergeState, ignoreSpace bool) error {
 	var err error
 	// reads no working tree: branch is read over span, a range of commits.
 	branch, worktree := branchDiffArgs, worktreeDiffArgs
@@ -332,7 +350,7 @@ func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, igno
 		branch, worktree = slices.Concat(branch, spaceFlags), slices.Concat(worktree, spaceFlags)
 	}
 	// reads no working tree: span is a range of commits.
-	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branch, span); err != nil {
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, prefix, branch, span); err != nil {
 		return err
 	}
 	// The agent's work not committed yet, read from the working tree, which
@@ -341,7 +359,7 @@ func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, igno
 	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
 		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
 		s.UncommittedFiles = []proto.ReviewFile{}
-	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktree, s.Commit); err != nil {
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, prefix, worktree, s.Commit); err != nil {
 		return err
 	}
 	return nil
@@ -353,11 +371,20 @@ func readDiffs(ctx context.Context, from, span string, s *proto.MergeState, igno
 // moved to commit and no merge commit is made, which only a branch whose base
 // is still into's commit allows.
 func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
-	var res proto.MergeResult
 	s, err := MergeSummary(ctx, from, into)
 	if err != nil {
-		return res, err
+		return proto.MergeResult{}, err
 	}
+	return MergeSummarised(ctx, s, into, commit, intoCommit, fastForward)
+}
+
+// MergeSummarised is Merge for a caller that has just read s, the
+// MergeSummary of the merge into into, and so need not have git asked again.
+// Whatever the caller did since, into's commit is read once more just before
+// the merge: git merges into whatever commit into is on, and the review was of
+// s.IntoCommit.
+func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
+	var res proto.MergeResult
 	if s.Commit != commit || s.IntoCommit != intoCommit {
 		return res, coded(proto.CodeConflict, "the branch has new commits; review it again")
 	}
@@ -366,6 +393,13 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForwa
 	}
 	if fastForward && !s.FastForward {
 		return res, coded(proto.CodeConflict, s.Into+" has moved on since the branch started, so it cannot be fast-forwarded; merge it with a merge commit")
+	}
+	now, err := line(ctx, into, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return res, err
+	}
+	if now != s.IntoCommit {
+		return res, coded(proto.CodeConflict, s.Into+" has new commits since the review; review it again")
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
 	how := []string{"--no-ff", "--no-edit", "-m", message}
@@ -392,12 +426,9 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForwa
 // tree but not tracked there, or "", named from the top of the repository. git
 // refuses to replace an untracked file but takes an ignored one, such as a
 // .env, as its to overwrite. The merge takes in the whole branch, so a file
-// outside into's folder counts as well.
-func replacesUntracked(ctx context.Context, into, span string) (string, error) {
-	prefix, err := repo(ctx, into)
-	if err != nil {
-		return "", err
-	}
+// outside into's folder counts as well. prefix is into's folder in its
+// repository, as repo says it.
+func replacesUntracked(ctx context.Context, into, prefix, span string) (string, error) {
 	// prefix ends in a slash after each folder, so the top is that many
 	// folders up from into, once a trailing separator is gone.
 	top := filepath.Clean(into)

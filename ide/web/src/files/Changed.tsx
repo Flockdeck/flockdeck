@@ -22,6 +22,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const merge = async () => {
     const mine = p.buffer.text;
     const conflicts = await app.buffers.merge(p.tabKey);
+    if (conflicts === "marked") return app.say("One of the versions already has conflict markers, so they cannot be merged here. Compare them instead");
     if (conflicts === undefined) return app.say("The two versions are too different to merge here. Compare them instead");
     if (conflicts === 0) app.say("Merged your unsaved text with the disk version. Check it, then save", { label: "Undo", run: () => app.buffers.replace(p.tabKey, mine) });
   };
