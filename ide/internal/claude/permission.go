@@ -454,6 +454,14 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 		case proto.WaitPlan:
 			d.UpdatedInput = r.input
 		case proto.WaitQuestion:
+			if len(p.Answers) > 0 {
+				input, ok := answeredAll(r.input, p.Answers)
+				if !ok {
+					return invalid("answer every question with its choices, or answer in the terminal")
+				}
+				d.UpdatedInput = input
+				break
+			}
 			choice := p.Choice
 			if p.Typed {
 				choice = ownAnswer(p.Choice)
@@ -519,6 +527,51 @@ func answered(input json.RawMessage, choice string, typed bool) (json.RawMessage
 	}
 	whole["answers"] = answers
 	b, err := json.Marshal(whole)
+	return b, err == nil
+}
+
+// multiSep joins a multi-select's labels in its answer, as Claude Code does.
+const multiSep = ", "
+
+// answeredAll is a question request's input with every question answered
+// from answers, by its text. A single-select takes one of its labels or the
+// person's own words; a multi-select one or more of its labels, joined by
+// multiSep. A question left out, or a label it does not have, is refused.
+func answeredAll(input json.RawMessage, answers map[string]string) (json.RawMessage, bool) {
+	var q struct {
+		Questions []struct {
+			Question    string   `json:"question"`
+			MultiSelect bool     `json:"multiSelect"`
+			Options     []option `json:"options"`
+		} `json:"questions"`
+	}
+	var whole map[string]json.RawMessage
+	if json.Unmarshal(input, &q) != nil || json.Unmarshal(input, &whole) != nil || len(q.Questions) == 0 || len(answers) != len(q.Questions) {
+		return nil, false
+	}
+	out := make(map[string]string, len(q.Questions))
+	for _, x := range q.Questions {
+		a, ok := answers[x.Question]
+		if !ok {
+			return nil, false
+		}
+		if x.MultiSelect {
+			for _, label := range strings.Split(a, multiSep) {
+				if !slices.Contains(x.Options, option{Label: label}) {
+					return nil, false
+				}
+			}
+		} else if a = ownAnswer(a); a == "" {
+			return nil, false
+		}
+		out[x.Question] = a
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, false
+	}
+	whole["answers"] = b
+	b, err = json.Marshal(whole)
 	return b, err == nil
 }
 
