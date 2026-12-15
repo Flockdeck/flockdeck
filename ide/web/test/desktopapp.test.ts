@@ -11,7 +11,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { accelerator, commandEvent, desktopMessages, menuActions } from "../src/app/desktop.ts";
 import { connectDesktop } from "../src/app/desktopBridge.ts";
 import { appNotifier, readSettings } from "../src/notify/notify.ts";
-import { leavingFor, openLink } from "../src/app/desktopPost.ts";
+import { leavingFor, openLink } from "../src/app/links.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 

@@ -4,7 +4,7 @@ import { useEffect } from "preact/hooks";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp } from "./ctx.ts";
 import { commandEvent, commandOf, desktopMessages, desktopPost, menuActions, notifyMessage, type Post } from "./desktop.ts";
-import { leavingFor, openLink } from "./desktopPost.ts";
+import { leavingFor, openLink } from "./links.ts";
 import { perform } from "./perform.ts";
 import { focusOf, shortcutAction } from "./shortcuts.ts";
 import { changedOn } from "../settings/keys.ts";
