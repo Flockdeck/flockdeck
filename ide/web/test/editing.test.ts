@@ -3,7 +3,7 @@ import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
+import { codeFolding, ensureSyntaxTree, foldable, foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { indentUnit } from "@codemirror/language";
 import { redo, undo, history } from "@codemirror/commands";
@@ -297,6 +297,8 @@ test("with a language server, extend selection takes the server's pieces, and th
 test("the sticky lines are the first lines of the blocks still open at the top, innermost kept", () => {
   const doc = ["class A {", "  m() {", "    if (x) {", "      a();", "    }", "    b();", "  }", "}"].join("\n");
   const state = EditorState.create({ doc, extensions: [javascript()] });
+  // The parser stops when its time is up; a slow run would leave blocks out.
+  ensureSyntaxTree(state, state.doc.length, 5000);
   assert.deepEqual(headersAt(state, 4), [1, 2, 3]);
   assert.deepEqual(headersAt(state, 6), [1, 2], "the if block has closed");
   assert.deepEqual(headersAt(state, 4, 2), [2, 3]);
