@@ -16,7 +16,7 @@ import { limitTitle, resetText } from "../src/limits/text.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, until } from "./dom.ts";
+import { button, isOff, mount, settled, until } from "./dom.ts";
 
 const local: Provider = { id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 };
 const service: Provider = { id: "svc", name: "Service", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "glm" };
@@ -90,6 +90,26 @@ test("a session that ran out asks before it moves: Continue on the provider pick
   await until(() => host.calls.some((c) => c.method === "sessions.moveTo"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.moveTo")!.params, { id: s.id, provider: "loc" });
   await until(() => host.sessions[0]!.provider === "loc" && host.sessions[0]!.movedFrom === "anthropic");
+});
+
+test("a local model not downloaded is got from the limit's notice, with its progress, and the session continues once it is ready", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  host.setProviderStatus({ id: local.id, state: "refused", code: "model_missing", reason: "the model is not downloaded" });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await until(() => view.root.textContent!.includes("Local: Not running: the model is not downloaded"));
+  assert.ok(isOff(button(view.root, "Continue on Local")), "it cannot start before the model is there");
+  await settled(() => button(view.root, "Download model").click());
+  await until(() => host.calls.some((c) => c.method === "providers.pull"));
+  host.setProviderStatus({ id: local.id, state: "downloading", completed: 2e9, total: 18e9 });
+  await until(() => /Local: Downloading the model/.test(view.root.textContent!) && /: \S+ \S+ of \S+ \S+/.test(view.root.textContent!));
+  assert.ok(isOff(button(view.root, "Continue on Local")));
+  host.setProviderStatus({ id: local.id, state: "stopped" });
+  await until(() => !isOff(button(view.root, "Continue on Local")));
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Download model"), false, "nothing is left to download");
+  await settled(() => button(view.root, "Continue on Local").click());
+  await until(() => host.sessions[0]!.provider === "loc");
 });
 
 test("once the limit resets, the sessions that moved off Anthropic are offered the way back", async (t) => {

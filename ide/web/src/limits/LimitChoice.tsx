@@ -11,6 +11,10 @@ import { OwnerButton } from "../app/owner.tsx";
 import { useProviders } from "../providers/state.ts";
 import { continueChoices } from "./model.ts";
 import { limitTitle } from "./text.ts";
+import { useProviderStatus } from "../providers/status.ts";
+import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
+import { DownloadButton } from "../providers/ProviderActions.tsx";
+import { needsDownload } from "../providers/setup.ts";
 
 export function LimitChoice(p: LimitNoticeProps) {
   const app = useApp();
@@ -23,7 +27,12 @@ export function LimitChoice(p: LimitNoticeProps) {
   if (s.state !== "limited" || waiting || app.watchOnly) return null;
   const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
   const to = chosen ?? first;
-  const name = list.find((x) => x.id === to)?.name;
+  const target = list.find((x) => x.id === to);
+  const name = target?.name;
+  // A local model not downloaded yet, or downloading, is got from here, not from Settings.
+  const st = useProviderStatus(target).value;
+  const download = needsDownload(st) || st?.state === "downloading";
+  const notYet = st?.state === "downloading" ? "Its model is still downloading" : needsDownload(st) ? "Download its model first" : undefined;
   return (
     <Banner tone="warning" title={limitTitle({ reason: s.limit?.reason, resetsAt: s.limit?.resetsAt })}>
       {list.length === 0 ? (
@@ -32,7 +41,9 @@ export function LimitChoice(p: LimitNoticeProps) {
         <span>Continue on another provider meanwhile? The session starts again there and resumes its conversation.</span>
       )}
       {list.length > 1 && <Select label="Continue on" value={to ?? ""} options={list.map((x) => ({ value: x.id, label: x.name }))} onInput={setChosen} />}
+      {target?.kind === "ollama" && <ProviderStatusLine provider={target} named />}
       <div class="actions">
+        {download && target && <DownloadButton provider={target} />}
         {list.length === 0 ? (
           <Button small variant="primary" onClick={add.open}>
             Add a provider
@@ -41,6 +52,7 @@ export function LimitChoice(p: LimitNoticeProps) {
           <OwnerButton
             small
             variant="primary"
+            disabledReason={notYet}
             busyLabel={moving.busy ? "Starting..." : undefined}
             onClick={() => void moving.run(() => app.transport.call("sessions.moveTo", { id: s.id, provider: to! }))}
           >
