@@ -29,6 +29,10 @@ Phone:
   minor 6; an older host says to update it.
 - A session's cards sit at the bottom of the screen, in reach of the
   thumb.
+- A merge from the branch screen that stops on conflicts opens the first
+  file over the branch, with Back to the branch.
+- The phone's first load goes from 60.0 to 53.6 KB compressed, as its
+  dialogs and notices load when first needed.
 
 After an update:
 
@@ -43,6 +47,8 @@ Worktrees and helpers:
   runs in, and opens Worktrees.
 - A predicted clash with the project folder's branch says to rebase
   the worktree onto it, not to merge one first.
+- A merge stopped on conflicts offers Ask to resolve and Abort merge on
+  its card, on the computer and the phone.
 
 ## v1.0.22 (15 December 2026)
 
