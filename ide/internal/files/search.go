@@ -18,6 +18,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -441,7 +442,9 @@ func (f *folderRoots) close() {
 // for anything a search leaves out. What is opened is looked at again, without
 // waiting on a FIFO, rather than asked about by name a second time.
 func readText(root *os.Root, name string) ([]byte, bool) {
-	if fi, err := root.Lstat(name); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+	// A file kept online only would be downloaded to be searched.
+	full := filepath.Join(root.Name(), name)
+	if fi, err := root.Lstat(name); err != nil || !diskfile.Regular(fi, full) || diskfile.OnlineOnly(fi) || fi.Size() > proto.MaxFileSize {
 		return nil, false
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|openNoWait, 0)
@@ -450,7 +453,7 @@ func readText(root *os.Root, name string) ([]byte, bool) {
 	}
 	defer f.Close()
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize || isStateFile(f) {
+	if err != nil || !diskfile.Regular(fi, full) || fi.Size() > proto.MaxFileSize || isStateFile(f) {
 		return nil, false
 	}
 	// Read into one buffer of the size the file says, and one byte more to

@@ -18,6 +18,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -351,7 +352,7 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() {
+	if !diskfile.Regular(fi, filepath.Join(root.Name(), c)) {
 		return nil, api.Errorf(proto.CodeInvalid, "that is not a file")
 	}
 	f, err := root.Open(c)

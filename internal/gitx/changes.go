@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/jmwri/flockdeck/internal/diskfile"
 )
 
 // maxCounted bounds how many files have their lines counted, whether the
@@ -182,7 +184,7 @@ func newFileDiff(path, full string, fi os.FileInfo) (text string, ok bool, err e
 			return "", false, err
 		}
 		return renderAsAddition(path, target, 0), true, nil
-	case fi.Mode().IsRegular():
+	case diskfile.Regular(fi, full):
 		// Only as much as the panel will show is read: a new file can be a
 		// gigabyte of generated output.
 		data, size, err := readCapped(full, maxDiffBytes+1)

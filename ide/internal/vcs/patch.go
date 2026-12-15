@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -174,7 +175,7 @@ func noLinkOnTheWay(dir, rel string) error {
 		if err != nil {
 			return gitFailed(err)
 		}
-		if !fi.Mode().IsRegular() && !fi.IsDir() {
+		if !diskfile.Regular(fi, at) && !fi.IsDir() {
 			return coded(proto.CodeInvalid, rel+" is reached through a link, or is not a plain file, so git does not change it")
 		}
 	}

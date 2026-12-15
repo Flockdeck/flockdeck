@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/radar"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -261,7 +262,7 @@ func nameTheirs(dir string, files []proto.ConflictFile, commit, branch string) {
 		}
 		name := filepath.FromSlash(f.Path)
 		info, err := root.Lstat(name)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > maxRename {
+		if err != nil || !diskfile.Regular(info, filepath.Join(root.Name(), name)) || info.Size() > maxRename {
 			continue
 		}
 		b, err := root.ReadFile(name)
