@@ -15,6 +15,7 @@ import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
 import { tagActions } from "./tagops.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -36,7 +37,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   const actions = !list || !picked ? [] : tag ? tagActions(app, base, tag) : picked.tag ? [] : branchActions(w, base, list, picked, close);
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
-      {refs.error && <ErrorText>{refs.error}</ErrorText>}
+      <ReadFailed load={refs} />
       {!list && !refs.error && <Loading text="Loading branches..." />}
       {list && (
         <>

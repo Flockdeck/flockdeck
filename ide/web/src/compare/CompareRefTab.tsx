@@ -1,7 +1,7 @@
 // A file at a branch or commit, on the left, beside the working copy, with
 // any unsaved text, on the right. The phone shows them in one column.
 import type { ComponentChildren } from "preact";
-import { Announce, Banner, Placeholder } from "../controls/index.ts";
+import { Announce, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
@@ -15,6 +15,7 @@ import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts";
 import { onFilesChanged } from "./follow.ts";
 import { visible } from "../app/text.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
   const app = useApp();
@@ -54,8 +55,8 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
   // stays on the branch pick while the comparison loads below it.
   const view = (): { said: string; node: ComponentChildren } => {
     if (!tab.ref) return { said: "", node: <Placeholder>Pick a branch to compare {name} with.</Placeholder> };
-    const error = at.error ?? disk.error;
-    if (error) return { said: "", node: <Banner tone="error" title={`Cannot compare ${name}`}>{error}</Banner> };
+    const failed = at.error ? at : disk.error ? disk : undefined;
+    if (failed) return { said: "", node: <ReadFailed load={failed} title={`Cannot compare ${name}`} /> };
     if (!at.value || !working) return { said: "", node: <Loading text="Opening..." /> };
     const c = compare(tab.path, tab.ref, at.value, working, top);
     if (c.kind === "note") return { said: c.note, node: <Placeholder>{c.note}</Placeholder> };

@@ -1,13 +1,14 @@
 // The roles table and the dialog that makes or changes one.
 import { useState } from "preact/hooks";
 import type { AgentRole } from "../../../../proto/ts/proto.ts";
-import { Button, Checkbox, Dialog, Input, TextArea, ErrorText } from "../../controls/index.ts";
+import { Button, Checkbox, Dialog, Input, TextArea } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RoleRunsOn, roleRuns } from "../../providers/RunsOn.tsx";
 import { useProviders } from "../../providers/state.ts";
+import { ReadFailed } from "../../app/ReadFailed.tsx";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 
@@ -79,7 +80,7 @@ export function Roles() {
   return (
     <>
       <b>Roles</b>
-      {list.error && <ErrorText>{list.error}</ErrorText>}
+      <ReadFailed load={list} />
       {!!roles?.length && (
         <table class="table">
           <thead>

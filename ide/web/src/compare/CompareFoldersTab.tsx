@@ -3,7 +3,7 @@
 // is one Tab stop: Up and Down move through the files, Enter opens one.
 import { useCallback, useRef } from "preact/hooks";
 import type { FolderEntry } from "../../../proto/ts/proto.ts";
-import { Banner, Placeholder } from "../controls/index.ts";
+import { Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
@@ -15,6 +15,7 @@ import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { byFolder, folderEntryTab, folderStateText } from "./model.ts";
 import { onFilesChanged } from "./follow.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareFolders" }> }) {
   const app = useApp();
@@ -25,7 +26,7 @@ export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareF
     { follow: (again) => [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.path, tab.with])] },
   );
   const [left, right] = [tab.path || "the project", tab.with || "the project"];
-  if (diff.error) return <Banner tone="error" title="Cannot compare the folders">{diff.error}</Banner>;
+  if (diff.error) return <ReadFailed load={diff} title="Cannot compare the folders" />;
   if (!diff.value) return <Loading text="Comparing..." />;
   const { entries, skipped, truncated } = diff.value;
   return (

@@ -1,6 +1,6 @@
 // The tracked files of the working tree that differ from a branch or commit,
 // each opening the file at it beside the working copy.
-import { Banner, Placeholder } from "../controls/index.ts";
+import { Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
@@ -11,6 +11,7 @@ import { ChangedFiles } from "../gitlog/ChangedFiles.tsx";
 import { refLabel } from "./model.ts";
 import { capital } from "../app/text.ts";
 import { onFilesChanged } from "./follow.ts";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 /** The files that differ between two commits, each opening with the older on the left. */
 export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareCommits" }> }) {
@@ -18,7 +19,7 @@ export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareC
   const open = useOpen();
   const { projectId } = useAppPick("projectId");
   const diff = useLoad(() => app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, from: tab.from }), [projectId, tab.checkout, tab.from, tab.ref]);
-  if (diff.error) return <Banner tone="error" title="Cannot compare the commits">{diff.error}</Banner>;
+  if (diff.error) return <ReadFailed load={diff} title="Cannot compare the commits" />;
   if (!diff.value) return <Loading text="Comparing..." />;
   const [older, newer] = [refLabel(tab.from), refLabel(tab.ref)];
   return (
@@ -57,7 +58,7 @@ export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree
   const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
   const body = () => {
     if (!tab.ref) return <Placeholder>Pick a branch to compare the working tree with.</Placeholder>;
-    if (diff.error) return <Banner tone="error" title="Cannot compare the working tree">{diff.error}</Banner>;
+    if (diff.error) return <ReadFailed load={diff} title="Cannot compare the working tree" />;
     if (!diff.value) return <Loading text="Comparing..." />;
     const ref = tab.ref;
     return (

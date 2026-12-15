@@ -14,6 +14,7 @@ import { QRCode } from "./QRCode.tsx";
 import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy, Loading } from "../app/bits.tsx";
+import { ReadFailed } from "../app/ReadFailed.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -34,7 +35,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
   const granting = remote?.granting;
   const worked = useLoad(() => granting!.target(app.transport, device!.id), [device?.id], { skip: !device || !granting });
   const target: Target | undefined = device && !remote ? { id: device.id, code: device.safetyCode, fingerprint: device.fingerprint } : worked.value;
-  const error = step.error ?? worked.error;
+  const error = step.error;
 
   const ready = grantReady({ needsCode: !!device, hasCode: !!target, ticked, needsPasskey: !!remote, hasProof: !!proof });
 
@@ -184,6 +185,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
           {error}
         </ErrorText>
       )}
+      <ReadFailed load={worked} />
       <p class="muted">
         This is logged. You can revoke the device in Devices.
       </p>

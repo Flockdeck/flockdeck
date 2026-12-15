@@ -13,6 +13,7 @@ import { setupURL } from "../../sessions/model.ts";
 import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { ownerOnly } from "../../devices/model.ts";
+import { ReadFailed } from "../../app/ReadFailed.tsx";
 
 /** When a saved key is used: sessions read their keys as they start. */
 export const keyTakesEffect = "Sessions started after you save use it. Running sessions keep the key they had until they restart.";
@@ -61,7 +62,6 @@ export function ClaudeSettings() {
   const keyList = useLoad(() => app.transport.call("keys.list", {}).then((r) => r.keys), [], { skip: app.watchOnly });
   const [status, keys] = [claude.value, keyList.value];
   const [adding, setAdding] = useState<{ replace?: Key }>();
-  const error = keyList.error ?? claude.error;
 
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
 
@@ -151,11 +151,7 @@ export function ClaudeSettings() {
         </OwnerButton>
       </div>
       <span class="muted">A key set here overrides a subscription sign-in. Keys are never shown again after saving.</span>
-      {error && (
-        <ErrorText>
-          {error}
-        </ErrorText>
-      )}
+      <ReadFailed load={keyList.error ? keyList : claude} />
       {adding && (
         <KeyDialog
           replace={adding.replace}

@@ -1,0 +1,46 @@
+// A view whose first read fails says why and offers Try again, rather than
+// an empty view that looks valid; Try again reads once more and shows it.
+import "./dom.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { h, type VNode } from "preact";
+import { deskController } from "./deskapp.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App } from "../src/app/ctx.ts";
+import type { Controller } from "../src/app/controller.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { GitLogTab } from "../src/gitlog/GitLog.tsx";
+import { StashesTab } from "../src/gitlog/Stashes.tsx";
+import { BranchesDialog } from "../src/gitlog/Branches.tsx";
+import { PushDialog } from "../src/changes/Push.tsx";
+import { button, mount, settled, until } from "./dom.ts";
+
+const hasButton = (root: HTMLElement, label: string) => [...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === label);
+
+const views: { name: string; method: string; view: () => VNode<any>; shown: string }[] = [
+  { name: "the git log", method: "vcs.log", view: () => h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } }), shown: "Return the failing field" },
+  { name: "the stashes", method: "vcs.stashes", view: () => h(StashesTab, { checkout: "" }), shown: "No stashes" },
+  { name: "the branches", method: "vcs.refs", view: () => h(BranchesDialog, { close: () => {} }), shown: "main" },
+  { name: "what a push sends", method: "vcs.pushPlan", view: () => h(PushDialog, { close: () => {} }), shown: "Push" },
+];
+
+for (const v of views) {
+  test(`${v.name}: a failed first read offers Try again, which reads again`, { timeout: 20000 }, async (t) => {
+    const host = new FakeHost();
+    host.addProject("orchard", "/work/orchard");
+    host.commits = [{ id: "3f9c1a2", parents: ["1"], author: "Claude", email: "", date: "2026-03-01T10:00:00Z", subject: "Return the failing field" }];
+    host.failing.add(v.method);
+    const app: Controller = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+    const view = await mount(h(App.Provider, { value: app }, v.view()));
+    t.after(() => view.unmount());
+    await until(() => hasButton(view.root, "Try again")).catch(() => assert.fail(`no Try again in: ${view.root.textContent}`));
+    assert.match(view.root.textContent!, /The machine is busy/);
+    host.failing.delete(v.method);
+    await settled(() => button(view.root, "Try again").click());
+    await until(() => !hasButton(view.root, "Try again")).catch(() => assert.fail(`still: ${view.root.textContent}`));
+    assert.ok(view.root.textContent!.includes(v.shown), view.root.textContent!);
+  });
+}
