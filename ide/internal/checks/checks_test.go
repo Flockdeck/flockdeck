@@ -254,17 +254,22 @@ func TestTheMergeGateHoldsBackAFailedOrRunningCheck(t *testing.T) {
 		t.Error("merged with a failed check")
 	}
 
-	slow := `sleep 3`
+	// The check runs until the test lets it end, by making release.flag in the
+	// checkout. A timed one ended before the gate was read on a slow runner.
+	slow := `until [ -e release.flag ]; do sleep 0.05; done`
 	if runtime.GOOS == "windows" {
-		slow = `ping -n 4 127.0.0.1 >nul`
+		slow = `for /l %i in (0,0,1) do @if exist release.flag (exit) else (ping -n 1 127.0.0.1 >nul)`
 	}
 	r, main, side, s = gated(t, `{"checks":[{"name":"slow","command":"`+slow+`"}]}`, func(*Runner, string) {})
+	// Let go however the test ends, so the check does not outlive it.
+	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(side, "release.flag"), nil, 0o600) })
 	if s.Blocked != "slow is still running." {
 		t.Errorf("while a check runs: blocked %q", s.Blocked)
 	}
 	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil {
 		t.Error("merged while a check ran")
 	}
+	write(t, side, "release.flag", "")
 	finished(t, r, side)
 }
 
