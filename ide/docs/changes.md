@@ -8,6 +8,50 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.32 (15 December 2026)
+
+Search:
+
+- Git's actions, found by their synonyms too (save, sync, history,
+  switch).
+- Actions that cannot run now are dimmed, with why.
+- The last 20 actions chosen come first.
+- Keyboard shortcuts lists every key, Find in terminal among them.
+
+Git repositories:
+
+- Create a git repository in Changes and the phone's Review (protocol
+  minor 12).
+- Worktrees in a folder without git says what it needs, not git's
+  error.
+- With nothing committed, a new session works in the project folder
+  and says why.
+- A repository a stopped git left locked offers Unlock, for an Owner,
+  when no git is running (protocol minor 13).
+- A full disk gives a plain message.
+- git's "Permission denied" names the path and says to check its
+  permissions.
+- Configuration edits are seen at once, not after a 2 s cache.
+
+Sessions:
+
+- New session's first message and Ask for changes survive a restart.
+- A session on screen that waits or finishes is told to screen
+  readers, with no notice.
+- A helper's turn end is told and pushed only if it is still finished
+  20 s later, and taken back if it works again: 15 notices and pushes
+  instead of 40 for five helpers over an hour.
+- A finished helper is no longer reported as changing no files on a
+  busy machine: each git run reading its changes has its own limit,
+  not one shared 3 s.
+
+Performance:
+
+- Later pages of a long conversation in 30 ms instead of about 300.
+- Transcript search parses only lines that may match.
+- Windows share one worktree list read.
+- Repeat forecasts run 5 merge-trees instead of 50.
+
 ## v1.0.31 (15 December 2026)
 
 Commits:
