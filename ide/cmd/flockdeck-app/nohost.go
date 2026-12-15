@@ -13,7 +13,7 @@ func noHostPage(err error, retrying bool) string {
 	}
 	return `<!doctype html><title>Flockdeck</title>` +
 		`<body style="margin:0;padding:32px;background:#17181b;color:#e6e6e6;font:14px/1.5 system-ui,sans-serif">` +
-		`<h1 style="font-size:18px;font-weight:600;margin:0 0 12px">Flockdeck's host did not start</h1>` +
+		`<h1 style="font-size:18px;font-weight:600;margin:0 0 12px">Flockdeck did not start</h1>` +
 		`<p style="margin:0 0 12px">` + html.EscapeString(err.Error()) + `</p>` +
 		`<p style="margin:0;color:#a0a0a8">` + next + `</p>`
 }
