@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/internal/redact/redacttest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -74,6 +75,19 @@ func TestServeRefusesOtherAddresses(t *testing.T) {
 			t.Errorf("%s was accepted", addr)
 		}
 	}
+}
+
+// What serve says on stderr is redacted, as a Linux service keeps it in
+// the journal: an address refused is named back without the secret in it.
+func TestServeSaysNoSecretOnStderr(t *testing.T) {
+	var stderr strings.Builder
+	if code := run(context.Background(), []string{"serve", "--addr", "password=hunter2hunter2:0"}, nil, io.Discard, &stderr); code == 0 {
+		t.Fatal("serve took the address")
+	}
+	if !strings.Contains(stderr.String(), "loopback") {
+		t.Fatalf("stderr: %q", stderr.String())
+	}
+	redacttest.Leaked(t, stderr.String())
 }
 
 // Only a port that is in use gets the advice to pick another; an address

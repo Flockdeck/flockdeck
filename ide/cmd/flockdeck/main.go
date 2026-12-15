@@ -40,6 +40,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
 	"github.com/jmwri/flockdeck/ide/internal/provider/ollama"
 	"github.com/jmwri/flockdeck/ide/internal/push"
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
@@ -189,6 +190,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if fs.NArg() > 0 {
 		return usageError(stderr, "serve", fmt.Sprintf("serve takes no argument %q", fs.Arg(0))), nil
 	}
+	// What the host says on stderr is kept where others may read it, in the
+	// journal of a Linux service say, so it is redacted as the log file is.
+	stderr = redact.Writer(stderr)
 	fail := func(err error) (int, func() error) {
 		sayError(stderr, err)
 		return 1, nil

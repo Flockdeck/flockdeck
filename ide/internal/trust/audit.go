@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -150,6 +151,9 @@ func (a *Audit) Close() {
 
 func (a *Audit) writeLocked(e Entry) {
 	e.Time = time.Now().UTC().Format(time.RFC3339)
+	// A target names what was done to: a device, a branch, a folder. It is
+	// redacted all the same, as the log is downloaded to be looked at.
+	e.Target = redact.Text(e.Target)
 	line, err := json.Marshal(e)
 	if err != nil {
 		a.log.Printf("trust: audit: %v", err)

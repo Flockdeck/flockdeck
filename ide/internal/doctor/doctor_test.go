@@ -3,6 +3,7 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/redact/redacttest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -350,4 +352,18 @@ func TestSignedOutWithAProjectKeyWarnsAndNamesTheProjects(t *testing.T) {
 	w.keyed = nil
 	expect(t, Claude{Code: fakeClaude{Installed: true, Version: "2.1.300", SignedIn: no()}, Keys: w}.Run(context.Background()),
 		[]line{{proto.DoctorOK, "2.1.300"}, {proto.DoctorFail, "signed out"}})
+}
+
+// A check's detail is often a program's error, which may hold a secret; the
+// report, sent to support, holds none.
+func TestTheReportHoldsNoSecret(t *testing.T) {
+	for _, secret := range redacttest.Secrets {
+		s := healthy()
+		s.Git = fakeGit{err: errors.New(secret.Line)}
+		var text strings.Builder
+		for _, l := range Examine(context.Background(), "v1.0.13", s).Checks {
+			text.WriteString(l.Detail + "\n" + l.Fix + "\n")
+		}
+		redacttest.Leaked(t, text.String())
+	}
 }
