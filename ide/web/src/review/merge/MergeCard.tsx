@@ -20,6 +20,7 @@ import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
 import { setMembers, setOthers, setText } from "../../trees/model.ts";
 import { MergeSet } from "./MergeSet.tsx";
+import { isMergeKey } from "./keys.ts";
 import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -31,9 +32,6 @@ export const mergeStateText = (blocked: string | undefined, warning: string | un
 /** Where a project keeps whether a merge removes its worktree after. */
 export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
 
-/** Ctrl+Enter, or Cmd+Enter on a Mac. */
-export const isMergeKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }, mac: boolean) =>
-  e.key === "Enter" && !e.altKey && !e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 
 
 /** mergeKey: Ctrl+Enter anywhere on the page holding the card opens the merge's confirmation. */
