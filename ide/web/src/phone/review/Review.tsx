@@ -1,5 +1,6 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
+import { SubjectHint } from "../../changes/SubjectHint.tsx";
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
@@ -380,6 +381,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
               onInput={(e) => app.store.set({ commitMessage: e.currentTarget.value })}
             />
           )}
+          {committing && <SubjectHint message={commitMessage} />}
           {app.buffers.dirty().length > 0 && <p class="muted">Unsaved edits are not committed.</p>}
           <div class="phone-actions phone-git">
             <Button

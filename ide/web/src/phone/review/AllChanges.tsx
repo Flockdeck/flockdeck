@@ -1,6 +1,7 @@
 // The phone's Changes for every repository of a project folder that holds
 // several: a group for each, as on the desk, with one commit message for
 // them all and Pull and Push of each repository that has something to do.
+import { SubjectHint } from "../../changes/SubjectHint.tsx";
 import { useEffect, useState } from "preact/hooks";
 import type { DiffResult } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Placeholder } from "../../controls/index.ts";
@@ -112,6 +113,7 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
             value={x.message}
             onInput={(e) => app.store.set({ commitMessage: e.currentTarget.value })}
           />
+          <SubjectHint message={x.message} />
           <div class="phone-actions phone-git">
             <Button
               variant="primary"
