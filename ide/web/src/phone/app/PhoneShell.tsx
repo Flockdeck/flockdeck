@@ -22,8 +22,6 @@ import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName, editedPath, stateLine, waitingCount } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
-import { LimitNotice } from "../../limits/LimitNotice.tsx";
-import { StuckNotice } from "../../sessions/StuckNotice.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
@@ -77,6 +75,9 @@ const Toast = lazy<Parameters<typeof import("../../app/Overlays.tsx").Toast>[0] 
 const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
 const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
 const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
+// Shown over an open session only, which waits for its terminal's code anyway.
+const LimitNotice = lazy(() => import("../../limits/LimitNotice.tsx").then((m) => m.LimitNotice), "");
+const StuckNotice = lazy(() => import("../../sessions/StuckNotice.tsx").then((m) => m.StuckNotice), "");
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
