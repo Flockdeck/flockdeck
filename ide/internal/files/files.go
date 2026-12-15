@@ -162,9 +162,8 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 	parts := strings.Split(filepath.ToSlash(c), "/")
 	done := "."
 	for hops := 0; len(parts) > 0; {
-		next := filepath.Join(done, parts[0])
+		next, fi, err := lstatStored(root, done, parts[0])
 		parts = parts[1:]
-		fi, err := root.Lstat(next)
 		var to string
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -335,7 +334,7 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 				res.Truncated = true
 				break
 			}
-			e := proto.Entry{Name: d.Name(), Kind: proto.KindFile}
+			e := proto.Entry{Name: shown(d.Name()), Kind: proto.KindFile}
 			switch {
 			case d.Type()&fs.ModeSymlink != 0:
 				e.Kind = proto.KindSymlink

@@ -359,7 +359,7 @@ func searchIn(ctx context.Context, dir string, q Query, w io.Writer, inRepo bool
 					from = g[2*q.Group]
 				}
 			}
-			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
+			hit := proto.SearchHit{Path: shown(p), Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
 			if err := enc.Encode(hit); err != nil {
 				return true, err
 			}

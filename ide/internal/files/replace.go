@@ -151,7 +151,7 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 	total := 0
 	var tooLarge error
 	err = eachTextFile(ctx, dir, x.in(nil), func(p string, data []byte) (bool, error) {
-		f := proto.ReplaceFile{Path: p, Version: Version(data)}
+		f := proto.ReplaceFile{Path: shown(p), Version: Version(data)}
 		n := 0
 		eachLine(data, func(line, _ []byte) {
 			n++
