@@ -138,7 +138,6 @@ func TestARefusedCommitOfWhatIsStagedLeavesTheIndexAsItWas(t *testing.T) {
 //
 // Not parallel: it sets stopAt, which the parallel tests run past after it.
 func TestACommitOfWhatIsStagedStoppedMidwayLeavesAnIndexThatAgrees(t *testing.T) {
-	type stop struct{}
 	for _, step := range []string{"staged", "committed"} {
 		t.Run(step, func(t *testing.T) {
 			work, _ := repos(t)
@@ -150,20 +149,7 @@ func TestACommitOfWhatIsStagedStoppedMidwayLeavesAnIndexThatAgrees(t *testing.T)
 			}
 			write(t, work, "whole.txt", "two\n")
 			head := git(t, work, "rev-parse", "HEAD")
-			stopAt = func(at string) {
-				if at == step {
-					panic(stop{})
-				}
-			}
-			t.Cleanup(func() { stopAt = func(string) {} })
-			func() {
-				defer func() {
-					if _, ok := recover().(stop); !ok {
-						t.Fatalf("the commit did not reach %s", step)
-					}
-				}()
-				_, _ = CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "stopped", "", false)
-			}()
+			stopMidway(t, step, func() { _, _ = CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "stopped", "", false) })
 			moved := git(t, work, "rev-parse", "HEAD") != head
 			if moved != (step == "committed") {
 				t.Fatalf("stopped at %s, the branch moved: %t", step, moved)

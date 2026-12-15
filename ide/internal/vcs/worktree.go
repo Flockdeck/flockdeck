@@ -29,10 +29,18 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 		return "", gitFailed(err)
 	}
 	path := gitx.DefaultWorktreePath(root, branch)
+	if err := markPending(root, path); err != nil {
+		return "", err
+	}
+	// Not deferred: a host stopped on the way must leave the record.
+	stopAt("pending")
 	if err := gitx.AddNewBranch(root, path, branch); err != nil {
+		dropPending(root, path)
 		return "", gitFailed(err)
 	}
+	stopAt("added")
 	markMade(path)
+	dropPending(root, path)
 	return path, nil
 }
 
@@ -50,14 +58,18 @@ func markMade(path string) {
 	}
 }
 
-// madeByFlockdeck says whether the worktree at path is one Flockdeck made.
+// madeByFlockdeck says whether the worktree at path, which git lists, is one
+// Flockdeck made: marked, or recorded as pending by a host stopped before
+// it could mark it.
 func madeByFlockdeck(path string) bool {
 	dir, ok := gitx.GitDirFile(path)
 	if !ok {
 		return false
 	}
-	_, err := os.Lstat(filepath.Join(dir, madeMark))
-	return err == nil
+	if _, err := os.Lstat(filepath.Join(dir, madeMark)); err == nil {
+		return true
+	}
+	return madeWhilePending(path)
 }
 
 // SetMember is the worktree of repository repo, a path from the project
@@ -105,6 +117,15 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 	set := gitx.DefaultWorktreePath(root, branch)
 	member := func(i int) string { return SetMember(set, repos[i]) }
 	for i, dir := range dirs {
+		if err := markPending(dir, member(i)); err != nil {
+			dropPendings(dirs[:i], member)
+			return "", inRepo(repos[i], err)
+		}
+	}
+	for i, dir := range dirs {
+		if i > 0 {
+			stopAt("member")
+		}
 		if err := gitx.AddNewBranch(dir, member(i), branch); err != nil {
 			// Undone whatever happens to the call: a client that hangs up
 			// now would leave the branches, and the name refused.
@@ -117,6 +138,7 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 				removeEmpty(set, member(j))
 			}
 			removeEmpty(set, member(i))
+			dropPendings(dirs, member)
 			failed := inRepo(repos[i], gitFailed(err))
 			if e, ok := errors.AsType[*proto.Error](failed); ok && len(left) > 0 {
 				it := "it holds only the new checkout: delete it"
@@ -131,7 +153,17 @@ func NewWorktreeSet(ctx context.Context, root string, repos []string, branch str
 	for i := range dirs {
 		markMade(member(i))
 	}
+	dropPendings(dirs, member)
 	return set, nil
+}
+
+// dropPendings drops the pending record of each member of a set, of the
+// repository at dirs[i]. Not deferred: a host stopped on the way must leave
+// them.
+func dropPendings(dirs []string, member func(int) string) {
+	for i, dir := range dirs {
+		dropPending(dir, member(i))
+	}
 }
 
 // undoMember takes away a worktree of a set being made, at path, of the
