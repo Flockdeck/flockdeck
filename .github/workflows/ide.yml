@@ -86,6 +86,10 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+      # After Client, which writes the built client the Go tests list.
+      - name: Stable file times
+        if: steps.changes.outputs.code == 'true'
+        run: sh .github/scripts/stable-mtimes.sh
       - name: Host
         if: steps.changes.outputs.code == 'true'
         run: |
@@ -168,6 +172,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      # After Client, which writes the built client the Go tests list.
+      - name: Stable file times
+        if: steps.changes.outputs.code == 'true'
+        run: sh .github/scripts/stable-mtimes.sh
       # Windows runs this in 11 to 23 minutes. ide/internal/vcs and
       # internal/gitx are the longest packages, with no single slow test: they
       # start git hundreds of times. vcs took 10 to 11 minutes on a desktop
