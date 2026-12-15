@@ -691,16 +691,24 @@ export class Controller {
 
   // Sessions changed while a list read is on its way, one map for each read.
   #changedDuringList = new Set<Map<string, Session>>();
+  // List reads in the order they were asked, and the latest one shown.
+  #listsAsked = 0;
+  #listShown = 0;
 
   /** Reads the list again. A session that changed while the read was on its
    * way keeps the change: the host may have read the list before it, and its
-   * answer comes after the event. */
+   * answer comes after the event. Answers can also come out of order, as a
+   * patched one is checked before it is used: one older than the list shown
+   * is left. */
   async loadSessions(): Promise<void> {
     const changed = new Map<string, Session>();
     this.#changedDuringList.add(changed);
+    const asked = ++this.#listsAsked;
     try {
       await this.attempt(async () => {
         const { sessions } = await this.transport.call("sessions.list", {});
+        if (asked < this.#listShown) return;
+        this.#listShown = asked;
         const listed = sessions.map((s) => changed.get(s.id) ?? s);
         const missed = [...changed.values()].filter((s) => !sessions.some((x) => x.id === s.id));
         this.store.set({ sessions: [...listed, ...missed] });

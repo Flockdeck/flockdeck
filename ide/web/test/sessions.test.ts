@@ -465,3 +465,34 @@ test("a session that starts while the list is read again stays listed", async ()
   assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Moves", "Later"]);
   app.dispose();
 });
+
+// Two reads of the list can be answered out of order: a patched answer is
+// checked before it is used, and one the same as before is not. The list
+// read first, which still has a session that has since ended, must not
+// replace the newer one.
+test("a list read before a session ended does not bring it back when its answer comes last", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Stays", { state: "working" });
+  const ends = host.addSession(p.id, "Ends", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  let first = true;
+  const call = app.transport.call.bind(app.transport);
+  (app.transport as { call: typeof call }).call = ((method: string, params: unknown) => {
+    const answer = call(method as never, params as never);
+    if (method !== "sessions.list" || !first) return answer;
+    first = false;
+    return answer.then(async (r) => (await held, r));
+  }) as typeof call;
+  const reading = app.loadSessions();
+  await settle();
+  await app.transport.call("sessions.end", { id: ends.id });
+  await settle();
+  release();
+  await reading;
+  assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Stays"]);
+  app.dispose();
+});
