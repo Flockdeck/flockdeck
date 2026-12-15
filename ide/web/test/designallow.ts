@@ -33,7 +33,6 @@ export const allowedDesign: string[] = [
   "phone/cards/cards.css font 12px",
   "phone/cards/cards.css font 18px",
   "phone/cards/cards.css min-width 61px",
-  "phone/review/review.css max-height 260px",
   "phone/review/review.css min-height 55px",
   "phone/review/review.css min-width 59px",
   "phone/sessions/sessions.css min-height 55px",

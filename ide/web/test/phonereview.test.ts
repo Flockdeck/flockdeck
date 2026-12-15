@@ -215,3 +215,14 @@ test("added to the home screen, the page has icons the phone can shape and that 
   // The dark page runs under the status bar, as phone.css pads for.
   assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
 });
+
+test("a long diff on the phone is read with the page's scroll: lines wrap, no box scrolls inside, and its file's row stays on top", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const css = readFileSync(join(process.cwd(), "src", "phone", "review", "review.css"), "utf8");
+  const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
+  const diff = rule(".phone-diff");
+  assert.match(diff, /white-space: pre-wrap/);
+  assert.doesNotMatch(diff, /max-height|overflow: auto/);
+  assert.match(rule("div.phone-change"), /position: sticky/);
+});
