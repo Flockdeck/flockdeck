@@ -8,6 +8,84 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.36 (15 December 2026)
+
+Views:
+
+- A view whose first read fails says why, and offers Try again where
+  reading again can help.
+- A read with no answer after 10 s says "Still waiting for the
+  machine." and offers Try again, without cutting the read off.
+- Team says when it cannot read what was returned to a helper.
+- On the phone, the devices list and Review's file changes show a
+  failed read with Try again.
+- The phone's Queue, pairing's safety code and a manager are
+  explained where they first appear; Options says "your settings".
+- Git views in a folder without git offer Create a git repository.
+- Branches without a filter say "No remote branches." and "No tags.";
+  empty filters offer Clear filter or Show all sessions.
+- "Retry" is now "Try again" everywhere.
+
+Team:
+
+- A finished helper's tab says its answer went back to the manager,
+  and offers Review its branch.
+- The Team tool's summary has Show in Team.
+- Review's empty Checks explains a check and offers Create checks.json,
+  which makes the file in the project folder.
+- The spawn question says when a helper works on its manager's files.
+
+Undo:
+
+- Deleting a file offers Undo from local history; the question no
+  longer says only committed files can be restored.
+- Deleting a branch offers Undo, and a merged branch no longer asks.
+- A reset offers Undo, which moves the branch back.
+- Dropping a stash and deleting a local tag offer Undo (protocol minor
+  19); deleting a tag on the remote is its own item and still asks.
+- Deleting a shelf and revoking a device say plainly that they cannot
+  be undone.
+
+Accessibility:
+
+- Closing a tab with Delete leaves the focus on the next tab.
+- Dismissing a notice or toast, or deleting a bookmark, breakpoint or
+  watch row, moves the focus to the nearest control left.
+- Keyboard shortcuts names Shift+F10 or the Menu key, the tab strip's
+  arrows, and Delete for tabs and bookmarks.
+- A screen reader reads a session's state once.
+
+Fixes:
+
+- Taking a hunk, saving an attachment, a status poll with a large git
+  config file, and reading a stored history version no longer load a
+  whole file of any size into memory.
+- On Windows, an update stopped between its two renames is finished,
+  or the old program put back, on the next start.
+- A commit stopped partway no longer leaves a file staged back to its
+  old content.
+- A worktree Flockdeck stopped while creating is still Flockdeck's, and
+  discards as usual.
+- The main folder's git log and stashes refresh after a commit, stash
+  or drop.
+- A clock set forward and back deletes no discarded work or local
+  history; something past its age goes only after two checks 12 hours
+  apart.
+- Waking from sleep marks no session stuck, and a usage limit that
+  reset during sleep ends on waking.
+- On macOS, a file with a decomposed accented name is listed as git
+  names it.
+- On Windows, a device name such as CON or NUL is refused as one.
+- A device announcing a large message no longer reserves 1 MB for it;
+  memory grows with what arrives.
+
+Performance:
+
+- The desktop window's first load is 141.5 to 134.1 KB compressed.
+- In a repository of 100,000 files and 5,000 branches: the tree's
+  first level 4.7 s to 18 ms, branches 2.1 s to 0.3 s, find in files
+  32.6 s to 2.2 s, and the worktree forecast finishes.
+
 ## v1.0.35 (15 December 2026)
 
 Search:
