@@ -26,6 +26,24 @@ Starting up:
 - The local window retries its host at 0.25, 0.5 and 1 s after a
   restart, not 1, 2 and 4 s.
 
+Errors:
+
+- Host faults say "Something went wrong on <machine>. Try again." and
+  where the log has the error, across files, search, sessions, git,
+  review, settings, pairing and the debugger; a Watch device's refusal
+  says it needs an Owner device.
+
+Fixes:
+
+- GIT_DIR, GIT_WORK_TREE and GIT_COMMON_DIR from the host's own
+  environment no longer send its git to another repository.
+
+Security:
+
+- A connection with no hello within 30 s is closed, and a stream opened
+  as its connection ends no longer holds it (protocol minor 9).
+- Windows file names with < > " | ? * or control characters are refused.
+
 ## v1.0.28 (15 December 2026)
 
 Permission mode:
