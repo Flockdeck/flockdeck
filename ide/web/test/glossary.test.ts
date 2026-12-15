@@ -10,23 +10,26 @@ const src = join(process.cwd(), "src");
 const skip = /(^|[\\/])(fake[a-z]*|demo)\.ts$/;
 const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !skip.test(f));
 
-/** The text of a file's string literals and JSX text, comments left out. */
+/**
+ * The text of a file's string literals and JSX text, comments left out, and
+ * Settings' search aliases: words someone may type, as "host log", not words
+ * the window says.
+ */
 function shownText(code: string): string[] {
-  const bare = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const bare = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/^\s*aliases: .*$/gm, "");
   return [...bare.matchAll(/"([^"\n]*)"|`([^`]*)`|>([^<>{}\n]+)</g)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
 }
 
 test("no product text calls the machine the host or this computer", () => {
-  const wrong = /\b(the host|the host's|on the host|Host log|this computer|the computer)\b/;
+  const wrong = /\b(the host|the host's|on the host|Host log|this computer|the computer|Flockdeck host|Flockdeck's host)\b/i;
   const found = files.flatMap((f) => shownText(readFileSync(join(src, f), "utf8")).filter((t) => wrong.test(t)).map((t) => `${f}: ${t.trim().slice(0, 80)}`));
   // The host's own refusal, matched as it words it.
-  // A search word for Remote access is what someone might type, not what the window says.
-  assert.deepEqual(found.filter((x) => !x.includes("this can only be done on this computer") && !x.includes("away from the computer")), []);
+  assert.deepEqual(found.filter((x) => !x.includes("this can only be done on this computer")), []);
 });
 
 test("the glossary lists each word with the ones it replaces", () => {
   const glossary = readFileSync(join(src, "app", "glossary.md"), "utf8");
-  for (const row of ["| The computer Flockdeck runs on | machine, or its name | host, computer, desktop |", "| Stopping a session for good | End | Stop, Close, Kill |", "| Doing a failed read or connection once more | Try again | Retry |", "| A device that may only look | Watch | viewer, read-only |", "| A session's briefing, and whether it may start helpers | role | agent type, persona |"]) assert.ok(glossary.includes(row), row);
+  for (const row of ["| The computer Flockdeck runs on | machine, or its name | host, computer, desktop |", "| A machine on your Flockdeck account, as remote access lists it | desktop (Desktops, This desktop) | computer |", "| Stopping a session for good | End | Stop, Close, Kill |", "| Doing a failed read or connection once more | Try again | Retry |", "| A device that may only look | Watch | viewer, read-only |", "| A session's briefing, and whether it may start helpers | role | agent type, persona |"]) assert.ok(glossary.includes(row), row);
 });
 
 test("no button says Retry: the glossary's word is Try again", () => {

@@ -133,7 +133,7 @@ export function Updates() {
 
       {local && (
         <>
-          <h3>This computer</h3>
+          <h3>This machine</h3>
           <Row label="Detach">
             <Button
               small
