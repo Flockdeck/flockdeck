@@ -28,9 +28,10 @@ import (
 //   - 8: push.showing's Focused, a window with the focus holding pushes.
 //   - 9: a connection with no successful hello 30 seconds after it
 //     opened is closed.
+//   - 10: Session's Writes, the files it changed last and when.
 const (
 	Major = 1
-	Minor = 9
+	Minor = 10
 )
 
 // How a local client connects.

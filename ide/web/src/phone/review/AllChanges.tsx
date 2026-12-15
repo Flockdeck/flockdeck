@@ -115,7 +115,7 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
             onInput={(e) => app.store.set({ commitMessage: e.currentTarget.value })}
           />
           <SubjectHint message={x.message} />
-          <Writers />
+          <Writers folder={app.state.checkout} checked={x.checked.map((c) => c.key)} />
           <div class="phone-actions phone-git">
             <Button
               variant="primary"

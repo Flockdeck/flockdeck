@@ -385,7 +385,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
             />
           )}
           {committing && <SubjectHint message={commitMessage} />}
-          {committing && <Writers />}
+          {committing && <Writers folder={checkout} checked={checked.map((c) => c.path)} />}
           {app.buffers.dirty().length > 0 && <p class="muted">Unsaved edits are not committed.</p>}
           <div class="phone-actions phone-git">
             <Button

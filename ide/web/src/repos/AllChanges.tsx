@@ -113,7 +113,7 @@ export function AllChanges(p: { header: ComponentChildren }) {
           }}
         />
         <SubjectHint message={x.message} />
-        <Writers />
+        <Writers folder={app.state.checkout} checked={x.checked.map((c) => c.key)} />
         <div class="commit-options">
           <button
             type="button"

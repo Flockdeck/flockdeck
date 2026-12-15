@@ -8,9 +8,10 @@ import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { commitBlocked, noChangesText } from "../src/changes/git.ts";
-import type { StatusResult } from "../../proto/ts/proto.ts";
+import type { Session, StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { subjectFits, subjectHint } from "../src/changes/SubjectHint.tsx";
+import { recentWrite, writersText } from "../src/changes/Writers.tsx";
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
 
@@ -281,4 +282,37 @@ test("the commit box says when a session is working in the same checkout, and no
   assert.equal(said(), "Fix login is working in this checkout. A file being written now would be committed half done: check the diff, or commit once it stops.");
   await settled(() => x.host.setSession(here.id, { state: "waiting" }));
   await until(() => !said());
+  // Waiting, it wrote a.txt a moment ago, which is checked.
+  x.host.changes.set(x.p.id, [{ path: "a.txt", index: " ", worktree: "M", conflict: false }]);
+  await settled(() => x.app.refreshStatus());
+  await settled(() => x.host.setSession(here.id, { writes: [{ path: "a.txt", at: new Date(Date.now() - 5000).toISOString() }] }));
+  await until(() => !!said());
+  assert.match(said()!, /^Fix login wrote a\.txt \d+ s ago\. Check the diff to see that it is finished\.$/);
+  await settled(() => x.app.store.set({ unchecked: new Set(["a.txt"]) }));
+  await until(() => !said());
+});
+
+test("the commit box names a session that wrote a checked file in the last few minutes, even once it stops", () => {
+  const now = Date.parse("2026-12-15T10:05:00Z");
+  const at = (s: number) => new Date(now - s * 1000).toISOString();
+  const session = (name: string, more: Partial<Session>): Session =>
+    ({ id: name, conversationId: "", projectId: "p", checkout: "", name, state: "idle", stateSince: "", background: 0, startedBy: "user", launchId: "l", ...more }) as Session;
+  const place = { projectId: "p", folder: "", root: "/o", checked: ["src/a.ts", "src/b.ts"] };
+  // Newest first, as the host sends them.
+  const api = session("api", { writes: [{ path: "src/c.ts", at: at(10) }, { path: "src/a.ts", at: at(40) }] });
+  assert.equal(writersText([api], place, now), "api wrote src/a.ts 40 s ago. Check the diff to see that it is finished.");
+  assert.equal(writersText([api], { ...place, checked: ["src/c.ts", "src/a.ts"] }, now), "api wrote src/c.ts and 1 other checked file 10 s ago. Check the diff to see that it is finished.");
+  assert.equal(writersText([api], { ...place, checked: ["src/b.ts"] }, now), undefined, "a file not checked is not named");
+  assert.equal(writersText([api], place, now + recentWrite), undefined, "a write five minutes old is not named");
+  assert.equal(writersText([{ ...api, checkout: "/o-tree" }], place, now), undefined, "a session in another worktree");
+  assert.equal(writersText([{ ...api, projectId: "q" }], place, now), undefined);
+  assert.equal(
+    writersText([{ ...api, state: "working" }], place, now),
+    "api is working in this checkout, and wrote src/a.ts 40 s ago. A file being written now would be committed half done: check the diff, or commit once it stops.",
+  );
+  // A repository in a project folder that holds several: the session names paths in the folder.
+  const multi = session("web", { writes: [{ path: "web/src/a.ts", at: at(90) }] });
+  assert.equal(writersText([multi], { ...place, folder: "/o/web", checked: ["src/a.ts"] }, now), "web wrote src/a.ts 2 min ago. Check the diff to see that it is finished.");
+  // An older host sends no writes: a working session is still named.
+  assert.match(writersText([session("old", { state: "working" })], place, now)!, /^old is working in this checkout\. /);
 });

@@ -311,7 +311,7 @@ export function ChangesTool() {
           }}
         />
         <SubjectHint message={message} />
-        <Writers />
+        <Writers folder={checkout} checked={checked.map((c) => c.path)} />
         <div class="commit-options">
           <Checkbox
             label="Amend last commit"
