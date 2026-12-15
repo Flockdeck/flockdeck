@@ -40,6 +40,8 @@ Local models:
 - A session's own model is checked and loaded; a busy server refuses a
   second model, and a missing one points to ollama pull.
 - Move back moves only sessions between turns.
+- A model download says how long it has left, and KV cache type has
+  a hint.
 
 Fixes:
 
