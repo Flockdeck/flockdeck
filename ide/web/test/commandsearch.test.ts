@@ -187,3 +187,19 @@ test("every action with a key is in the command box under its name, with its key
   await type("Keyboard shortcuts");
   assert.ok(rows().some((r) => r.includes("Keyboard shortcuts") && r.includes("F1")));
 });
+
+test("Help lists every key the window answers: the key table's, F1 and F6, and Go to line in the desktop app", async () => {
+  const { shortcuts } = await import("../src/app/HelpDialog.tsx");
+  const { shortcutList, bindingOf, comboLabel } = await import("../src/settings/model.ts");
+  const { goToLineKey } = await import("../src/app/shortcuts.ts");
+  for (const mac of [false, true]) {
+    const keys = shortcuts({}, mac, true).map(([k]) => k);
+    for (const s of shortcutList) assert.ok(keys.includes(comboLabel(bindingOf(s.id, {}, mac), mac)), `${s.label} on ${mac ? "a Mac" : "Windows"}`);
+    // The keys actionFor answers outside the table.
+    assert.equal(actionFor({ key: "F1", code: "F1", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }, "other", mac)?.type, "help");
+    assert.ok(keys.includes("F1"));
+    assert.ok(keys.includes("F6 / Shift+F6"));
+    assert.ok(keys.includes(comboLabel(goToLineKey(mac), mac)), "Go to line, in the desktop app");
+    assert.ok(!shortcuts({}, mac, false).some(([, v]) => v === "Go to line"), "a browser keeps that key");
+  }
+});

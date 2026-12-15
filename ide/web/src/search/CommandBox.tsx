@@ -13,7 +13,8 @@ import { tabLayoutItems, tabTitle } from "../app/TabStrip.tsx";
 import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
-import { shortcutAction } from "../app/shortcuts.ts";
+import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
+import { inDesktopWindow } from "../devices/model.ts";
 import { perform } from "../app/perform.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -115,7 +116,7 @@ function actions(app: Controller): Row[] {
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (!app.readOnly && app.state.projectId) add("New scratch file...", () => app.newScratch());
-  if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
+  if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app), inDesktopWindow() ? comboLabel(goToLineKey(isMac()), isMac()) : "");
   const shownFile = app.activeTab();
   if (shownFile?.kind === "file") {
     if (!app.readOnly) add(label("save"), () => perform(app, { type: "save" }), keys("save"));

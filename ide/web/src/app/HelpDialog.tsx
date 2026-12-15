@@ -5,10 +5,15 @@ import { Button, Dialog } from "../controls/index.ts";
 import { diffKeys } from "../review/keys.ts";
 import { debugSteps } from "../debug/debug.ts";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
+import { goToLineKey } from "./shortcuts.ts";
+import { inDesktopWindow } from "../devices/model.ts";
 
-const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
+/** Every key the window answers, from the tables that bind them. desktop: the installed app's window, which has keys a browser keeps. */
+export const shortcuts = (changed: Bindings, mac: boolean, desktop: boolean): [string, string][] => [
+  ["F1", "Keyboard shortcuts"],
   ["Shift twice", "Files, sessions and actions"],
   ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
+  ...(desktop ? ([[comboLabel(goToLineKey(mac), mac), "Go to line"]] as [string, string][]) : []),
   [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, start from New session, or merge from Confirm merge"],
   ["Alt+click", "Add a caret, in the editor"],
   ["Alt+Shift+drag", "Select a column, in the editor"],
@@ -32,7 +37,7 @@ export function HelpDialog({ close }: { close: () => void }) {
         Help and logs
       </Button>
       <dl class="facts">
-        {shortcuts(changedOn(settings), isMac()).map(([k, v]) => (
+        {shortcuts(changedOn(settings), isMac(), inDesktopWindow()).map(([k, v]) => (
           <Fragment key={k + v}>
             <dt>{k}</dt>
             <dd>{v}</dd>
