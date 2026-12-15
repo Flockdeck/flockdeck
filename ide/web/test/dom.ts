@@ -13,7 +13,7 @@ export const window = new Window({ url: "http://localhost/" });
 after(() => window.happyDOM.close());
 
 const names = [
-  "window", "document", "navigator", "location", "history", "localStorage", "sessionStorage",
+  "window", "Window", "document", "navigator", "location", "history", "localStorage", "sessionStorage",
   "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "SVGElement", "Text", "DocumentFragment",
   "Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "FocusEvent", "InputEvent",
   "MutationObserver", "ResizeObserver", "customElements", "getComputedStyle", "matchMedia",
