@@ -1,19 +1,12 @@
-// The mark on a session that runs on a provider other than Anthropic.
-import { isAnthropic, providerName } from "./model.ts";
-import { useProviders } from "./state.ts";
+// The mark on a session that runs on a provider other than Anthropic. Its
+// name, and the list it is read from, load only for such a session.
+import { lazy } from "../app/lazy.tsx";
+import { isAnthropic } from "./model.ts";
+
+const Named = lazy(() => import("./ProviderName.tsx").then((m) => m.ProviderName), "");
 
 /** Nothing for a session on Anthropic. */
 export function ProviderBadge(p: { id: string | undefined }) {
   if (isAnthropic(p.id)) return null;
   return <Named id={p.id} />;
-}
-
-// Apart, so that only a session on another provider reads the list.
-function Named(p: { id: string | undefined }) {
-  const name = providerName(useProviders(), p.id);
-  return (
-    <span class="tag-label provider-badge" title={`Runs on ${name}`}>
-      {name}
-    </span>
-  );
 }
