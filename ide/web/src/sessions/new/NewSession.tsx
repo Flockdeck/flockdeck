@@ -1,4 +1,5 @@
 // The form that starts a session.
+import { draftKey, useDraft } from "../../app/draft.ts";
 import { ModeField } from "../ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -40,7 +41,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const providerId = provider.id;
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useDraft(app.storage, draftKey(app.machine, `start.${projectId}`));
   const uploads = useImageUploads(projectId);
   const images = uploads.images;
   const [starting, setStarting] = useState(false);
@@ -98,6 +99,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       const s = await app.transport.call("sessions.start", { ...params(), startAnyway });
       // Listed first, so its tab shows it even if reading the list fails.
       app.keepSession(s);
+      setPrompt("");
       await app.loadSessions();
       app.close("newSession");
       app.open({ kind: "session", sessionId: s.id });

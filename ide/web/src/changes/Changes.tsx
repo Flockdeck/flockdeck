@@ -23,6 +23,7 @@ import { baseOf } from "../files/ops.ts";
 import { fileItems } from "../files/fileMenu.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { OperationCard } from "./OperationCard.tsx";
+import { StaleLock } from "./StaleLock.tsx";
 import { commitBlocked, commitLabel, commitWay, noChangesText } from "./git.ts";
 import { PullModeNote } from "./PullModeNote.tsx";
 import { undoLastCommit } from "../gitlog/branchops.ts";
@@ -259,6 +260,7 @@ export function ChangesTool() {
             </OwnerButton>
           </Card>
         )}
+        {status?.staleLock && <StaleLock base={base} />}
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} progress={status?.progress} conflicts={changes.filter((c) => c.conflict).map((c) => c.path)} />}
         {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.length > 0 && (

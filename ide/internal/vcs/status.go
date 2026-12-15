@@ -44,7 +44,7 @@ var statusRuns = statusGit{
 	// Where git keeps the marks of an operation under way is asked with the
 	// prefix: one run of git rather than seven.
 	prefix: func(ctx context.Context, dir string) (string, []string, error) {
-		return repoAsking(ctx, dir, operationArgs()...)
+		return repoAsking(ctx, dir, append(operationArgs(), lockArgs...)...)
 	},
 	config: gitx.UnsafeReadConfig,
 	status: func(ctx context.Context, dir string) (string, error) {
@@ -109,6 +109,9 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 		res.MergeMessage = mergeMessage(ctx, dir)
 	}
 	res.Progress = progress(ctx, dir, res.Operation)
+	if lock := lockFrom(dir, answers); lock != "" {
+		res.StaleLock = stale(lock)
+	}
 	return res, nil
 }
 

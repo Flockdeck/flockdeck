@@ -77,3 +77,40 @@ test("on the Confirm merge page, Ctrl+Enter in Ask for changes sends it, and doe
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: helper.id, text: "Keep the old flag name as an alias" });
 });
+
+test("text half written in Ask for changes and New session is there again after the window starts again, and goes once sent", { timeout: 30000 }, async (t) => {
+  const { NewSession } = await import("../src/sessions/new/NewSession.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "a\n" });
+  host.addSession(p.id, "fix-flag", { checkout: "/w/fix", parentId: "lead", state: "working" });
+  const storage = memoryStorage();
+  const start = async () => {
+    const app = deskController(createClient(host.connect), storage, 1400);
+    t.after(() => app.dispose());
+    await until(() => typeof app.state.status === "object" && (app.state.sessions?.length ?? 0) > 0);
+    const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/fix" }), h(NewSession, { checkout: undefined })]));
+    return { app, view };
+  };
+  const type = (box: HTMLTextAreaElement, text: string) =>
+    settled(() => {
+      box.value = text;
+      box.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+    });
+  const first = await start();
+  await until(() => first.view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(first.view.root, "Ask for changes...").click());
+  await type(first.view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!, "Keep the old flag");
+  await type(first.view.root.querySelector<HTMLTextAreaElement>(".new-session textarea")!, "fix the flaky test");
+  first.view.unmount();
+  first.app.dispose();
+  // The window starts again, as it does with its host.
+  const again = await start();
+  t.after(() => again.view.unmount());
+  await until(() => !!again.view.root.querySelector(".ask-changes textarea"));
+  assert.equal(again.view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!.value, "Keep the old flag");
+  assert.equal(again.view.root.querySelector<HTMLTextAreaElement>(".new-session textarea")!.value, "fix the flaky test");
+  await settled(() => again.view.root.querySelector<HTMLButtonElement>(".new-session button[type=submit]")!.click());
+  await until(() => host.calls.some((c) => c.method === "sessions.start"));
+  assert.equal(host.calls.find((c) => c.method === "sessions.start")!.params.prompt, "fix the flaky test");
+  await until(() => storage.getItem(`flockdeck.draft.${again.app.machine}.start.${p.id}`) === null);
+});

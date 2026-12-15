@@ -1,6 +1,7 @@
 // Asking the session that made a branch for changes, from its merge card. The
 // request is queued: the host types it once Claude waits at its prompt, which
 // is at once if it already does, and never answers a question with it.
+import { draftKey, useDraft } from "../../app/draft.ts";
 import { useState } from "preact/hooks";
 import { isMac, useApp } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
@@ -45,8 +46,9 @@ export function AskToResolve({ checkout, into, files }: { checkout: string; into
 export function AskForChanges({ checkout }: { checkout: string }) {
   const app = useApp();
   const target = useAskTarget(checkout);
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(app.storage, draftKey(app.machine, `ask.${checkout}`));
+  // Half written before the window started again, it is open with its text.
+  const [open, setOpen] = useState(() => text !== "");
   const action = useAction();
   const why = whyNotAsk(target);
   if (!open) {

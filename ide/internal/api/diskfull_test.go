@@ -15,7 +15,7 @@ import (
 func TestAFullDiskIsSaidAsOne(t *testing.T) {
 	c := &Conn{srv: New(Options{Log: log.New(io.Discard, "", 0)})}
 	err := c.coded("files.write", &fs.PathError{Op: "write", Path: "a.txt", Err: errDiskFull})
-	if err.Code != proto.CodeUnavailable || err.Message != diskFullMessage {
+	if err.Code != proto.CodeUnavailable || err.Message != DiskFullMessage {
 		t.Errorf("got %+v", err)
 	}
 	if other := c.coded("files.write", io.ErrUnexpectedEOF); other.Code != proto.CodeInternal {
