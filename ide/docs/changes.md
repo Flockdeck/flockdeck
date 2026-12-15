@@ -8,6 +8,33 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.33 (15 December 2026)
+
+Helpers:
+
+- At the helper limit, Team names the finished helpers to end, with
+  "End N finished helpers".
+- End per helper in Team on the desk, and each helper's cost.
+- The host sends the helper limits (protocol minor 14); the computer's
+  8 is shown when it is the one reached.
+- A lead's tab and phone screen name a helper waiting on you.
+- A held finished-turn push goes only if that session is still at rest.
+
+Review:
+
+- Comments are numbered, and the session is asked which it changed.
+- The comments bar says what the session does with them, and resolves
+  the open comments on changed lines in one.
+- Next changed steps through files changed since viewed.
+
+Fixes:
+
+- After one slow poll, file changes are reported within 10 s, not 48 s.
+
+Security:
+
+- Scratch folders a stopped host left behind are removed at start.
+
 ## v1.0.32 (15 December 2026)
 
 Search:
