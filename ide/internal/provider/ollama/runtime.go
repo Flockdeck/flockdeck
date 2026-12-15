@@ -9,14 +9,18 @@
 package ollama
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/diskfree"
 )
 
 // Memory reports the system memory free now, in bytes.
@@ -54,6 +58,12 @@ type Options struct {
 	// Client makes the HTTP calls. Default a client with no timeout of its
 	// own; every call has a context.
 	Client *http.Client
+	// DiskFree reads the space free on the disk that holds a folder.
+	// Default the operating system's.
+	DiskFree func(dir string) (uint64, error)
+	// ModelsDir is where Ollama keeps models. Default OLLAMA_MODELS, else
+	// .ollama/models in the home folder.
+	ModelsDir string
 }
 
 const (
@@ -111,6 +121,12 @@ func New(opts Options) *Runtime {
 	if opts.Client == nil {
 		opts.Client = &http.Client{}
 	}
+	if opts.DiskFree == nil {
+		opts.DiskFree = diskfree.Free
+	}
+	if opts.ModelsDir == "" {
+		opts.ModelsDir = modelsDir()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Runtime{opts: opts, ctx: ctx, cancel: cancel, servers: map[string]*server{}}
 }
@@ -145,6 +161,10 @@ type server struct {
 	// pulling says a download is under way: nothing may stop or restart
 	// the server meanwhile.
 	pulling bool
+	// stopPull ends the download under way, and cancelled says it was
+	// ended so, not failed.
+	stopPull  context.CancelFunc
+	cancelled bool
 	// restarted is when the server was last started again after it
 	// stopped under its sessions, so that one that keeps stopping is not
 	// started over and over.
@@ -260,7 +280,23 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 		s.mu.Unlock()
 		s.idleIfUnused()
 	}()
-	err = s.api().pull(ctx, spec.Model, func(p PullProgress) {
+	pullCtx, stopPull := context.WithCancel(ctx)
+	defer stopPull()
+	s.mu.Lock()
+	s.stopPull, s.cancelled = stopPull, false
+	s.mu.Unlock()
+	// The first size Ollama gives, the model's largest part, is weighed
+	// against the disk and the GPU before the rest comes down.
+	var refused error
+	weighed := false
+	err = s.api().pull(pullCtx, spec.Model, func(p PullProgress) {
+		if !weighed && p.Total > 0 {
+			weighed = true
+			if refused = s.weigh(spec, p); refused != nil {
+				stopPull()
+				return
+			}
+		}
 		s.mu.Lock()
 		// A status per percent, not per line Ollama sends.
 		if p.Total > 0 && s.status.Total == p.Total && percent(s.status.Completed, p.Total) == percent(p.Completed, p.Total) {
@@ -274,10 +310,20 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 		}
 	})
 	s.mu.Lock()
+	cancelled := s.cancelled
+	s.stopPull, s.cancelled = nil, false
 	switch {
 	case s.loaded:
 		// Sessions use the server; it is as it was.
 		s.setLocked(before)
+	case refused != nil:
+		err = refused
+		s.setLocked(Status{State: Refused, Code: cmp.Or(codeOf(refused), CodePullFailed), Reason: explain(refused)})
+	case cancelled:
+		err = nil
+		s.setLocked(Status{State: Refused, Code: CodeModelMissing, Reason: fmt.Sprintf("The download of %s was cancelled. What came down is kept, so downloading it again goes on from there.", spec.Model)})
+	case err != nil && noSpace(err):
+		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The disk that holds %s is full, so the download of %s stopped. Free some space, then download it again: what came down is kept.", s.rt.opts.ModelsDir, spec.Model)})
 	case err != nil:
 		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The download of %s failed: %v. Check the model name at ollama.com/library and the connection, then download it again.", spec.Model, err)})
 	default:
@@ -289,6 +335,88 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 }
 
 func percent(done, total int64) int64 { return done * 100 / total }
+
+// diskSpare is the space left free after a download, for Ollama's own files.
+const diskSpare = 1 << 30
+
+// weigh says why the download p is the start of cannot be used: the disk
+// has no room for it, or the computer's GPU memory is smaller than the model
+// itself, which then would download and never load. Nil when it may go on,
+// or when either is not known.
+func (s *server) weigh(spec Spec, p PullProgress) error {
+	dir := s.rt.opts.ModelsDir
+	need := uint64(max(0, p.Total-p.Completed))
+	if free, err := s.rt.opts.DiskFree(existing(dir)); err == nil && free < need+diskSpare {
+		return fmt.Errorf("%w: %s needs about %s more, and the disk that holds %s has %s free", ErrNoDiskSpace, spec.Model, gigabytes(need+diskSpare), dir, gigabytes(free))
+	}
+	s.mu.Lock()
+	proc := s.proc
+	s.mu.Unlock()
+	if proc == nil {
+		return nil
+	}
+	gpu, found := proc.gpus.memory()
+	switch {
+	case !found:
+		return nil
+	case gpu == 0:
+		return fmt.Errorf("%w: Ollama found no GPU it can use on this computer, and a model runs here only wholly in GPU memory", ErrTooBig)
+	case gpu < uint64(p.Total):
+		return fmt.Errorf("%w: %s is about %s, more than this computer's %s of GPU memory, so it would download and then not load", ErrTooBig, spec.Model, gigabytes(uint64(p.Total)), gigabytes(gpu))
+	}
+	return nil
+}
+
+// CancelPull ends the download of the provider id's model under way. What
+// came down is kept by Ollama, and a download again goes on from there.
+func (r *Runtime) CancelPull(id string) error {
+	r.mu.Lock()
+	s := r.servers[id]
+	r.mu.Unlock()
+	if s == nil {
+		return ErrNotDownloading
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopPull == nil {
+		return ErrNotDownloading
+	}
+	s.cancelled = true
+	s.stopPull()
+	return nil
+}
+
+// noSpace says err is the disk filling up, as Ollama says it on each system.
+func noSpace(err error) bool {
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "no space left on device") || strings.Contains(text, "not enough space on the disk")
+}
+
+// modelsDir is where Ollama keeps its models.
+func modelsDir() string {
+	if dir := os.Getenv("OLLAMA_MODELS"); dir != "" {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "."
+	}
+	return filepath.Join(home, ".ollama", "models")
+}
+
+// existing is dir, or the nearest folder above it there is, whose disk it is on.
+func existing(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil {
+			return dir
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return dir
+		}
+		dir = up
+	}
+}
 
 // Status returns the provider's status. A provider never prepared is
 // Stopped.

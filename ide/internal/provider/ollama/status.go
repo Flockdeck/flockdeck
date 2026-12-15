@@ -58,7 +58,7 @@ func codeOf(err error) Code {
 	for _, c := range []struct {
 		err  error
 		code Code
-	}{{ErrNotInstalled, CodeNotInstalled}, {ErrModelMissing, CodeModelMissing}, {ErrNoGPUFit, CodeNoGPUFit}, {ErrLowMemory, CodeLowMemory}} {
+	}{{ErrNotInstalled, CodeNotInstalled}, {ErrModelMissing, CodeModelMissing}, {ErrNoGPUFit, CodeNoGPUFit}, {ErrTooBig, CodeNoGPUFit}, {ErrLowMemory, CodeLowMemory}} {
 		if errors.Is(err, c.err) {
 			return c.code
 		}
@@ -82,6 +82,10 @@ func explain(err error) string {
 		fix = "Lower the context length in Settings > Providers, or choose a smaller model."
 	case errors.Is(err, ErrLowMemory):
 		fix = "Close programs that use a lot of memory, then try again."
+	case errors.Is(err, ErrNoDiskSpace):
+		fix = "Free some space on that disk, then download it again."
+	case errors.Is(err, ErrTooBig):
+		fix = "Choose a smaller model for this provider in Settings > Providers."
 	}
 	if fix == "" {
 		return text
@@ -99,4 +103,11 @@ var (
 	// ErrDownloading means the model is being downloaded, and a session can
 	// start once that ends.
 	ErrDownloading = errors.New("the model is being downloaded")
+	// ErrNoDiskSpace is a download the disk has no room for.
+	ErrNoDiskSpace = errors.New("there is not enough disk space for the model")
+	// ErrTooBig is a model larger than the computer's GPU memory, found
+	// before it is downloaded.
+	ErrTooBig = errors.New("this model is too big for this computer")
+	// ErrNotDownloading is a cancel with no download to end.
+	ErrNotDownloading = errors.New("no download of the model is under way")
 )

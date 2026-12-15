@@ -29,6 +29,12 @@ type config struct {
 	Log       string   `json:"log"`
 	Env       string   `json:"env"`
 	Starts    string   `json:"starts"`
+	// Says is printed at the start, as Ollama says which GPUs it found.
+	Says []string `json:"says"`
+	// PullTotal is the size the download says, 100 when 0.
+	PullTotal int64 `json:"pullTotal"`
+	// PullHold keeps a download at its first part until it is ended.
+	PullHold bool `json:"pullHold"`
 }
 
 func main() {
@@ -55,6 +61,9 @@ func main() {
 		os.Exit(4)
 	}
 	recordEnv(cfg.Env)
+	for _, line := range cfg.Says {
+		fmt.Fprintln(os.Stderr, line)
+	}
 	if cfg.Exit != "" {
 		fmt.Fprintln(os.Stderr, "starting")
 		fmt.Fprintln(os.Stderr, cfg.Exit)
@@ -161,9 +170,21 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "{\"status\":\"pulling manifest\"}\n{\"error\":%q}\n", f.cfg.PullError)
 			return
 		}
+		total := f.cfg.PullTotal
+		if total == 0 {
+			total = 100
+		}
 		fmt.Fprint(w, "{\"status\":\"pulling manifest\"}\n")
-		fmt.Fprint(w, "{\"status\":\"pulling abc\",\"total\":100,\"completed\":40}\n")
-		fmt.Fprint(w, "{\"status\":\"pulling abc\",\"total\":100,\"completed\":100}\n")
+		fmt.Fprintf(w, "{\"status\":\"pulling abc\",\"total\":%d,\"completed\":%d}\n", total, total*2/5)
+		if f.cfg.PullHold {
+			w.(http.Flusher).Flush()
+			// Held without the lock, so that the server still answers.
+			f.mu.Unlock()
+			<-r.Context().Done()
+			f.mu.Lock()
+			return
+		}
+		fmt.Fprintf(w, "{\"status\":\"pulling abc\",\"total\":%d,\"completed\":%d}\n", total, total)
 		fmt.Fprint(w, "{\"status\":\"success\"}\n")
 		f.present[body.Model] = true
 	case "/v1/messages":

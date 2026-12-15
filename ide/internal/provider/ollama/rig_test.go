@@ -49,6 +49,9 @@ type fakeConfig struct {
 	Log       string   `json:"log"`
 	Env       string   `json:"env"`
 	Starts    string   `json:"starts"`
+	Says      []string `json:"says"`
+	PullTotal int64    `json:"pullTotal"`
+	PullHold  bool     `json:"pullHold"`
 }
 
 // rig is a Runtime whose ollama is the fake, with a test clock for the idle
@@ -63,6 +66,8 @@ type rig struct {
 	timers *timers
 	memory *memory
 	tray   *tray
+	// disk is the space the disk that holds the models has free.
+	disk uint64
 
 	mu      sync.Mutex
 	changes []State
@@ -91,6 +96,7 @@ func newRig(t *testing.T, change func(*fakeConfig)) *rig {
 		spec:   Spec{ID: "local", Model: model, Port: freePort(t)},
 		timers: &timers{},
 		memory: &memory{free: 20 * gb},
+		disk:   1000 * gb,
 		tray:   newTray(t),
 	}
 	if change != nil {
@@ -112,6 +118,8 @@ func newRig(t *testing.T, change func(*fakeConfig)) *rig {
 		TrayURL:      r.tray.srv.URL,
 		AfterFunc:    r.timers.after,
 		StartTimeout: 30 * time.Second,
+		DiskFree:     func(string) (uint64, error) { return r.disk, nil },
+		ModelsDir:    filepath.Join(dir, "models"),
 	}
 	opts := r.opts
 	opts.Changed = func(_ string, s Status) {
