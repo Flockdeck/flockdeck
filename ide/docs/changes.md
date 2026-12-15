@@ -36,6 +36,9 @@ Sessions:
 - New session's first message and Ask for changes survive a restart.
 - A session on screen that waits or finishes is told to screen
   readers, with no notice.
+- A finished helper is no longer reported as changing no files on a
+  busy machine: each git run reading its changes has its own limit,
+  not one shared 3 s.
 
 Performance:
 
