@@ -303,7 +303,8 @@ export function SessionsTool() {
   const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
   // The command box offers the menu of the session in hand.
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const s = app.state.sessions?.find((x) => x.id === menu.inHand());
     return s && { what: s.name, items: sessionMenu(app, s) };
   });

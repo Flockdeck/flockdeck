@@ -158,7 +158,8 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
   const app = useApp();
   // The command box offers the menu of the node last opened.
   const last = useRef<string | undefined>(undefined);
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const s = app.state.sessions?.find((x) => x.id === last.current);
     return s && { what: s.name, items: sessionMenu(app, s) };
   });

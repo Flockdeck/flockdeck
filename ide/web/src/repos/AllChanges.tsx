@@ -70,7 +70,8 @@ export function AllChanges(p: { header: ComponentChildren }) {
   const app = useApp();
   const x = useAllChanges(app);
   // The command box offers the menu of the repository in hand.
-  const menu = useMenu(() => {
+  const menu = useMenu();
+  menu.offer(() => {
     const repo = menu.inHand();
     return repo !== undefined && x.repoStatus[repo] ? { what: visible(repo), items: groupItems(app, repo) } : undefined;
   });
