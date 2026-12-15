@@ -21,6 +21,16 @@ Search:
 - The phone's text search in Files has the scope line, the grouping
   and the cap message.
 
+Git:
+
+- Checking out with uncommitted changes asks first: Bring them, Stash
+  and check out, or Cancel.
+- A branch checked out in an agent's worktree gets a plain message
+  for switching and deleting.
+- Merges in the log read "Merge of 2 branches".
+- Restore from local history has Undo, refused if the file was
+  written since.
+
 Review:
 
 - Scrolling down a long branch diff draws the files below.
