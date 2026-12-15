@@ -62,6 +62,8 @@ Fixes:
 - Two devices at once: a queued prompt is not replaced unseen (protocol
   minor 20), a second merge says the branch is already merged, and a
   second discard says the worktree is already gone.
+- Secrets are removed from the journal, the audit log and the doctor's
+  report too, and the Windows data folder is kept private.
 
 Performance:
 
