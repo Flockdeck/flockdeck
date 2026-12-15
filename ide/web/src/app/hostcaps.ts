@@ -12,6 +12,7 @@ const since = {
   memoryAsk: 1,
   providers: 2,
   limits: 3,
+  findFiles: 7,
 } as const;
 
 export type HostFeature = keyof typeof since;

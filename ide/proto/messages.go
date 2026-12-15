@@ -167,6 +167,15 @@ type NamesResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
+// FindParams finds the files of a checkout for the command box: those whose
+// path has the letters of Query in order, whatever their case. They arrive on
+// the returned stream as one JSON string per line, the files git tracks
+// first; resetting the stream stops it. Since minor 7.
+type FindParams struct {
+	CheckoutParams
+	Query string `json:"query"`
+}
+
 // ReadParams reads a file. Have is the version the client holds, if any.
 type ReadParams struct {
 	PathParams

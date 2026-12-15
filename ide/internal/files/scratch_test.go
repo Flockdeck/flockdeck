@@ -119,6 +119,7 @@ func TestAWatchDeviceReadsNoScratchFiles(t *testing.T) {
 	}
 	refused("files.tree", proto.PathParams{CheckoutParams: scratch})
 	refused("files.names", scratch)
+	refused("files.find", proto.FindParams{CheckoutParams: scratch})
 	refused("files.read", proto.ReadParams{PathParams: proto.PathParams{CheckoutParams: scratch, Path: "notes.md"}})
 	refused("files.search", proto.SearchParams{CheckoutParams: scratch, Query: "secret"})
 	refused("files.watch", scratch)

@@ -118,6 +118,9 @@ func TestWatchReadsNothingInsideGit(t *testing.T) {
 	if w("files.names", gitCheckout) == nil {
 		t.Error("watch listed a project rooted in .git")
 	}
+	if w("files.find", proto.FindParams{CheckoutParams: gitCheckout, Query: "a"}) == nil {
+		t.Error("watch found files of a project rooted in .git")
+	}
 	if w("files.search", proto.SearchParams{CheckoutParams: gitCheckout, Query: "needle"}) == nil {
 		t.Error("watch searched a project rooted in .git")
 	}

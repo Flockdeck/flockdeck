@@ -6,7 +6,6 @@ import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { copyOrSay } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
-import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { tabId } from "../app/layout.ts";
 import { tabLayoutItems, tabTitle } from "../app/TabStrip.tsx";
@@ -24,6 +23,7 @@ import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
+import { useFileNames } from "./names.ts";
 import { goToLine } from "./open.ts";
 import { MaskField } from "./MaskField.tsx";
 import { ModeBoxes } from "./ModeBoxes.tsx";
@@ -256,9 +256,7 @@ function Search({ docked }: { docked: boolean }) {
     };
   }, []);
 
-  const names = useLoad(() => app.transport.call("files.names", { projectId: projectId!, checkout }).then((r) => r.paths), [projectId, checkout], {
-    skip: !projectId,
-  });
+  const names = useFileNames(app, projectId, checkout, query, typingPause);
 
   const text = chip === "Text in files";
   useEffect(() => {

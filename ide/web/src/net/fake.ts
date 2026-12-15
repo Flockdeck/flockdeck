@@ -721,6 +721,7 @@ export class FakeHost {
     if (this.minor < 1 && (method === "term.rename" || method === "lsp.external")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 2 && (method.startsWith("providers.") || method === "settings.setProvider")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 7 && method === "files.find") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
@@ -986,6 +987,15 @@ export class FakeHost {
       }
       case "lsp.restart":
         return {};
+      case "files.find": {
+        // The letters of the query in order, whatever their case.
+        const inOrder = (path: string) => {
+          let at = 0;
+          return [...p.query.toLowerCase()].every((c) => (at = path.toLowerCase().indexOf(c, at) + 1) > 0);
+        };
+        const paths = [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/") && inOrder(k)).sort();
+        return { stream: this.#download(link, paths.map((k) => JSON.stringify(k) + "\n").join(""), after) };
+      }
       case "files.search": {
         const hits: string[] = [];
         let source = p.regex ? p.query : p.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
