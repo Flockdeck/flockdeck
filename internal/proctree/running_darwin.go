@@ -4,12 +4,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // Running reports whether a process of the program name runs, and whether
 // that could be told at all, from one run of ps.
 func Running(name string) (running, known bool) {
-	out, err := exec.Command("ps", "-A", "-o", "comm=").Output()
+	cmd := exec.Command("/bin/ps", "-A", "-o", "comm=")
+	sysproc.NoWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return false, false
 	}
