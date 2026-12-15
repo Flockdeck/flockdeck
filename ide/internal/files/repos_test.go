@@ -98,6 +98,29 @@ func TestACheckoutCanBeARepositoryInTheProjectOrItsWorktree(t *testing.T) {
 	}
 }
 
+// A repository's own folder, which the window names for each repository it
+// shows, is resolved without running git: two runs of it on every read were
+// most of what reading a repository's changes cost on Windows.
+func TestARepositorysFolderIsResolvedWithoutGit(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	runs := gittest.Runs(t, func() { got, err = p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: filepath.Join(root, "libs", "shared")}) })
+	if err != nil || !SameDir(got, filepath.Join(root, "libs", "shared")) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if len(runs) != 0 {
+		t.Errorf("ran git: %q", runs)
+	}
+}
+
 // Paths of a folder of repositories go to the repository that holds each,
 // relative to it.
 func TestPathsAreSplitByTheirRepository(t *testing.T) {
