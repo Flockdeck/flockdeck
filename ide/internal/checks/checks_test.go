@@ -472,3 +472,30 @@ func TestAForgottenProjectTakesItsRunsAndLogs(t *testing.T) {
 		t.Errorf("its log is still there: %v", err)
 	}
 }
+
+// The gate reads the merge's summary, and the merge goes on from it rather
+// than asking git the same questions again: the summary counts the branch's
+// commits once. gittest.Runs sets git's trace, so the test does not run in
+// parallel.
+func TestAMergeReadsItsSummaryOnce(t *testing.T) {
+	r, main, side, s := gated(t, `{"checks":[{"name":"passes","command":"exit 0"}]}`,
+		func(r *Runner, side string) { finished(t, r, side) })
+	git(t, main, "config", "user.name", "t")
+	git(t, main, "config", "user.email", "t@example.com")
+	var res proto.MergeResult
+	var err error
+	counts := 0
+	for _, run := range gittest.Runs(t, func() {
+		res, err = r.Merge(context.Background(), "p", side, main, s.Commit, s.IntoCommit, false)
+	}) {
+		if strings.Contains(run, "rev-list --count") {
+			counts++
+		}
+	}
+	if err != nil || res.Commit == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if counts != 1 {
+		t.Errorf("the merge counted the branch's commits %d times, want once", counts)
+	}
+}

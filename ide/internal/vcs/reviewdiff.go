@@ -19,12 +19,9 @@ import (
 // bytes, and those after are Cut. Generated files, such as lockfiles, are
 // listed without their hunks, which would spend the patch's bytes on lines no
 // one reads. Files in Flockdeck's state folder are left out. more says the
-// list stopped at proto.MaxReviewFiles.
-func reviewDiff(ctx context.Context, dir string, diff []string, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
-	prefix, err := repo(ctx, dir)
-	if err != nil {
-		return "", nil, false, err
-	}
+// list stopped at proto.MaxReviewFiles. prefix is dir's folder in its
+// repository, as repo says it.
+func reviewDiff(ctx context.Context, dir, prefix string, diff []string, span string) (patch string, list []proto.ReviewFile, more bool, err error) {
 	// Renames paired, as the patch pairs them, so each file is one record.
 	stat, statCut, err := gitx.ReadOnlyPrefix(ctx, dir, maxLogRead, statArgs(diff, span, "-z", "--find-renames")...)
 	if err != nil {
