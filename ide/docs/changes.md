@@ -16,6 +16,21 @@ Search:
   ignored, binary and linked files are not searched; in a worktree
   they say so.
 - A pattern that is not valid is described as typed, in plain words.
+- Find in files results are grouped by file with match counts, and the
+  arrow keys move across files.
+- The phone's text search in Files has the scope line, the grouping
+  and the cap message.
+
+Review:
+
+- Scrolling down a long branch diff draws the files below.
+- Uncommitted changes are drawn as you scroll.
+- Files over 1,000 lines are folded, with Show its lines.
+
+Performance:
+
+- The phone redraws far less while sessions stream (a session's
+  screen 9,000 to 900 renders in the test).
 
 ## v1.0.34 (15 December 2026)
 
