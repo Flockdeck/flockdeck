@@ -25,7 +25,14 @@ export interface Node {
   worktrees: string[];
   /** The names of its helpers still at work, whose answers it waits on. */
   waitingOn: string[];
+  /** How many of its helpers run, each holding one of its places. */
+  running: number;
+  /** Its helpers that answered and still run: ending one frees its place. */
+  holding: { id: string; name: string }[];
 }
+
+/** How many helpers of one session may run at once: the host's maxChildren. */
+export const helpersAtOnce = 4;
 
 /**
  * Sessions that started helpers or were started by one, parents before their
@@ -33,7 +40,7 @@ export interface Node {
  */
 export function tree(sessions: Session[], helpers: Helper[], projectId: string): Node[] {
   const mine = new Map(sessions.filter((s) => s.projectId === projectId).map((s) => [s.id, s]));
-  const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread" | "waitingOn"> }>();
+  const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread" | "waitingOn" | "running" | "holding"> }>();
   for (const s of mine.values()) {
     all.set(s.id, { parent: s.parentId ?? "", node: { id: s.id, name: s.name, roleId: s.roleId, state: s.state, finished: false, open: true, worktrees: [], ...seen(s) } });
   }
@@ -61,9 +68,12 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   // A helper is at work until its session ends or it has answered.
   const atWork = (id: string) =>
     (children.get(id) ?? []).map((c) => all.get(c)!.node).filter((n) => n.open && !n.finished && n.state !== "exited").map((n) => n.name);
+  // A helper runs, and holds a place, until its session ends, answered or not.
+  const running = (id: string) => (children.get(id) ?? []).map((c) => all.get(c)!.node).filter((n) => n.open && n.state !== "exited");
   const out: Node[] = [];
   const walk = (id: string, depth: number) => {
-    out.push({ ...all.get(id)!.node, depth, unread: unread(id), waitingOn: atWork(id) });
+    const run = running(id);
+    out.push({ ...all.get(id)!.node, depth, unread: unread(id), waitingOn: atWork(id), running: run.length, holding: run.filter((n) => n.finished).map((n) => ({ id: n.id, name: n.name })) });
     for (const c of children.get(id) ?? []) walk(c, depth + 1);
   };
   const team = new Set(helpers.flatMap((h) => [h.parentId, h.sessionId]));
@@ -97,13 +107,24 @@ export const stopped = (n: Node) => n.depth > 0 && n.state === "exited" && !n.fi
 /** What a stopped helper's line says. */
 export const stoppedText = "stopped without an answer";
 
-export function nodeLine(n: Node, role: string | undefined): string {
+/**
+ * What a session at its limit of helpers is told: which finished ones to end
+ * to start another, as only an end frees a place. "" below the limit.
+ */
+export function placesText(n: Pick<Node, "running" | "holding">): string {
+  if (n.running < helpersAtOnce) return "";
+  const at = `${n.running} of ${helpersAtOnce} helpers running, the most at once`;
+  return n.holding.length ? `${at}: end ${nameList(n.holding.map((h) => h.name))}, finished, to start another` : `${at}: another starts when one is ended`;
+}
+
+/** What a node's line says: its role, state, what it waits on, files, places and cost, as far as known. */
+export function nodeLine(n: Node, role: string | undefined, cost = ""): string {
   const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   // Who it is blocked on, while it is not working itself.
   // An ended session waits on nobody: its helpers work on, and what they answer is given it once resumed.
   const blocked = !n.waitingOn.length || n.state === "working" ? "" : n.state === "exited" ? `${nameList(n.waitingOn)} still at work, ${n.waitingOn.length === 1 ? "its answer" : "their answers"} kept for when it is resumed` : `waiting on ${nameList(n.waitingOn)}`;
-  return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
+  return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : "", cost, placesText(n)].filter(Boolean).join(", ");
 }
 
 /** A finished helper's branch to review: its worktree, or one worktree of its set. */
