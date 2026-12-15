@@ -17,13 +17,16 @@ import (
 // not have, and the files the branch changed since it left into's.
 func BranchSummary(ctx context.Context, from, into string, limit int) (proto.BranchSummary, error) {
 	s := proto.BranchSummary{Commits: []proto.CommitInfo{}, Files: []proto.FileStat{}}
-	var err error
-	if s.Branch, s.Commit, err = at(ctx, from); err != nil {
+	source, err := at(ctx, from)
+	if err != nil {
 		return s, err
 	}
-	if s.Into, s.IntoCommit, err = at(ctx, into); err != nil {
+	s.Branch, s.Commit = source.branch, source.commit
+	target, err := at(ctx, into)
+	if err != nil {
 		return s, err
 	}
+	s.Into, s.IntoCommit = target.branch, target.commit
 	only := s.IntoCommit + ".." + s.Commit
 	count, err := line(ctx, from, "rev-list", "--count", only, "--")
 	if err != nil {

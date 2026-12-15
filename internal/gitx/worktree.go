@@ -406,7 +406,13 @@ func CommonDir(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	common := strings.TrimSpace(out)
+	return CommonDirFrom(dir, out)
+}
+
+// CommonDirFrom is CommonDir from answer, what git rev-parse --git-common-dir
+// said in dir, for a caller that asked it along with other options.
+func CommonDirFrom(dir, answer string) (string, error) {
+	common := strings.TrimSpace(answer)
 	if common == "" {
 		return "", &gitError{"git did not report a git directory"}
 	}
