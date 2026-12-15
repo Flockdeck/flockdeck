@@ -62,6 +62,8 @@ Performance:
 - The conflict forecast keeps each worktree's snapshot and rebuilds
   only those that changed: 24 git commands instead of 82 for a refresh
   with nothing changed, with 5 worktrees of 100,000 files.
+- First loads stay the size of v1.0.36's, compressed: phone 47,685
+  bytes (48,196), desktop 131,946 (131,944), entry 32,648 (32,696).
 
 ## v1.0.36 (15 December 2026)
 
