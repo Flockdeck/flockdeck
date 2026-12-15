@@ -426,3 +426,26 @@ test("Reopen closed tab brings back the tab closed last, and Search lists the cl
   assert.ok(tab?.kind === "file" && tab.path === "a.ts");
   assert.equal(reopenItem(app).hint, "b.ts", "a tab reopened leaves the list");
 });
+
+test("a lead's tab says what its helpers do, names one waiting for the person, and opens it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const lead = host.addSession(p.id, "Lead", { state: "idle" });
+  host.addSession(p.id, "api", { parentId: lead.id, state: "working" });
+  const web = host.addSession(p.id, "web", { parentId: lead.id, state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.addSession(p.id, "docs", { parentId: lead.id, state: "idle" });
+  host.addSession(p.id, "old", { parentId: lead.id, state: "exited" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions?.length === 5);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: lead.id })));
+  t.after(() => view.unmount());
+  await until(() => /3 helpers running/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /3 helpers running: web waiting: Bash, which only you can answer, 1 working, 1 at rest/);
+  const open = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Open web")!;
+  await settled(() => open.click());
+  assert.deepEqual(app.activeTab(), { kind: "session", sessionId: web.id });
+  // A session with no helpers says nothing of them.
+  const plain = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: web.id })));
+  assert.doesNotMatch(plain, /helpers? running/);
+});
