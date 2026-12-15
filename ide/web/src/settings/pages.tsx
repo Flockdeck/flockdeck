@@ -38,7 +38,7 @@ export const pages: {
     ],
     aliases: {
       Accent: ["theme", "colour", "color"],
-      "Start Flockdeck when you sign in": ["autostart", "login", "launch at startup"],
+      "Start Flockdeck when you sign in": ["autostart", "start at login", "launch at startup"],
       "Ask before starting a session when memory is low": ["RAM", "out of memory"],
       "Local history": ["backup", "earlier versions"],
     },
@@ -82,6 +82,8 @@ export const pages: {
       "Reformat files with the language server when they are saved": ["format on save", "formatter"],
       "Run the latest tests again when a file is saved": ["rerun on save", "watch tests"],
       "Ask before a session starts a helper": ["spawn", "team"],
+      "Model for new sessions": ["default model", "opus", "sonnet", "haiku"],
+      "Provider for new sessions": ["default provider"],
     },
   },
   {
@@ -99,6 +101,7 @@ export const pages: {
     page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)),
     keptBy: "host",
     settings: ["Sign-in", "Claude Code", "Install Claude Code", "Update Claude Code", "API keys"],
+    aliases: { "Sign-in": ["sign in", "log in", "login", "Claude account", "subscription"] },
   },
   {
     id: "providers",
@@ -115,7 +118,7 @@ export const pages: {
     page: NotificationSettings,
     keptBy: "device",
     settings: ["Notice in this window when a session is waiting", "Also when a session finishes its turn", "When a helper finishes", "Browser notification", "System notification", "Push to devices", "Push to this device"],
-    aliases: { "Push to devices": ["phone", "mobile"], "System notification": ["alerts"] },
+    aliases: { "Push to devices": ["phone", "mobile"], "System notification": ["alerts", "sound", "do not disturb"] },
   },
   {
     id: "remote",

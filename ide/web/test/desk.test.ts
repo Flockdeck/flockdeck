@@ -206,6 +206,14 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("when you sign in"), [{ id: "general", matched: ["Start Flockdeck when you sign in"] }]);
   assert.deepEqual(findSettings("pairing by email"), [{ id: "devices", matched: ["Allow pairing by email"] }]);
   assert.deepEqual(findSettings("quit"), [{ id: "updates", matched: ["Quit Flockdeck"] }]);
+  // What someone new types for what they are after: Claude's sign-in before
+  // starting at sign-in, the model new sessions use, and the sound of a notice.
+  assert.deepEqual(findSettings("log in"), [{ id: "claude", matched: ["Sign-in"] }]);
+  assert.ok(findSettings("login").some((f) => f.id === "claude"));
+  assert.deepEqual(findSettings("start at login"), [{ id: "general", matched: ["Start Flockdeck when you sign in"] }]);
+  assert.deepEqual(findSettings("default model"), [{ id: "project", matched: ["Model for new sessions"] }]);
+  assert.deepEqual(findSettings("default provider"), [{ id: "project", matched: ["Provider for new sessions"] }]);
+  assert.deepEqual(findSettings("sound"), [{ id: "notifications", matched: ["System notification"] }]);
 
   const { app } = await desk(t);
   const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
