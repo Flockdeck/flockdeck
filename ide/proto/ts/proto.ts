@@ -1812,6 +1812,8 @@ export interface Session {
   resuming?: boolean;
   limit?: SessionLimit;
   movedFrom?: string;
+  stuckSince?: string;
+  stuckLong?: boolean;
 }
 
 export interface SessionExited {

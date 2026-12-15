@@ -143,6 +143,12 @@ type Team interface {
 type session struct {
 	proto.Session
 	term Terminal
+	// lastSign is when it last showed life: output, a hook event, a change
+	// of state or a launch. idle watches its processes once it has been quiet,
+	// and stuckAt is when it was marked as maybe stuck (see stuck.go).
+	lastSign time.Time
+	idle     *idleWatch
+	stuckAt  time.Time
 	// agents are the subagents running, by id; shells is the background count
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
@@ -217,8 +223,10 @@ type Manager struct {
 	sessions []*session
 	stopping bool // the host is stopping, and the processes end with it
 	stats    sampler
-	requests []*request // oldest first; memory only
-	screens  screenBudget
+	// processes reads the process trees of quiet sessions, for checkStuck.
+	processes ProcessSampler
+	requests  []*request // oldest first; memory only
+	screens   screenBudget
 
 	goos  string
 	hold  time.Duration
@@ -253,7 +261,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, processes: procTrees{}}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -356,6 +364,10 @@ func (m *Manager) changed(s *session) {
 func (s *session) setState(state proto.SessionState) {
 	if s.State != state {
 		s.State, s.StateSince = state, now()
+		// A change of state is a sign of life; the watch of its processes, if
+		// any, starts over once it is quiet again.
+		s.idle = nil
+		s.unmark()
 	}
 	if state != proto.StateWaiting {
 		s.WaitingFor = ""

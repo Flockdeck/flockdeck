@@ -211,7 +211,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			}
 			return
 		}
-		state, kind := m.screenState(s, launchID)
+		state, kind := m.sawOutput(s, launchID)
 		// A new turn: what the last one wrote, its notice among it, is not
 		// searched again.
 		if state == proto.StateWorking && was != proto.StateWorking {
@@ -249,12 +249,17 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	}
 }
 
-// screenState is what a launch is doing, as far as the host knows.
-func (m *Manager) screenState(s *session, launchID string) (proto.SessionState, proto.WaitKind) {
+// sawOutput records output from a launch, a sign of life that takes away a
+// mark of maybe being stuck, and gives what the launch is doing, as far as
+// the host knows.
+func (m *Manager) sawOutput(s *session, launchID string) (proto.SessionState, proto.WaitKind) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s.LaunchID != launchID {
 		return "", ""
+	}
+	if s.alive(m.clock()) {
+		m.changed(s)
 	}
 	return s.State, s.WaitingFor
 }
