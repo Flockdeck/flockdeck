@@ -37,6 +37,10 @@ Fixes:
 - Taking a hunk, saving an attachment, a status poll with a large git
   config file, and reading a stored history version no longer load a
   whole file of any size into memory.
+- On Windows, an update stopped between its two renames is finished,
+  or the old program put back, on the next start.
+- A commit stopped partway no longer leaves a file staged back to its
+  old content.
 
 Performance:
 
