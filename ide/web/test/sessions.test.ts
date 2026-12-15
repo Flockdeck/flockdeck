@@ -15,6 +15,7 @@ import { efforts } from "../src/sessions/model.ts";
 import { body, browserNotifier, title, type Notifier } from "../src/notify/notify.ts";
 import { confirmDialog, fakeDesk } from "./fakedesk.ts";
 import { request } from "./request.ts";
+import { holdNext } from "./hold.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -450,11 +451,7 @@ test("a session that starts while the list is read again stays listed", async ()
   const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   // The list's answer, read now, is held back until after the event.
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  const call = app.transport.call.bind(app.transport);
-  (app.transport as { call: typeof call }).call = ((method: string, params: unknown) =>
-    method === "sessions.list" ? call(method as "sessions.list", params as object).then(async (r) => (await held, r)) : call(method as never, params as never)) as typeof call;
+  const release = holdNext(app.transport, "sessions.list");
   const reading = app.loadSessions();
   await settle();
   const later = host.addSession(p.id, "Later", { state: "working" });
@@ -477,16 +474,7 @@ test("a list read before a session ended does not bring it back when its answer 
   const ends = host.addSession(p.id, "Ends", { state: "working" });
   const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  let first = true;
-  const call = app.transport.call.bind(app.transport);
-  (app.transport as { call: typeof call }).call = ((method: string, params: unknown) => {
-    const answer = call(method as never, params as never);
-    if (method !== "sessions.list" || !first) return answer;
-    first = false;
-    return answer.then(async (r) => (await held, r));
-  }) as typeof call;
+  const release = holdNext(app.transport, "sessions.list");
   const reading = app.loadSessions();
   await settle();
   await app.transport.call("sessions.end", { id: ends.id });

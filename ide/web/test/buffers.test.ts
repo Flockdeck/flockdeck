@@ -15,6 +15,7 @@ import { HostError } from "../src/net/transport.ts";
 import { Buffers, fileKey, isDirty } from "../src/files/buffers.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until } from "./dom.ts";
+import { holdNext } from "./hold.ts";
 
 async function setup() {
   const host = new FakeHost();
@@ -325,4 +326,22 @@ test("a save the lost connection stopped says so and goes once the connection is
   await until(() => x.disk() === "two\n");
   await until(() => !isDirty(x.get()) && x.get().saveError === undefined);
   x.t.close();
+});
+
+// Reads of a file overlap after changes on disk or a reconnect: one the same
+// as before comes at once, one with text once its text is through. The older
+// read's text must not replace the newer.
+test("a file read again while an older read is on its way keeps the newer text", async () => {
+  const x = await setup();
+  x.host.touch(x.p.id, "a.txt", "two\n");
+  const release = holdNext(x.t, "files.read");
+  const older = x.buffers.changedOnDisk(x.key);
+  await settled();
+  x.host.touch(x.p.id, "a.txt", "three\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "three\n");
+  release();
+  await older;
+  assert.equal(x.get().text, "three\n");
+  assert.equal(x.get().version, x.host.files.get(x.p.id)!.get("a.txt")!.version.toString());
 });
