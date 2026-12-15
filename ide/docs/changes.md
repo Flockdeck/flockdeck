@@ -8,6 +8,16 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.37 (15 December 2026)
+
+Conflicts:
+
+- Conflicts name each side by its branch or commit, not yours and
+  theirs; a rebase says which side is the new base.
+- An unshelve with conflicts says where they are, offers Resolve and
+  keeps the shelf.
+- On the phone, a conflicted file says so and where to resolve it.
+
 ## v1.0.36 (15 December 2026)
 
 Views:
