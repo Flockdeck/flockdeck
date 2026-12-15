@@ -28,7 +28,7 @@ func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
 		"ide.go":           {"update-index": 1}, // RefreshIndex checks UnsafeReadConfig first
 		"keepwork.go":      {"add": 1},          // KeepWork checks UnsafeReadConfig first
 		"snapshot.go":      {"diff": 1},
-		"snapshotadd.go":   {"add": 2, "update-index": 1, "diff-index": 1, "ls-files": 3, "--modified": 1},
+		"snapshotadd.go":   {"status": 1, "add": 2, "update-index": 1, "diff-index": 1, "ls-files": 2},
 		"snapshotindex.go": {"ls-files": 1},
 		"status.go":        {"status": 2, "ls-files": 1},
 		"worktree.go":      {"add": 1},
