@@ -36,8 +36,11 @@ export const restartText = (s: Pick<Session, "state">) =>
     ? "Claude is waiting for your answer. The question goes unanswered and the current turn will be lost. The conversation resumes."
     : "Claude is working. The current turn will be lost. The conversation resumes.";
 
-/** Why the session cannot be ended, or undefined. */
+/** Why the session has no process to work with, or undefined. */
 export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
+
+/** What ending a session is called: one whose Claude has exited only leaves the list. */
+export const endLabel = (s: Pick<Session, "state">): string => (s.state === "exited" ? "Remove from list..." : "End session...");
 
 /**
  * The prompts queued for sessions that ending them drops, as the question
@@ -51,6 +54,19 @@ export function queuedLost(list: readonly Pick<Session, "name" | "queued">[]): s
 }
 
 export function end(app: Controller, s: Session): void {
+  if (s.state === "exited")
+    return app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Remove "${s.name}" from the list?`,
+        text: "Claude has exited. Its conversation can be resumed from Earlier.",
+        action: "Remove",
+        busy: "Removing...",
+        run: async () => {
+          await app.transport.call("sessions.end", { id: s.id });
+        },
+      },
+    });
   app.store.set({
     dialog: {
       kind: "confirm",
@@ -73,7 +89,9 @@ export function end(app: Controller, s: Session): void {
 export function endFinished(app: Controller, list: readonly Session[]): void {
   const ending = endable(list);
   if (ending.length === 0) return;
-  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops. Its conversation can be resumed from Earlier.");
+  const exited = ending.filter((s) => s.state === "exited").length;
+  const gone = exited === 0 ? "" : exited === ending.length ? " Claude has already exited in each, so each only leaves the list." : ` Claude has already exited in ${exited} of them, which only leave the list.`;
+  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, `Each process stops and the session leaves the list.${gone} Its conversation can be resumed from Earlier.`);
 }
 
 /** Ends helpers that answered and still run, after one confirmation, which frees their places. */
@@ -276,6 +294,6 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.
     ...(sessionClashes(app.forecast.store.get(), s).length ? [{ label: "Show the conflict forecast", run: () => app.open({ kind: "trees" }) }] : []),
-    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true, owner: true },
+    { label: endLabel(s), run: () => end(app, s), disabled, separated: true, danger: true, owner: true },
   ];
 }

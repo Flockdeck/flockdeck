@@ -178,7 +178,8 @@ export function stateCounts(sessions: readonly (Pick<Session, "state"> & Partial
 }
 
 /** The sessions End finished... ends: those whose turn ended, not those still at work or never prompted. */
-export const endable = (list: readonly Session[]): Session[] => list.filter((s) => s.state === "finished");
+/** The sessions End finished takes: those whose turn has ended, and those whose Claude has exited, which only leave the list. */
+export const endable = (list: readonly Session[]): Session[] => list.filter((s) => s.state === "finished" || s.state === "exited");
 
 // What only a session's own row shows, and changes while it works: the tool,
 // the files it writes and when its state began. The list around the rows

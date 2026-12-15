@@ -11,7 +11,7 @@ import { TerminalView } from "../term/TerminalView.tsx";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
-import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd, whyNoInterrupt } from "./actions.ts";
+import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, endLabel, whyNoInterrupt } from "./actions.ts";
 import { checkoutName, editedFiles, imageTypes, processLine, resumingText, heardState, stateLine } from "./model.ts";
 import { QueueForm, QueuedLine } from "./Queue.tsx";
 import { useSessionAttach } from "./images.ts";
@@ -193,8 +193,8 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
         <OwnerButton onClick={() => restart(app, s)}>
           {s.state === "exited" ? "Resume" : "Restart"}
         </OwnerButton>
-        <OwnerButton variant="danger" disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
-          End session...
+        <OwnerButton variant="danger" onClick={() => end(app, s)}>
+          {endLabel(s)}
         </OwnerButton>
       </div>
       <p class="muted">
