@@ -8,6 +8,48 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.25 (15 December 2026)
+
+Out of Claude usage:
+
+- The notice offers Download model, with progress, for a local provider
+  whose model is missing, and Continue waits for it.
+- Wait says when the usage resets and to send a message then, with
+  Continue elsewhere instead.
+- Moving a session asks first when memory is low, with Start anyway.
+- Refusals say to move or start the session again, by what was done;
+  ollama.com is a link.
+
+Git:
+
+- Every git command runs with English messages, so failures are
+  explained in any locale.
+- S, U and R stage, unstage and revert the hunk Ctrl+F7 reached.
+
+Team and roles:
+
+- A session with helpers still at work says "waiting on" them.
+- The role dialog explains "Can start helpers" and the briefing.
+
+Settings:
+
+- Each settings list marks its default.
+
+Desktop app:
+
+- Links to other sites and terminal links open in the system browser.
+
+Phone:
+
+- Files search finds names on the host (protocol minor 7).
+
+Windows:
+
+- Saves and the merge's marker rewrite wait while a scanner holds the
+  file.
+- No handle left open per terminal or session: 4,331 after 2,000
+  rounds before, about 340 throughout now.
+
 ## v1.0.24 (15 December 2026)
 
 Damaged settings files:
