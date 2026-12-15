@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,17 +23,29 @@ import (
 // session and a terminal start and end, quick open and search are asked,
 // language servers read a Go and a TypeScript file, and the window goes.
 // Every SOAK_EVERY cycles (100) it writes the heap, goroutines, open handles
-// and processes it holds, and with SOAK_OUT set, heap and goroutine profiles
+// and processes it holds, and the files of its state folder, and with SOAK_OUT set, heap and goroutine profiles
 // at the second sample and the last. It runs only with SOAK_CYCLES set.
 //
 // SOAK_ONLY names the steps to run, comma-separated, of session, term,
-// files and lsp; a window connects in every cycle. The lsp step uses gopls
+// files, watch, checks, tests and lsp; a window connects in every cycle.
+// tests runs go test every fifth cycle. The lsp step uses gopls
 // and typescript-language-server if they are installed and is left out if
 // not; SOAK_LSP=fake puts the tests' fake server in their place.
 func TestSoak(t *testing.T) {
 	cycles, _ := strconv.Atoi(os.Getenv("SOAK_CYCLES"))
 	if cycles == 0 {
 		t.Skip("SOAK_CYCLES is not set")
+	}
+	// SOAK_MEMRATE samples one allocation in that many bytes for the heap
+	// profiles: 1 records every one, for finding a small object that grows.
+	if rate, _ := strconv.Atoi(os.Getenv("SOAK_MEMRATE")); rate > 0 {
+		runtime.MemProfileRate = rate
+	}
+	// SOAK_PROJECT_EVERY is how many cycles use one repository (10): the
+	// host keeps 100 closed projects, and forgets those before them.
+	projectEvery, _ := strconv.Atoi(os.Getenv("SOAK_PROJECT_EVERY"))
+	if projectEvery <= 0 {
+		projectEvery = 10
 	}
 	every, _ := strconv.Atoi(os.Getenv("SOAK_EVERY"))
 	if every <= 0 {
@@ -65,13 +78,18 @@ func TestSoak(t *testing.T) {
 	folders := t.TempDir()
 
 	start := time.Now()
-	t.Logf("%6s %6s %9s %9s %6s %7s %5s", "cycle", "secs", "heapKB", "heapObjs", "gorout", "handles", "procs")
+	state, err := os.UserConfigDir() // freshState's
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%6s %6s %9s %9s %6s %7s %5s %6s %8s", "cycle", "secs", "heapKB", "heapObjs", "gorout", "handles", "procs", "files", "stateKB")
 	sample := func(i int) {
 		runtime.GC()
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
-		t.Logf("%6d %6.0f %9d %9d %6d %7d %5d", i, time.Since(start).Seconds(), m.HeapInuse>>10, m.HeapObjects,
-			runtime.NumGoroutine(), openHandles(), len(descendants(os.Getpid())))
+		files, size := folderSize(state)
+		t.Logf("%6d %6.0f %9d %9d %6d %7d %5d %6d %8d", i, time.Since(start).Seconds(), m.HeapInuse>>10, m.HeapObjects,
+			runtime.NumGoroutine(), openHandles(), len(descendants(os.Getpid())), files, size>>10)
 		if out := os.Getenv("SOAK_OUT"); out != "" && (i == 2*every || i == cycles) {
 			for name, write := range map[string]func(io.Writer) error{
 				"heap":       pprof.WriteHeapProfile,
@@ -86,6 +104,7 @@ func TestSoak(t *testing.T) {
 	}
 
 	var repo proto.CheckoutParams
+	var testRun, repoDir string
 	for i := range cycles + 1 {
 		if i%every == 0 {
 			sample(i)
@@ -95,12 +114,33 @@ func TestSoak(t *testing.T) {
 		}
 		c := h.dialUntilClosed(t)
 		c.keepStreams()
-		// A new repository every 10 cycles, the one before it closed.
-		if i%10 == 0 && (does("session") || does("term") || does("files")) {
+		// A new repository every projectEvery cycles, the one before it closed.
+		if i%projectEvery == 0 && (does("session") || does("term") || does("files") || does("watch") || does("checks") || does("tests")) {
 			if repo.ProjectID != "" {
 				c.call(t, "projects.close", proto.IDParams{ID: repo.ProjectID}, nil)
 			}
-			repo = c.open(t, idleRepo(t, git, filepath.Join(folders, fmt.Sprintf("r%05d", i/10)), 3, 5))
+			dir := idleRepo(t, git, filepath.Join(folders, fmt.Sprintf("r%05d", i/projectEvery)), 3, 5)
+			mustWrite(t, filepath.Join(dir, "go.mod"), "module soak\n\ngo 1.22\n")
+			mustWrite(t, filepath.Join(dir, ".flockdeck", "checks.json"), `{"checks":[{"name":"ok","command":"exit 0"}]}`)
+			// What the watch step writes is left out of git, so that the
+			// checks see a clean checkout.
+			mustWrite(t, filepath.Join(dir, ".git", "info", "exclude"), "w*.txt\n")
+			for _, args := range [][]string{{"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "soak"}} {
+				if out, err := exec.Command(git, append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %s", args, out)
+				}
+			}
+			repo, repoDir = c.open(t, dir), dir
+			if does("checks") {
+				var st proto.ChecksState
+				c.call(t, "checks.get", repo, &st)
+				c.call(t, "checks.allow", proto.CheckAllowParams{CheckoutParams: repo, Hash: st.Hash}, nil)
+			}
+			if does("tests") {
+				var run proto.RunConfig
+				c.call(t, "runs.save", proto.RunSaveParams{ProjectID: repo.ProjectID, Run: proto.RunConfig{Name: "tests", Command: "go test ./..."}}, &run)
+				testRun = run.ID
+			}
 		}
 		var s proto.Session
 		if does("session") {
@@ -122,6 +162,26 @@ func TestSoak(t *testing.T) {
 				c.call(t, "files.names", repo, &proto.NamesResult{})
 				c.call(t, "vcs.status", repo, &proto.StatusResult{})
 			}
+		}
+		if does("watch") {
+			soakWatch(t, c, repo, repoDir, i)
+		}
+		if does("checks") {
+			c.call(t, "checks.run", repo, nil)
+			until(t, func() bool {
+				var st proto.ChecksState
+				c.call(t, "checks.get", repo, &st)
+				return len(st.Runs) > 0 && !slices.ContainsFunc(st.Runs, func(r proto.CheckRun) bool { return r.Running })
+			})
+		}
+		if does("tests") && i%5 == 0 {
+			var started proto.TestStarted
+			c.call(t, "tests.start", proto.TestStartParams{CheckoutParams: repo, ID: testRun, Command: "go test ./..."}, &started)
+			until(t, func() bool {
+				var tree proto.TestTree
+				c.call(t, "tests.status", proto.ProjectParams{ProjectID: repo.ProjectID}, &tree)
+				return tree.Summary.Run == started.Run && tree.Summary.State != proto.TestRunning
+			})
 		}
 		if does("lsp") {
 			soakLanguageServers(t, c, filepath.Join(folders, fmt.Sprintf("l%05d", i)))
@@ -160,6 +220,39 @@ func soakLanguageServers(t *testing.T, c *testClient, dir string) {
 		_, _ = c.send("lsp.symbols", path, "")
 		c.call(t, "lsp.close", path, nil)
 		c.call(t, "projects.close", proto.IDParams{ID: at.ProjectID}, nil)
+	}
+}
+
+// soakWatch has the window watch the checkout and list a folder of it, and
+// changes a file there for the watcher to see.
+func soakWatch(t *testing.T, c *testClient, repo proto.CheckoutParams, dir string, i int) {
+	t.Helper()
+	c.call(t, "files.watch", repo, nil)
+	c.call(t, "files.tree", proto.PathParams{CheckoutParams: repo, Path: "d000"}, &proto.TreeResult{})
+	_ = os.Remove(filepath.Join(dir, "d000", fmt.Sprintf("w%05d.txt", i-1)))
+	mustWrite(t, filepath.Join(dir, "d000", fmt.Sprintf("w%05d.txt", i)), "changed\n")
+}
+
+// folderSize is how many files dir holds, and their bytes.
+func folderSize(dir string) (files int, size int64) {
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if fi, err := d.Info(); err == nil {
+				files, size = files+1, size+fi.Size()
+			}
+		}
+		return nil
+	})
+	return files, size
+}
+
+// until waits up to a minute for done.
+func until(t *testing.T, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Minute); !done(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("waited a minute")
+		}
 	}
 }
 
