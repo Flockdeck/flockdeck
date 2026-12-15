@@ -550,7 +550,7 @@ test("the Team tool's summary has Show in Team, the tab with the helpers' answer
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".team-summary"));
   assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
-  await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!, "Show in Team").click());
+  await settled(() => button(view.root.querySelector<HTMLElement>(".team-summary")!.parentElement!, "Show in Team").click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "team")));
 });
 

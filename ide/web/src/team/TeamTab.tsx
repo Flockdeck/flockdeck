@@ -306,12 +306,13 @@ export function TeamTool() {
         {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
         {/* A row opens its session; the helpers' answers and branches are in the Team tab. */}
         {summary && (
-          <p class="muted team-summary">
-            {summary}{" "}
+          <div class="session-line">
+            <p class="muted team-summary ellipsis">{summary}</p>
+            <span class="grow" />
             <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
               Show in Team
             </Button>
-          </p>
+          </div>
         )}
         {teamRows(nodes, open).map((r) =>
           "fold" in r ? (
