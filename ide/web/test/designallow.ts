@@ -85,6 +85,7 @@ export const allowedDesign: string[] = [
   "styles/shell.css flex 200px",
   "styles/shell.css flex 380px",
   "styles/shell.css flex 452px",
+  "styles/shell.css flex-basis 160px",
   "styles/shell.css flex-basis 240px",
   "styles/shell.css gap 18px",
   "styles/shell.css grid-template-columns 10px",

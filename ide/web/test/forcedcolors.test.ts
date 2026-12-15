@@ -31,3 +31,12 @@ test("under a high-contrast setting every chosen state and the state dots still 
   assert.match(block, /\[aria-pressed="true"\][^{]*\{[^}]*background: Highlight/);
   assert.match(block, /\.dot \{[^}]*forced-color-adjust: none/);
 });
+
+// 1280 wide at 200% zoom is 640: the toolbar's fixed minimums give way below 900.
+test("in a small or zoomed window the toolbar's search field and names give way, so its end stays on screen", () => {
+  const shell = readFileSync(join(src, "styles", "shell.css"), "utf8");
+  const m = /@media \(max-width: (\d+)px\) \{([\s\S]*?)\n\}/.exec(shell);
+  assert.ok(m && Number(m[1]) >= 640, "a rule for windows at least as small as 640");
+  assert.match(m![2]!, /\.search-field \{[^}]*min-width: 0/);
+  assert.match(m![2]!, /\.toolbar-pick \{[^}]*max-width: 14ch/);
+});

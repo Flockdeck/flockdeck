@@ -101,6 +101,20 @@ p {
   min-width: 0;
   max-width: 28ch;
 }
+/*
+ * A small window, or one zoomed in (1280 wide at 200% is 640), has too
+ * little room for the toolbar at its full size, and its end, New session,
+ * ran off the edge: the names are cut shorter and the search field gives way.
+ */
+@media (max-width: 900px) {
+  .toolbar-pick {
+    max-width: 14ch;
+  }
+  .search-field {
+    flex-basis: 160px;
+    min-width: 0;
+  }
+}
 .toolbar-pick .chip {
   max-width: 100%;
 }
