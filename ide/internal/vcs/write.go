@@ -156,7 +156,20 @@ func Unstage(ctx context.Context, dir string, paths []string) error {
 // that may be staged. It fails with a conflict when expectedHead is set and the
 // branch has moved from it. The repository's hooks run.
 func Commit(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
-	return commit(ctx, dir, paths, message, expectedHead, false)
+	return commit(ctx, dir, paths, message, expectedHead, false, false)
+}
+
+// CommitStaged is Commit of what is staged of the paths: a path with
+// something staged goes as it is in the index, its unstaged changes left in
+// the working tree, and a path with nothing staged goes whole. Whatever else
+// is staged stays staged and out of the commit. With amend it is Amend so.
+func CommitStaged(ctx context.Context, dir string, paths []string, message, expectedHead string, amend bool) (proto.CommitResult, error) {
+	if amend {
+		if err := amendable(ctx, dir, expectedHead); err != nil {
+			return proto.CommitResult{}, err
+		}
+	}
+	return commit(ctx, dir, paths, message, expectedHead, amend, true)
 }
 
 // Amend replaces the last commit, expectedHead, with one that has message and
@@ -164,16 +177,24 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 // message changes. A merge or cherry-pick in progress is finished with Commit,
 // and a rebase is continued; none is amended.
 func Amend(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
-	if expectedHead == "" {
-		return proto.CommitResult{}, coded(proto.CodeInvalid, "an amend names the commit it replaces")
+	if err := amendable(ctx, dir, expectedHead); err != nil {
+		return proto.CommitResult{}, err
 	}
-	if op := operation(ctx, dir); op != "" {
-		return proto.CommitResult{}, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
-	}
-	return commit(ctx, dir, paths, message, expectedHead, true)
+	return commit(ctx, dir, paths, message, expectedHead, true, false)
 }
 
-func commit(ctx context.Context, dir string, paths []string, message, expectedHead string, amend bool) (proto.CommitResult, error) {
+// amendable refuses an amend that names no commit, or with an operation under way.
+func amendable(ctx context.Context, dir, expectedHead string) error {
+	if expectedHead == "" {
+		return coded(proto.CodeInvalid, "an amend names the commit it replaces")
+	}
+	if op := operation(ctx, dir); op != "" {
+		return coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
+	}
+	return nil
+}
+
+func commit(ctx context.Context, dir string, paths []string, message, expectedHead string, amend, ofIndex bool) (proto.CommitResult, error) {
 	var res proto.CommitResult
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
@@ -219,7 +240,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	caseOnly := slices.ContainsFunc(changes, func(c proto.Change) bool {
 		return c.From != "" && c.From != c.Path && strings.EqualFold(c.From, c.Path)
 	})
-	if whole || caseOnly {
+	// A stopped operation is committed whole, from the index, either way.
+	ofIndex = ofIndex && !whole && len(changes) > 0
+	if (whole || caseOnly) && !ofIndex {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list. This is asked before anything is
 		// staged, so that a refusal leaves the index as it was.
@@ -231,7 +254,12 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, err
 		}
 	}
-	if err := stage(dir, changes); err != nil {
+	toStage := changes
+	if ofIndex {
+		// What is staged goes as it is; a file with nothing staged goes whole.
+		toStage = slices.DeleteFunc(slices.Clone(changes), staged)
+	}
+	if err := stage(dir, toStage); err != nil {
 		return res, err
 	}
 	// The message goes in a file: stdin carries the paths, and a command line
@@ -241,9 +269,15 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, err
 	}
 	defer os.Remove(file)
-	stdin, args := commitArgs(file, changes, amend, whole, caseOnly)
+	write := func() error {
+		stdin, args := commitArgs(file, changes, amend, whole, caseOnly)
+		return gitx.WriteIndex(dir, stdin, args...)
+	}
+	if ofIndex {
+		write = func() error { return commitOfIndex(ctx, dir, st, changes, file, amend) }
+	}
 	committing(dir)
-	if err := gitx.WriteIndex(dir, stdin, args...); err != nil {
+	if err := write(); err != nil {
 		// git answers this with the whole of git status, which can read as if
 		// there were something to commit: a file listed as changed may differ
 		// only in what git normalizes away, such as line endings.
@@ -261,6 +295,43 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, amendedExpected(ctx, dir, res.Commit, expectedHead)
 	}
 	return res, nil
+}
+
+// commitOfIndex commits, with the message in file, the index as it is for
+// the changes and as the last commit has it for every other path. git commit
+// with paths takes them from the working tree, and without takes the whole
+// index, so it commits a copy of the index from which what else is staged
+// is taken out, and the checkout's index keeps it staged.
+func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, changes []proto.Change, file string, amend bool) error {
+	index, done, err := gitx.CopiedIndex(ctx, dir)
+	if err != nil {
+		return gitFailed(err)
+	}
+	defer done()
+	chosen := map[string]bool{}
+	for _, c := range changes {
+		chosen[c.Path], chosen[c.From] = true, c.From != ""
+	}
+	var others []proto.Change
+	for _, c := range st.Changes {
+		if staged(c) && !chosen[c.Path] {
+			others = append(others, c)
+		}
+	}
+	if spec := specs(others, func(_ proto.Change, p string) bool { return !chosen[p] }); spec != "" {
+		args := []string{"restore", "--source=HEAD", "--staged"}
+		if st.Head == "" {
+			args = []string{"rm", "--cached", "--force", "--quiet"}
+		}
+		if err := gitx.WriteIndexIn(dir, index, spec, onStdin(args...)...); err != nil {
+			return err
+		}
+	}
+	args := []string{"commit", "-F", file}
+	if amend {
+		args = append(args, "--amend")
+	}
+	return gitx.WriteIndexIn(dir, index, "", args...)
 }
 
 // unresolved refuses a commit of changes that hold a merge conflict.
