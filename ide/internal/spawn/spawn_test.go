@@ -28,7 +28,11 @@ import (
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	code := testiso.Main(m)
+	gittest.RemoveTemplates()
+	os.Exit(code)
+}
 
 // fakeSessions starts nothing.
 type fakeSessions struct {
