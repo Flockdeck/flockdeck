@@ -58,7 +58,7 @@ test("a failed read keeps the value and says why, and the next read that works c
   };
   await settled(() => v.seen().again());
   assert.equal(v.seen().value, "first");
-  assert.equal(v.seen().error, `Something went wrong on ${v.app.machine}. Try again. If it happens again, the host log, under Settings, Help and logs, has error disk full`);
+  assert.equal(v.seen().error, `Something went wrong on ${v.app.machine}. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, has error disk full`);
 
   next = async () => "second";
   await settled(() => v.seen().again());

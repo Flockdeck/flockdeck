@@ -163,13 +163,13 @@ class Stream implements HostStream {
       if (this.#handler || !this.#queued.length) void this.#delivery.then(() => this.#resolve());
       if (this.#sendClosed) this.forget();
     } else {
-      let e: { code?: HostError["code"]; message?: string; detail?: string } = {};
+      let e: { code?: HostError["code"]; message?: string; detail?: string; reason?: HostError["reason"] } = {};
       try {
         e = JSON.parse(new TextDecoder().decode(frame.payload));
       } catch {
         // an unreadable reason still ends the stream
       }
-      this.fail(new HostError(e.code ?? "internal", e.message ?? "The stream failed", e.detail));
+      this.fail(new HostError(e.code ?? "internal", e.message ?? "The stream failed", e.detail, e.reason));
     }
   }
 }
@@ -252,7 +252,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       const have = kept ? `,"have":${JSON.stringify(kept.digest)}` : "";
       const payload = utf8(`{"id":${id},"method":${JSON.stringify(method)}${p === undefined ? "" : `,"params":${p}`}${have}}`);
       // The host reads no larger frame, and closes the connection on one.
-      if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the host at once"));
+      if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the machine at once"));
       const again = () => {
         answers.delete(key);
         return request(link, method, params);
@@ -264,7 +264,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   type Message = {
     id?: number;
     result?: unknown;
-    error?: { code: HostError["code"]; message: string; detail?: string };
+    error?: { code: HostError["code"]; message: string; detail?: string; reason?: HostError["reason"] };
     event?: string;
     data?: unknown;
     digest?: string;
@@ -288,11 +288,11 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     if (!p) return;
     link.pending.delete(msg.id!);
     answered = link;
-    if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail));
+    if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail, msg.error.reason));
     else if (msg.same) {
       // Read again from the text, so no one shares the object with its next caller.
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
-      else p.reject(new HostError("internal", "The reply from the host was lost. Try again."));
+      else p.reject(new HostError("internal", "The reply from the machine was lost. Try again."));
     } else if (msg.patch) {
       // Used only once it is what the host has, written as the host checks it:
       // a patch that went wrong anywhere reads the whole answer instead.

@@ -58,19 +58,6 @@ export function Unsaved(p: { unsaved?: boolean }) {
 }
 
 /**
- * Words only a screen reader hears, such as how many more results loaded.
- * Keep it on the page for as long as its view is, and change only its text: a
- * live region that arrives with its words already in it may not be read out.
- */
-export function Announce(p: { text: string }) {
-  return (
-    <p class="sr" role="status">
-      {p.text}
-    </p>
-  );
-}
-
-/**
  * Words shown and read out when they change, such as "Sent." after a test
  * notification. The region stays on the page while empty, out of the layout,
  * so the words are read when they arrive.

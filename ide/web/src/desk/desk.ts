@@ -96,6 +96,7 @@ export class Desk {
       replaceProject: (p) => h.replaceProject(p),
     });
     this.#offs = [
+      this.tabs.closeSettledCompares(),
       transport.on("settings.changed", () => void this.debug.findAdapters()),
       transport.on("templates.changed", () => void this.templates.load().catch(() => undefined)),
       transport.on("debug.state", (e) => void this.debug.changed(e)),

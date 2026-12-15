@@ -107,7 +107,7 @@ var (
 	ErrNoDiskSpace = errors.New("there is not enough disk space for the model")
 	// ErrTooBig is a model larger than the computer's GPU memory, found
 	// before it is downloaded.
-	ErrTooBig = errors.New("this model is too big for this computer")
+	ErrTooBig = errors.New("this model is too big for this machine")
 	// ErrNotDownloading is a cancel with no download to end.
 	ErrNotDownloading = errors.New("no download of the model is under way")
 )

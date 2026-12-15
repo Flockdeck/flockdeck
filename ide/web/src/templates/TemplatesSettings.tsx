@@ -10,6 +10,7 @@ import { Announce, Button, Input, Select, TextArea } from "../controls/index.ts"
 import { builtInTemplates } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { errorText } from "../app/errors.ts";
+import { useOneAtATime } from "../app/action.ts";
 
 const languages = [
   { value: "", label: "Every language" },
@@ -49,7 +50,7 @@ export function TemplatesSettings() {
       <h3>Live templates</h3>
       <p class="muted">
         Type a template's abbreviation and press Tab to write it. Tab and Shift+Tab then move between its fields. In a template, <code>{"${1:name}"}</code> is a field with
-        the text it starts with, and <code>{"${}"}</code> is where the caret ends. Your templates are kept on the host, and one of yours comes before the editor's own.
+        the text it starts with, and <code>{"${}"}</code> is where the caret ends. Your templates are kept on the machine, and one of yours comes before the editor's own.
       </p>
       {unreadable && <p class="muted">Your templates file could not be read and was moved to {unreadable}.</p>}
       {mine.length > 0 && (
@@ -116,22 +117,24 @@ function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promi
   const [t, setT] = useState<LiveTemplate>(p.start);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const once = useOneAtATime();
   const set = (patch: Partial<LiveTemplate>) => setT((x) => ({ ...x, ...patch }));
   // The form takes the focus; the page puts it back when the form closes.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => form.current?.querySelector<HTMLElement>("input")?.focus(), []);
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const out: LiveTemplate = { abbr: t.abbr.trim(), body: t.body, ...(t.language && { language: t.language }), ...(t.description?.trim() && { description: t.description.trim() }) };
-      await p.save(out);
-      p.onDone();
-    } catch (e) {
-      setError(sentence(errorText(e, app.machine)));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const submit = () =>
+    once(async () => {
+      setBusy(true);
+      try {
+        const out: LiveTemplate = { abbr: t.abbr.trim(), body: t.body, ...(t.language && { language: t.language }), ...(t.description?.trim() && { description: t.description.trim() }) };
+        await p.save(out);
+        p.onDone();
+      } catch (e) {
+        setError(sentence(errorText(e, app.machine)));
+      } finally {
+        setBusy(false);
+      }
+    });
   return (
     <form
       ref={form}

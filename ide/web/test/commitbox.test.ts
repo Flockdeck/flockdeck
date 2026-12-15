@@ -226,7 +226,7 @@ test("a failed push says why in plain words, and offers Pull, then push only whe
 
   x.host.pushError = "fatal: could not read Username for 'https://example.com': terminal prompts disabled";
   await settled(() => x.app.git("push"));
-  assert.match(text(), /Git could not sign in to the remote\. Sign in with git in a terminal on the host/);
+  assert.match(text(), /Git could not sign in to the remote\. Sign in with git in a terminal on the machine running Flockdeck/);
   assert.doesNotMatch(text(), /Pull, then push/, "pulling does not help a push that could not sign in");
 
   x.host.pushError = " ! [rejected]        main -> main (fetch first)";

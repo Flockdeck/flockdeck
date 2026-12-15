@@ -14,6 +14,7 @@ import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
 import { maskExample, useMask, useModes } from "./mask.ts";
 import { ModeBoxes } from "./ModeBoxes.tsx";
+import { scopeText } from "./scope.ts";
 import { undoReplace, undoable, undoneText, type Undone } from "./undo.ts";
 import "./replace.css";
 import { OwnerButton } from "../app/owner.tsx";
@@ -46,7 +47,7 @@ function saidText(shown: { asked: Asked; preview: ReplacePreview } | undefined, 
 
 export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) {
   const app = useApp();
-  const { projectId, checkout } = useAppPick("projectId", "checkout", "conn");
+  const { projectId, checkout, sessions, repos } = useAppPick("projectId", "checkout", "conn", "sessions", "repos", "projects");
   const [query, setQuery] = useState(tab.query ?? "");
   const [replacement, setReplacement] = useState("");
   const [modes, setModes] = useModes(tab);
@@ -112,6 +113,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   return (
     <div class="page replace">
       <h2 class="page-title">Replace in files</h2>
+      <p class="muted replace-scope">{scopeText(app.project, checkout, sessions, repos)}</p>
       <form
         class="replace-form"
         onSubmit={(e) => {

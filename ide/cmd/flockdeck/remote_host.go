@@ -17,6 +17,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/proctree"
 )
 
@@ -47,7 +48,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 	}
 	if t, ok := control.Remote.(account.Tunnel); ok {
 		control.Desktops = commandDesktops{account.Register(srv, account.Options{Tunnel: t, DefaultRelay: tunnel.DefaultRelay, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})}
-		go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
+		go guard.Loop(ctx, "watching the relay", func(ctx context.Context) { watchRelay(ctx, t.Status, srv.Broadcast, srv.Connected, relayCheck) })
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{
 		Host: func() secure.PublicKeys {
@@ -80,12 +81,18 @@ const relayCheck = 5 * time.Second
 
 // watchRelay tells open windows when the relay is unreachable or refuses this
 // machine, without the error text. It repeats on each check and sends an empty
-// message once it is over.
-func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func(string, any), every time.Duration) {
+// message once it is over. With no window open there is no one to tell, and
+// it waits for one.
+func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func(string, any), connected func() <-chan struct{}, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	offline := false
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-connected():
+		}
 		select {
 		case <-ctx.Done():
 			return

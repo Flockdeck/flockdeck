@@ -15,6 +15,7 @@ import { efforts } from "../src/sessions/model.ts";
 import { body, browserNotifier, title, type Notifier } from "../src/notify/notify.ts";
 import { confirmDialog, fakeDesk } from "./fakedesk.ts";
 import { request } from "./request.ts";
+import { holdNext } from "./hold.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -303,7 +304,7 @@ test("a closed project's session offers to reopen its folder", async () => {
   app.openSession(s.id);
   await settle();
   const d = app.state.dialog;
-  assert.ok(d?.kind === "confirm" && d.action === "Reopen folder", `dialog: ${JSON.stringify(d)}`);
+  assert.ok(d?.kind === "confirm" && d.action === "Reopen project", `dialog: ${JSON.stringify(d)}`);
   await d.run();
   await settle();
   assert.equal(app.state.projectId, shut.id);
@@ -450,11 +451,7 @@ test("a session that starts while the list is read again stays listed", async ()
   const app = deskController(createClient(host.connect), memoryStorage());
   await settle();
   // The list's answer, read now, is held back until after the event.
-  let release!: () => void;
-  const held = new Promise<void>((r) => (release = r));
-  const call = app.transport.call.bind(app.transport);
-  (app.transport as { call: typeof call }).call = ((method: string, params: unknown) =>
-    method === "sessions.list" ? call(method as "sessions.list", params as object).then(async (r) => (await held, r)) : call(method as never, params as never)) as typeof call;
+  const release = holdNext(app.transport, "sessions.list");
   const reading = app.loadSessions();
   await settle();
   const later = host.addSession(p.id, "Later", { state: "working" });
@@ -463,5 +460,27 @@ test("a session that starts while the list is read again stays listed", async ()
   release();
   await reading;
   assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Moves", "Later"]);
+  app.dispose();
+});
+
+// Two reads of the list can be answered out of order: a patched answer is
+// checked before it is used, and one the same as before is not. The list
+// read first, which still has a session that has since ended, must not
+// replace the newer one.
+test("a list read before a session ended does not bring it back when its answer comes last", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Stays", { state: "working" });
+  const ends = host.addSession(p.id, "Ends", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  await settle();
+  const release = holdNext(app.transport, "sessions.list");
+  const reading = app.loadSessions();
+  await settle();
+  await app.transport.call("sessions.end", { id: ends.id });
+  await settle();
+  release();
+  await reading;
+  assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Stays"]);
   app.dispose();
 });

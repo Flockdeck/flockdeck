@@ -879,7 +879,7 @@ func TestNoMoreThanMaxAllHelpersRunInAll(t *testing.T) {
 	for _, l := range leads {
 		for range maxChildren {
 			if _, err := team.Spawn(context.Background(), l, SpawnArgs{Task: "x"}); err != nil {
-				if !strings.Contains(err.Error(), "on this computer") {
+				if !strings.Contains(err.Error(), "on this machine") {
 					t.Fatal(err)
 				}
 				refused++

@@ -35,22 +35,56 @@ jobs:
             exit 1
           fi
 
+  # The tagged commit was most often tested by ide.yml on its push to main
+  # minutes before. This job builds nothing that ships, so it starts from
+  # that run's Go cache: go test reuses a result only while the code, the
+  # environment and the files a test reads are the same, so a missing or old
+  # cache makes it slower, never skip a test. The client's tests are not run
+  # again only when that run passed with its Client step run; anything else,
+  # including a failed look, runs them.
   test:
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
+      - name: Go cache paths
+        id: go
+        run: |
+          echo "build=$(go env GOCACHE)" >>"$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >>"$GITHUB_OUTPUT"
+      # The key ide.yml saves on main, read only.
+      - name: Restore main's Go cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go.outputs.build }}
+            ${{ steps.go.outputs.mod }}
+          key: go-linux-${{ hashFiles('**/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-linux-${{ hashFiles('**/go.sum') }}-
+            go-linux-
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with: { node-version: 24 }
       - run: make web
+      # After the client is built, as in ide.yml, so that results match.
+      - name: Stable file times
+        run: sh .github/scripts/stable-mtimes.sh
       # FLOCKDECK_BOUNDARY_VCS sends every git method its boundary params,
       # minutes of git that pull requests skip; a release runs it here.
       - run: go vet ./... && go test -timeout 20m ./...
         env: { FLOCKDECK_BOUNDARY_VCS: "1" }
-      - run: npm run typecheck && npm test
+      - name: Client tested on main
+        id: main
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: sh .github/scripts/client-tested.sh "$GITHUB_SHA"
+      - if: steps.main.outputs.tested != 'true'
+        run: npm run typecheck && npm test
         working-directory: ide/web
 
   build:

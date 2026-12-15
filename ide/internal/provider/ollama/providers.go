@@ -11,6 +11,7 @@ import (
 	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Providers is a Runtime as provider.Server: it runs the servers of the
@@ -80,6 +81,7 @@ func (a *Providers) Download(p provider.Provider) error {
 	done := make(chan struct{})
 	a.pulling[p.ID] = done
 	go func() {
+		defer guard.Recover("pulling a model")
 		defer func() {
 			a.mu.Lock()
 			delete(a.pulling, p.ID)
@@ -122,7 +124,7 @@ func refusal(p provider.Provider, err error) error {
 	switch {
 	// The caller says what to do once each is fixed (see provider.Refusal).
 	case errors.Is(err, ErrNotInstalled):
-		return &provider.Refusal{Why: "Ollama is not installed on this computer", Fix: "Get it from ollama.com"}
+		return &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
 	case errors.Is(err, ErrDownloading):
 		return &provider.Refusal{Why: p.Model + " is being downloaded", Fix: "Wait for the download to finish"}
 	case errors.Is(err, ErrModelMissing):

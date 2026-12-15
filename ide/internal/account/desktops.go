@@ -81,7 +81,7 @@ func (s *Service) RemoveDesktop(ctx context.Context, ref string, local bool) (le
 		return false, err
 	}
 	if !found.Self && !local {
-		return false, api.ErrAtThisComputer
+		return false, api.ErrAtMachine
 	}
 	s.o.Record(ctx, "remove desktop", found.Name)
 	if !found.Self {
@@ -137,7 +137,7 @@ func (s *Service) leave(ctx context.Context) error {
 // asker at this computer may: local says whether it is.
 func (s *Service) JoinCode(ctx context.Context, local bool) (string, time.Time, error) {
 	if !local {
-		return "", time.Time{}, api.ErrAtThisComputer
+		return "", time.Time{}, api.ErrAtMachine
 	}
 	code, expires, err := s.o.Tunnel.JoinCode(ctx)
 	if err != nil {

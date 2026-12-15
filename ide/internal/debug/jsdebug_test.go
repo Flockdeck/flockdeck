@@ -205,6 +205,34 @@ func TestTheChildsLastWordsAreReadBeforeTheSessionEnds(t *testing.T) {
 	}
 }
 
+// The program can run to its end before the parent has answered the
+// launch's configurationDone: the session still ends as it should, after the
+// child's last words, and not with the parent's start as an error.
+func TestAProgramThatEndsBeforeTheParentIsConfiguredEndsAsItShould(t *testing.T) {
+	skipPipeRace(t)
+	command := "node server.js"
+	f := newFixture(t, command)
+	ctx := context.Background()
+	if _, err := f.g.SetBreakpoints(ctx, proto.DebugSetBreakpointsParams{ProjectID: "p", Path: "main.go", Breakpoints: at(5)}); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.parentUnconfigured = true
+	started := f.start(t, command)
+	stop := f.until(t, proto.DebugStopped)
+	s, err := f.g.session(started.Session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.terms.childLate.Store(true)
+	if err := s.step(ctx, "continue", stop.Thread); err != nil {
+		t.Fatalf("the last continue: %v", err)
+	}
+	end := f.until(t, proto.DebugEnded)
+	if end.Error != "" || end.ExitCode == nil || *end.ExitCode != 0 {
+		t.Errorf("ended %+v", end)
+	}
+}
+
 // A breakpoint set while the program runs goes to the child session.
 func TestABreakpointSetWhileRunningReachesTheChildSession(t *testing.T) {
 	skipPipeRace(t)

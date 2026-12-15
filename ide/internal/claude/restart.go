@@ -11,6 +11,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // startAgainWait is how long StartAgain waits for a session it started to
@@ -58,6 +59,7 @@ func (m *Manager) Stop() {
 // once the host is stopping, it starts no more, and those not started stay
 // saved for the next host.
 func (m *Manager) StartAgain(ctx context.Context) {
+	defer guard.Recover("starting sessions again")
 	ids := m.toStartAgain()
 	for i, id := range ids {
 		if ctx.Err() != nil {

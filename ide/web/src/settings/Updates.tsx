@@ -176,7 +176,7 @@ export function Updates() {
       )}
       {asking?.what === "quit" && (
         <Dialog
-          title="Quit Flockdeck on this computer?"
+          title="Quit Flockdeck on this machine?"
           onCancel={() => setAsking(undefined)}
           actions={
             <>

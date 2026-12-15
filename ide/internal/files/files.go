@@ -19,7 +19,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/diskfile"
-	"github.com/jmwri/flockdeck/internal/store"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 const (
@@ -241,8 +241,14 @@ func fsError(err error) error {
 		return api.Errorf(proto.CodeNotFound, "there is nothing at that path")
 	case errors.Is(err, fs.ErrExist):
 		return errExists
+	// Refused for a file in use: Retry has waited it out as long as it may.
+	case heldfile.SharingViolation(err):
+		return api.Errorf(proto.CodeConflict, "The file or folder is in use: %s. Close it or wait a moment, then try again.", heldfile.Why)
 	case errors.Is(err, fs.ErrPermission) && blockedByFolderAccess():
 		return api.Errorf(proto.CodeInvalid, "Flockdeck is not allowed to change that file or folder. %s", folderAccessFix)
+	// Windows says access denied for a file in use as well.
+	case errors.Is(err, fs.ErrPermission) && heldfile.Is(err):
+		return api.Errorf(proto.CodeInvalid, "Windows refused the change: %s, or Flockdeck is not allowed to change it. Close it or check its permissions, then try again.", heldfile.Why)
 	case errors.Is(err, fs.ErrPermission):
 		return api.Errorf(proto.CodeInvalid, "Flockdeck is not allowed to open or change that file or folder. Check its permissions, then try again.")
 	case strings.Contains(err.Error(), "escapes from parent"):
@@ -540,7 +546,7 @@ func replace(root *os.Root, target string, data []byte, mode fs.FileMode) (err e
 		return err
 	}
 	// Windows refuses while a scanner or indexer has the target open.
-	return store.WhileHeld(func() error { return root.Rename(tmp, target) })
+	return heldfile.Retry(func() error { return root.Rename(tmp, target) })
 }
 
 // Create makes a folder, or a file that starts with content.
@@ -659,7 +665,8 @@ func Rename(dir, from, to string) error {
 		case !(strings.EqualFold(a, b) && os.SameFile(src, dst)):
 			return errExists
 		}
-		return root.Rename(a, b)
+		// Windows refuses while another program has the file open.
+		return heldfile.Retry(func() error { return root.Rename(a, b) })
 	})
 }
 
@@ -686,6 +693,8 @@ func Delete(dir, p string) error {
 		if _, err := root.Lstat(at); err != nil {
 			return err
 		}
-		return root.RemoveAll(at)
+		// Windows refuses while another program has a file open: a try
+		// again goes on with what is left.
+		return heldfile.Retry(func() error { return root.RemoveAll(at) })
 	})
 }

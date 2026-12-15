@@ -202,7 +202,7 @@ test("Wait says when the usage resets and what to do then, and the choice can be
 
 test("a move a computer short of memory refuses asks, and Start anyway moves it", async (t) => {
   const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
-  host.lowMemory = "This computer has 1.0 GB free. Each Claude Code session uses about 400 MB.";
+  host.lowMemory = "This machine has 1.0 GB free. Each Claude Code session uses about 400 MB.";
   const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("Continue on Local"));
@@ -218,7 +218,7 @@ test("a move a computer short of memory refuses asks, and Start anyway moves it"
 
 test("a move refused because Ollama is not installed links to where to get it", async (t) => {
   const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
-  const said = "Ollama is not installed on this computer. Get it from ollama.com, then move the session again.";
+  const said = "Ollama is not installed on this machine. Get it from ollama.com, then move the session again.";
   const call = app.transport.call.bind(app.transport);
   app.transport.call = (async (method: string, params: unknown) => {
     if (method === "sessions.moveTo") throw new HostError("unavailable", said);

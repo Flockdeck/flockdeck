@@ -6,6 +6,7 @@ import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySe
 import { addNotice, type Notice } from "../notify/recent.ts";
 import { hostHas } from "./hostcaps.ts";
 import { shared } from "./reads.ts";
+import { ordered } from "./latest.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import { announce } from "./spoken.ts";
 import { limitedText } from "../limits/text.ts";
@@ -26,10 +27,11 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/order.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import type { Git, GitAction, GitOptions } from "../changes/git.ts";
+import type { Renames } from "../files/renames.ts";
 import { noCommit } from "../changes/commit.ts";
 import { commitDraft, keepCommitDraft, type DraftPlace } from "../changes/draft.ts";
 import type { LastRun } from "../runs/runs.ts";
-import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
+import { Forecast, newClashes, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, holdViews, releaseViews, type Store } from "./store.ts";
@@ -37,12 +39,11 @@ import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/stat
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, versionName, visible } from "./text.ts";
-import { errorText, withDetail, saidByDialog } from "./errors.ts";
+import { versionName } from "./text.ts";
+import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
-import { rememberMessage } from "../changes/messages.ts";
 import { isScratch, ScratchCheckout } from "../scratch/model.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, sameCheckout, severalRepos, type GitFile } from "../repos/repos.ts";
 
@@ -50,8 +51,6 @@ import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath,
 
 /** Where this device keeps its screen reader mode for terminals. */
 const screenReaderKey = "flockdeck.screenReader";
-/** How long apart, in ms, a file's delete and its text's appearing elsewhere are taken as one rename. */
-const renameWindow = 3000;
 export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure">;
 /** What the Problems pane shows. */
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
@@ -329,7 +328,7 @@ export class Controller {
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
-      transport.on("usage.changed", (usage) => this.store.set({ usage })),
+      transport.on("usage.changed", (usage) => this.#setUsage(this.#usage.ask(), usage)),
       transport.on("providers.changed", (providers) => this.store.set({ providers })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
       transport.on("request.changed", (r) => this.#requests.changed(r)),
@@ -339,7 +338,7 @@ export class Controller {
         const checkout = e.checkout ?? "";
         const read = e.paths.map((path) => this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout, path })));
         // A file renamed on disk, as an agent's shell does, goes with its tab.
-        void Promise.all(read).then(() => this.#followRenames(e.projectId, checkout, e.paths));
+        void Promise.all(read).then(async () => (await this.#renames()).follow(e.projectId, checkout, e.paths));
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         // In a folder of repositories, only those holding the files are read
         // again: by path for the project folder's own files, by folder for
@@ -365,7 +364,7 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    this.#offs.push(followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -497,7 +496,7 @@ export class Controller {
 
   get machine(): string {
     const c = this.state.conn;
-    return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this computer");
+    return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this machine");
   }
   #machine: string | undefined;
   /** Whether the window reaches its host from another device, through the relay. */
@@ -557,19 +556,6 @@ export class Controller {
     if (this.watchOnly) return this.store.set({ stateNotices: [] });
     const list = await this.transport.call("state.notices", {}).catch(() => undefined);
     this.store.set({ stateNotices: list?.notices ?? [] });
-  }
-
-  /** Puts a state notice away for good: no window shows it again. */
-  async dismissStateNotice(path: string): Promise<void> {
-    await this.attempt(async () => {
-      await this.transport.call("state.dismiss", { path });
-      this.store.set((s) => ({ stateNotices: s.stateNotices.filter((n) => n.path !== path) }));
-    });
-  }
-
-  /** Shows a file the host moved aside in this computer's file manager. */
-  revealStateNotice(path: string): Promise<boolean> {
-    return this.attempt(() => this.transport.call("state.reveal", { path }));
   }
 
   /** Reads the notes of the release the host runs; a host that has none gives empty notes. */
@@ -653,10 +639,7 @@ export class Controller {
         opened(),
         sessions(),
         this.#checkSignIn(),
-        this.transport.call("usage.get", {}).then(
-          (usage) => this.store.set({ usage }),
-          () => this.store.set({ usage: undefined }),
-        ),
+        this.#readUsage(),
         // A view that shows the list says why it could not be read.
         this.readProviders().catch(() => undefined),
         // Only an owner may read them; a watcher keeps the defaults.
@@ -679,7 +662,25 @@ export class Controller {
   }
 
   async setStatusLine(on: boolean): Promise<void> {
-    await this.attempt(async () => this.store.set({ usage: await this.transport.call("usage.setStatusLine", { on }) }));
+    await this.attempt(async () => {
+      const take = this.#usage.ask();
+      this.#setUsage(take, await this.transport.call("usage.setStatusLine", { on }));
+    });
+  }
+
+  // A usage.changed that comes while a read is on its way is newer than its answer.
+  #usage = ordered();
+
+  #readUsage(): Promise<void> {
+    const take = this.#usage.ask();
+    return this.transport.call("usage.get", {}).then(
+      (usage) => this.#setUsage(take, usage),
+      () => this.#setUsage(take, undefined),
+    );
+  }
+
+  #setUsage(take: () => boolean, usage: State["usage"]): void {
+    if (take()) this.store.set({ usage });
   }
 
   /** Lists a session the host has just started or resumed, so it can be
@@ -691,16 +692,21 @@ export class Controller {
 
   // Sessions changed while a list read is on its way, one map for each read.
   #changedDuringList = new Set<Map<string, Session>>();
+  #lists = ordered();
 
   /** Reads the list again. A session that changed while the read was on its
    * way keeps the change: the host may have read the list before it, and its
-   * answer comes after the event. */
+   * answer comes after the event. Answers can also come out of order, as a
+   * patched one is checked before it is used: one older than the list shown
+   * is left. */
   async loadSessions(): Promise<void> {
     const changed = new Map<string, Session>();
     this.#changedDuringList.add(changed);
+    const take = this.#lists.ask();
     try {
       await this.attempt(async () => {
         const { sessions } = await this.transport.call("sessions.list", {});
+        if (!take()) return;
         const listed = sessions.map((s) => changed.get(s.id) ?? s);
         const missed = [...changed.values()].filter((s) => !sessions.some((x) => x.id === s.id));
         this.store.set({ sessions: [...listed, ...missed] });
@@ -864,7 +870,9 @@ export class Controller {
       // stays on the rows and in the status bar.
       if (clashes.length === 0 || !this.state.notify.inApp || this.state.toast?.waiting) return;
       const trees = this.state.width === "phone" ? undefined : { label: "Worktrees", run: () => this.open({ kind: "trees" }) };
-      this.say(newClashText(now.list!, clashes), trees);
+      const list = now.list!;
+      // The notice's words load with the first clash, not with the first screen.
+      void import("../trees/clashnotice.ts").then(({ newClashText }) => this.say(newClashText(list, clashes), trees));
     });
   }
 
@@ -1169,36 +1177,8 @@ export class Controller {
    * written: one commit in each repository, as each repository's own.
    */
   async commitAll(checked: readonly RepoChange[]): Promise<void> {
-    const { projectId, commitMessage: message, gitBusy, repoStatus } = this.state;
-    const root = this.project?.root;
-    if (!projectId || !root || this.readOnly || gitBusy || checked.length === 0 || !message.trim()) return;
-    this.store.set({ gitBusy: "commit", gitError: undefined });
-    const failed: string[] = [];
-    const done = new Set<string>();
-    const committed: string[] = [];
-    for (const repo of new Set(checked.map((c) => c.repo))) {
-      const mine = checked.filter((c) => c.repo === repo);
-      try {
-        await this.transport.call("vcs.commit", {
-          projectId,
-          checkout: repoFolder(root, repo),
-          paths: mine.flatMap(({ change: c }) => (c.from ? [c.from, c.path] : [c.path])),
-          message,
-          expectedHead: repoStatus[repo]?.status?.head || undefined,
-        });
-        mine.forEach((c) => done.add(c.key));
-        committed.push(repo);
-      } catch (e) {
-        const err = e as HostError;
-        failed.push(`${visible(repo)}: ${err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : withDetail(err, this.machine)}`);
-      }
-      this.repoReads.actedOn(repo);
-    }
-    if (done.size > 0) rememberMessage(this.storage, projectId, message);
-    const unchecked = new Set([...this.state.unchecked].filter((k) => !done.has(k)));
-    // When some repositories took the commit, the error says so: the message stays for the rest.
-    const said = committed.length > 0 ? [`Committed to ${committed.map(visible).join(", ")}.`] : [];
-    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: [...said, ...failed].join("\n") }) });
+    // Its code loads when first used: most windows never commit to several repositories.
+    await (await import("../changes/allrepos.ts")).commitAll(this, checked);
   }
 
   /** The repositories a fetch, pull or push of every repository acts on: all to fetch, those behind to pull, those ahead to push. */
@@ -1216,42 +1196,12 @@ export class Controller {
 
   /** Fetches, pulls or pushes each repository reposTo names, one after another, and says which failed. */
   async gitAll(what: GitAction): Promise<void> {
-    const { projectId, gitBusy } = this.state;
-    const root = this.project?.root;
-    if (!projectId || !root || this.readOnly || gitBusy) return;
-    const repos = this.reposTo(what);
-    if (repos.length === 0) return;
-    this.store.set({ gitBusy: what, gitError: undefined });
-    const failed: string[] = [];
-    for (const repo of repos) {
-      try {
-        await this.transport.call(`vcs.${what}`, { projectId, checkout: repoFolder(root, repo) });
-      } catch (e) {
-        failed.push(`${visible(repo)}: ${withDetail(e, this.machine)}`);
-      }
-      this.repoReads.actedOn(repo);
-    }
-    this.store.set({ gitBusy: undefined, gitError: failed.length > 0 ? failed.join("\n") : undefined });
-    const n = repos.length - failed.length;
-    if (n > 0) this.say(`${what === "fetch" ? "Fetched" : what === "pull" ? "Pulled" : "Pushed"} ${plural(n, "repository", "repositories")}.`);
+    await (await import("../changes/allrepos.ts")).gitAll(this, what);
   }
 
   /** Closes a tab of the editor if it is open, without asking about unsaved text. A phone has none. */
   closeIfOpen(id: string): void {
     this.#desk?.tabs.closeIfOpen(id);
-  }
-
-  // A compare tab goes once there is nothing left to choose.
-  #closeSettledCompares(): () => void {
-    let before = this.buffers.store.get().all;
-    return this.buffers.store.subscribe(() => {
-      const was = before;
-      before = this.buffers.store.get().all;
-      for (const [key, b] of Object.entries(was)) {
-        if (!b.disk || before[key]?.disk || b.ref.projectId !== this.state.projectId) continue;
-        this.closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
-      }
-    });
   }
 
   /* Settings */
@@ -1387,6 +1337,7 @@ export class Controller {
       case "commit":
       case "stashes":
       case "compareTree":
+      case "compareCommits":
       case "compareBranches":
       case "review":
       case "merge":
@@ -1488,42 +1439,13 @@ export class Controller {
   openSession(sessionId: string): void {
     const s = this.state.sessions?.find((x) => x.id === sessionId);
     if (s && this.state.projects && !this.state.projects.some((p) => p.id === s.projectId)) {
-      void this.#offerReopen(s);
+      void import("../projects/close.ts").then(({ offerReopen }) => offerReopen(this, s));
       return;
     }
     const tab: Tab = { kind: "session", sessionId };
     if (s && s.projectId !== this.state.projectId) this.switchProject(s.projectId, () => this.open(tab));
     else this.open(tab);
     this.store.set((st) => (st.toast?.sessionId === sessionId ? { toast: undefined } : {}));
-  }
-
-  // A session of a closed project is reached by opening its folder again. The
-  // host remembers the folders of closed projects; one it has forgotten, or a
-  // device that may only watch, is told what to do instead.
-  async #offerReopen(s: Session): Promise<void> {
-    this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
-    const known = this.readOnly
-      ? undefined
-      : await this.transport.call("projects.closed", {}).then(
-          (r) => r.projects.find((p) => p.id === s.projectId),
-          () => undefined,
-        );
-    if (!known) return this.say(`Open the project folder again to reach ${s.name}.`);
-    this.store.set({
-      dialog: {
-        kind: "confirm",
-        title: `Reopen ${known.name}?`,
-        text: `${s.name} runs in a project that was closed. Opening its folder again brings its sessions back.`,
-        facts: [["Folder", known.root]],
-        action: "Reopen folder",
-        busy: "Opening...",
-        run: async () => {
-          const error = await this.openProject(known.root);
-          if (error) throw new Error(error);
-          this.openSession(s.id);
-        },
-      },
-    });
   }
 
   /* Tabs, the desk's: a phone has none. */
@@ -1669,48 +1591,15 @@ export class Controller {
    * close; a renamed file's editor opens again at the new name. Unsaved text
    * is the caller's to ask about first.
    */
-  // Paths changed lately, with when, and when each open file was first seen
-  // deleted: a rename may come as a delete and a create in two changes.
-  #recent: { projectId: string; checkout: string; path: string; at: number }[] = [];
-  readonly #goneAt = new Map<string, number>();
-
-  /**
-   * Follows files renamed on disk: an open file deleted lately whose text a
-   * path changed lately now has. With nothing unsaved its tab goes there; with
-   * unsaved edits its notice says where it went, to follow from there.
-   */
-  async #followRenames(projectId: string, checkout: string, paths: string[]): Promise<void> {
-    const now = Date.now();
-    this.#recent = [...this.#recent.filter((r) => now - r.at <= renameWindow), ...paths.map((path) => ({ projectId, checkout, path, at: now }))];
-    const candidates = [...new Set(this.#recent.filter((r) => r.projectId === projectId && r.checkout === checkout).map((r) => r.path))];
-    for (const b of Object.values(this.buffers.store.get().all)) {
-      const key = fileKey(b.ref);
-      if (!b.disk || b.disk.text !== undefined || b.disk.why || b.disk.movedTo) {
-        if (!b.disk) this.#goneAt.delete(key);
-        continue;
-      }
-      if (b.ref.projectId !== projectId || b.ref.checkout !== checkout) continue;
-      const gone = this.#goneAt.get(key) ?? now;
-      this.#goneAt.set(key, gone);
-      if (now - gone > renameWindow) continue;
-      const to = await this.buffers.renamedTo(key, candidates);
-      if (to === undefined || this.state.projectId !== projectId) continue;
-      this.#goneAt.delete(key);
-      if (isDirty(this.buffers.get(key)!)) this.buffers.movedOnDisk(key, to);
-      else this.pathMoved(checkout, b.ref.path, to);
-    }
+  // Following renames on disk loads with the first change, not the first screen.
+  #renamesLoaded: Promise<Renames> | undefined;
+  #renames(): Promise<Renames> {
+    return (this.#renamesLoaded ??= import("../files/renames.ts").then(({ Renames }) => new Renames(this)));
   }
 
   /** Takes a file's tab, with its unsaved edits, to where it was renamed on disk. */
   async followMove(key: string): Promise<void> {
-    const b = this.buffers.get(key);
-    const to = b?.disk?.movedTo;
-    if (!b || to === undefined) return;
-    const mine = b.text;
-    this.pathMoved(b.ref.checkout, b.ref.path, to);
-    const ref = { ...b.ref, path: to };
-    await this.buffers.open(ref);
-    this.buffers.replace(fileKey(ref), mine);
+    await (await this.#renames()).followMove(key);
   }
 
   pathMoved(checkout: string, path: string, to?: string): void {
@@ -1759,53 +1648,11 @@ export class Controller {
     await this.transport.call("projects.list", {}).then(({ projects }) => this.store.set({ projects }), () => undefined);
   }
 
+  /** Closes a project, asking first about what still runs in it and about unsaved files. */
   async closeProject(id: string): Promise<void> {
-    await this.attempt(async () => {
-      const listed = (this.state.sessions ?? []).filter((s) => s.projectId === id);
-      const sessions = listed.filter((s) => s.termId && s.state !== "exited");
-      const { terminals } = await this.transport.call("term.list", { projectId: id });
-      const closing = this.state.projects?.find((p) => p.id === id);
-      const remove = async () => {
-        await this.transport.call("projects.close", { id });
-        const { projects } = await this.transport.call("projects.list", {});
-        this.store.set({ projects });
-        if (this.state.projectId === id) this.#leaveFor(projects[0]?.id);
-        // Its folder opens again with the same id, which brings back its sessions.
-        if (closing) this.say(`Closed ${closing.name}.`, { label: "Undo", run: () => void this.reopenProject(closing) });
-      };
-      const end = async () => {
-        // Stopped sessions are ended too, or they stay listed under Other
-        // folders as if running.
-        for (const s of listed) await this.transport.call("sessions.end", { id: s.id });
-        for (const t of terminals) {
-          await this.transport.call("term.close", { id: t.id });
-          this.#dropTerminal(t.id);
-        }
-        await remove();
-        await this.loadSessions();
-      };
-      // Unsaved files are asked about first, and nothing is ended before that.
-      const unsaved = async (then: () => Promise<void>) => {
-        const keys = this.state.projectId === id ? this.#unsavedKeys() : [];
-        if (keys.length === 0) return then();
-        this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } });
-      };
-      if (sessions.length + terminals.length === 0) return unsaved(remove);
-      const count = (n: number, one: string) => (n ? plural(n, one) : "");
-      const what = [count(sessions.length, "Claude session"), count(terminals.length, "shell")].filter(Boolean).join(" and ");
-      const name = this.state.projects?.find((p) => p.id === id)?.name ?? "the project";
-      this.store.set({
-        dialog: {
-          kind: "confirm",
-          title: `Close ${name}?`,
-          text: `Still running: ${what}. If you keep them running, they are there when you reopen the folder.`,
-          action: "Close, keep running",
-          busy: "Closing...",
-          run: () => unsaved(remove),
-          other: { action: "End them and close", run: () => unsaved(end) },
-        },
-      });
-    });
+    // Its code loads when first used, as closing a project is rare.
+    const { closeProject } = await import("../projects/close.ts");
+    await closeProject(this, { leaveFor: (to) => this.#leaveFor(to), dropTerminal: (t) => this.#dropTerminal(t), unsavedKeys: () => this.#unsavedKeys() }, id);
   }
 
   /* Tool window, dock and overlays */

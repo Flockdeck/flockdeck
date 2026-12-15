@@ -110,6 +110,8 @@ type rig struct {
 	conn   *api.Conn
 	// fail is how many resolves fail from now on, or -1 for all of them.
 	fail atomic.Int32
+	// resolves counts the resolves.
+	resolves atomic.Int32
 
 	mu     sync.Mutex
 	events []any
@@ -122,6 +124,7 @@ func newRig(t *testing.T, opts Options) *rig {
 	r.write("other.go", "func Thing() {}\n")
 	r.write("go.mod", "module x\n")
 	opts.Resolve = func(p proto.CheckoutParams) (string, error) {
+		r.resolves.Add(1)
 		if p.ProjectID != "p" {
 			return "", api.Errorf(proto.CodeNotFound, "no such project")
 		}
@@ -304,6 +307,21 @@ func TestStopsWhenIdleAndStartsAgain(t *testing.T) {
 	until(t, "the idle stop", func() bool { return r.state() == proto.LSPStopped })
 	if got := r.hover("main.go"); !strings.Contains(got, "open=1 text=kept") {
 		t.Fatal(got)
+	}
+}
+
+// With no server running the sweep has nothing to stop or scan, and the clock
+// waits for one to start: it resolved every project each tick, which can run
+// git, for as long as the host ran after its servers went idle.
+func TestTheClockWaitsWhileNoServerRuns(t *testing.T) {
+	r := newRig(t, Options{IdleAfter: 300 * time.Millisecond, Tick: 20 * time.Millisecond})
+	r.sync("main.go", "kept")
+	until(t, "the idle stop", func() bool { return r.state() == proto.LSPStopped })
+	time.Sleep(50 * time.Millisecond) // a sweep under way ends
+	before := r.resolves.Load()
+	time.Sleep(300 * time.Millisecond)
+	if n := r.resolves.Load() - before; n != 0 {
+		t.Fatalf("with no server running the clock resolved %d times", n)
 	}
 }
 

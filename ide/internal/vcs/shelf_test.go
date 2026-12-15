@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -456,5 +457,64 @@ func TestShelvesFollowARenamedRepository(t *testing.T) {
 	}
 	if read(t, filepath.Join(root, "libs"), "a.txt") != "changed\n" {
 		t.Error("the shelf did not come back")
+	}
+}
+
+// A file's hash, read to see whether it was written while a shelf was made,
+// takes little memory however large the file is: a checkout may hold one of
+// gigabytes, and the host would run the computer out of memory reading it
+// whole.
+func TestShelveHashesALargeFileInPieces(t *testing.T) {
+	dir := t.TempDir()
+	big, err := os.Create(filepath.Join(dir, "big.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const size = 64 << 20
+	if err := big.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	big.Close()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	hashes := fileHashes(dir, []string{"big.bin"})
+	runtime.ReadMemStats(&after)
+	if hashes["big.bin"] == "" {
+		t.Fatalf("no hash: %v", hashes)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > size/16 {
+		t.Errorf("hashing a %d MB file took %d MB", size>>20, took>>20)
+	}
+}
+
+// What the hash tells apart: content, a file gone, and a link's target,
+// which is read rather than followed.
+func TestShelveHashesTellChangesApart(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "one")
+	first := fileHashes(dir, []string{"a.txt", "gone.txt"})
+	if first["gone.txt"] != "" || first["a.txt"] == "" {
+		t.Fatalf("hashes %v", first)
+	}
+	if again := fileHashes(dir, []string{"a.txt"}); again["a.txt"] != first["a.txt"] {
+		t.Error("the same file hashed differently")
+	}
+	write("a.txt", "two")
+	if now := fileHashes(dir, []string{"a.txt"}); now["a.txt"] == first["a.txt"] {
+		t.Error("a written file hashed the same")
+	}
+	if err := os.Symlink("a.txt", filepath.Join(dir, "link")); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	link := fileHashes(dir, []string{"link"})["link"]
+	write("a.txt", "three")
+	if fileHashes(dir, []string{"link"})["link"] != link {
+		t.Error("a link was followed: its target's content changed its hash")
 	}
 }

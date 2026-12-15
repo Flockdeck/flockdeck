@@ -20,7 +20,7 @@ func RegisterReveal(srv *api.Server, p *Projects, local func(context.Context) bo
 func reveal(p *Projects, local func(context.Context) bool, show func(string, bool) error) func(context.Context, *api.Conn, proto.PathParams) (proto.Empty, error) {
 	return func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.Empty, error) {
 		if !local(ctx) {
-			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from this computer")
+			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from the machine itself")
 		}
 		root, err := p.Folder(q.CheckoutParams)
 		if err != nil {
@@ -59,7 +59,7 @@ func reveal(p *Projects, local func(context.Context) bool, show func(string, boo
 func ShowInFolder(path string, dir bool) error {
 	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" &&
 		os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-		return errors.New("this computer has no screen to open a folder on")
+		return errors.New("this machine has no screen to open a folder on")
 	}
 	cmd := revealCommand(path, dir)
 	if err := cmd.Start(); err != nil {

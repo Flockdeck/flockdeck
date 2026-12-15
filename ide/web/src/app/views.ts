@@ -20,6 +20,7 @@ export const FolderHistory = lazy(() => import("../history/HistoryTab.tsx").then
 export const CompareRefTab = lazy(() => import("../compare/CompareRefTab.tsx").then((m) => m.CompareRefTab));
 export const CompareBranchesTab = lazy(() => import("../compare/CompareBranchesTab.tsx").then((m) => m.CompareBranchesTab));
 export const CompareTreeTab = lazy(() => import("../compare/CompareTreeTab.tsx").then((m) => m.CompareTreeTab));
+export const CompareCommitsTab = lazy(() => import("../compare/CompareTreeTab.tsx").then((m) => m.CompareCommitsTab));
 export const CompareFilesTab = lazy(() => import("../compare/CompareFilesTab.tsx").then((m) => m.CompareFilesTab));
 export const CompareFoldersTab = lazy(() => import("../compare/CompareFoldersTab.tsx").then((m) => m.CompareFoldersTab));
 export const LineHistoryTab = lazy(() => import("../gitlog/LineHistory.tsx").then((m) => m.LineHistoryTab));

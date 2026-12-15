@@ -37,7 +37,7 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
   const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
   t.after(() => view.unmount());
   const root = view.root;
-  const rows = () => [...root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+  const rows = () => [...root.querySelectorAll(".command-row")].map((r) => r.getAttribute("aria-label") ?? r.textContent ?? "");
   const type = (text: string) =>
     settled(() => {
       const input = root.querySelector<HTMLInputElement>("input[role=combobox]")!;
@@ -50,19 +50,21 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
       box.click();
     });
 
+  // It says where it looks, and what it leaves out.
+  assert.equal(root.querySelector(".command-scope")?.textContent, "In orchard. Files git ignores, binary files and links are not searched.");
   await type("run");
   await until(() => rows().length === 2);
   assert.deepEqual([...root.querySelectorAll(".command-match")].map((m) => m.textContent), ["run", "run"], "each row marks what matched");
   await toggle("Whole word");
-  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:1"));
+  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts line 1"));
 
   await toggle("Whole word");
   await type("f(");
-  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:3"));
+  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts line 3"));
   await toggle("Regex");
   await until(() => root.textContent!.includes("Search failed: The pattern is not valid"));
   await type("^r\\w+r$");
-  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:2"));
+  await until(() => rows().length === 1 && rows()[0]!.includes("a.ts line 2"));
 
   // The file mask goes with the search, and the project keeps it.
   const mask = () => root.querySelector<HTMLInputElement>("input[aria-label='File mask']")!;
@@ -155,7 +157,7 @@ test("Ctrl+Shift+F searches the files for the selected text, when it is on one l
   const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
   t.after(() => view.unmount());
   assert.equal(view.root.querySelector<HTMLInputElement>("input[role=combobox]")!.value, "needle");
-  await until(() => [...view.root.querySelectorAll(".command-row")].some((r) => r.textContent!.includes("a.ts:1")));
+  await until(() => [...view.root.querySelectorAll(".command-row")].some((r) => r.getAttribute("aria-label")?.includes("a.ts line 1")));
 });
 
 test("every action with a key is in the command box under its name, with its key, and so is the shortcut list", { timeout: 60000 }, async (t) => {
@@ -367,4 +369,34 @@ test("actions chosen lately come first, the newest first, and are kept across wi
   await box.type("settings: ");
   assert.deepEqual(labels().slice(0, 2), [git[1], git[0]]);
   assert.deepEqual(recentActions(box.app.storage).slice(0, 3), [git[1], newer, older]);
+});
+
+test("text in files lists each file once, with its match count, its matches under it, and the keys move through the matches across files", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "run\nx\nrun again\n", "b.ts": "and run\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  app.store.set({ command: { chip: "Text in files" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const root = view.root;
+  const input = root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+  await settled(() => {
+    input.value = "run";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await until(() => root.querySelectorAll(".command-row").length === 3);
+  const results = root.querySelector(".command-results")!;
+  // Heads and rows in order: a head, then its matches, by line.
+  const order = [...results.children].map((c) => (c.classList.contains("command-file") ? `# ${c.textContent}` : c.querySelector(".muted")!.textContent));
+  assert.deepEqual(order, ["# a.ts2 matches", "Line 1", "Line 3", "# b.ts1 match", "Line 1"]);
+  assert.ok([...root.querySelectorAll(".command-file")].every((f) => f.getAttribute("role") === "presentation"), "a head is not an option");
+  const selected = () => root.querySelector(".command-row.is-selected")!.getAttribute("aria-label");
+  assert.equal(selected(), "run, a.ts line 1");
+  const key = (k: string) => settled(() => root.querySelector(".command")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true }) as unknown as Event));
+  await key("ArrowDown");
+  await key("ArrowDown");
+  assert.equal(selected(), "and run, b.ts line 1", "the next match after a file's last is the next file's first");
 });

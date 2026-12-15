@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // selected checks paths and returns the checkout's status with the change of
@@ -544,7 +545,10 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		defer root.Close()
 		for _, p := range untracked {
 			name := filepath.FromSlash(strings.TrimSuffix(p, "/"))
-			if err := root.Remove(name); err != nil {
+			// Windows refuses while another program has the file open.
+			if err := heldfile.Retry(func() error { return root.Remove(name) }); heldfile.Is(err) {
+				return coded(proto.CodeConflict, "could not delete "+p+": "+heldfile.Why+". Close it or wait a moment, then try again.")
+			} else if err != nil {
 				return coded(proto.CodeInvalid, "could not delete "+p)
 			}
 			// The folders it was made in go too, while nothing else is in

@@ -237,7 +237,8 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   assert.equal(said(), "2 of 2");
   assert.deepEqual(term.finds, [["orchard", true], ["orchard", true], ["orchard", false]]);
   await typeInto(field, "quince");
-  assert.equal(said(), "No matches");
+  // It says how far back it looked: the lines the terminal keeps.
+  assert.equal(said(), "No matches in the last 10,000 lines");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
   assert.equal(root.querySelector(".phone-find"), null);
@@ -829,7 +830,7 @@ test("the phone's search asks the host for the names that match", { timeout: 200
   assert.ok(asked.includes("files.find") && !asked.includes("files.names"), asked.join(", "));
 });
 
-test("the phone's status line says this computer when the page is on the machine, and encrypted when it is remote", async (t) => {
+test("the phone's status line says this machine when the page is on the machine, and encrypted when it is remote", async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
   const { createNav } = await import("../src/phone/app/nav.ts");
@@ -841,13 +842,13 @@ test("the phone's status line says this computer when the page is on the machine
     t.after(() => view.unmount());
     return view.root.querySelector(".phone-status")!.textContent;
   };
-  assert.equal(await status(false), "this computer");
+  assert.equal(await status(false), "this machine");
   assert.equal(await status(true), "encrypted");
 });
 
 test("the status line names how the page reaches its machine: from the machine itself, over the network, or through the relay", async () => {
   const { linkWord } = await import("../src/phone/app/PhoneShell.tsx");
-  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.equal(linkWord(false, false, host), "this computer", host);
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) assert.equal(linkWord(false, false, host), "this machine", host);
   assert.equal(linkWord(false, false, "192.168.1.20"), "this network");
   assert.equal(linkWord(false, false, "jim-pc.local"), "this network");
   assert.equal(linkWord(false, true, "remote.example"), "encrypted");
@@ -1228,4 +1229,62 @@ test("the phone reads git's status again after a change only while Review is ope
   assert.equal(await write(2), 1, "in Review");
   await settled(() => button(view.root, "Sessions").click());
   assert.equal(await write(3), 0, "back on the list");
+});
+
+test("the phone's text search says where it looks, lists each file once with its match count, and a match opens its file at its line", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "run\nx\nrun again\n", "b.ts": "and run\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const opened: [string, number | undefined][] = [];
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "run", onQuery: () => {}, onOpen: (path, line) => opened.push([path, line]) })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-hits").length === 2);
+  assert.equal(view.root.querySelector(".phone-search-scope")?.textContent, "In orchard. Files git ignores, binary files and links are not searched.");
+  const files = [...view.root.querySelectorAll(".phone-hits")].map((s) => [s.querySelector("h3")!.textContent, [...s.querySelectorAll(".phone-result")].map((b) => b.getAttribute("aria-label"))]);
+  assert.deepEqual(files, [
+    ["a.ts 2 matches", ["Line 1: run", "Line 3: run again"]],
+    ["b.ts 1 match", ["Line 1: and run"]],
+  ]);
+  await settled(() => view.root.querySelectorAll<HTMLButtonElement>(".phone-hits .phone-result")[1]!.click());
+  assert.deepEqual(opened, [["a.ts", 3]]);
+});
+
+test("the phone's text search says when the host stopped at its most results, as the desk does", { timeout: 20000 }, async (t) => {
+  const { capText } = await import("../src/search/search.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "run\n".repeat(600) });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "run", onQuery: () => {}, onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-hits .phone-result").length === 500);
+  assert.equal(capText, "More than 500 results. Narrow the search.");
+  assert.ok(view.root.textContent!.includes(capText));
+});
+
+test("a find in a terminal past the search's limit says there are more, not an index of 0", async () => {
+  const { matchText } = await import("../src/term/held.ts");
+  assert.equal(matchText("a", [-1, 1000], 10000), "More than 1,000 matches. Narrow the search.");
+  assert.equal(matchText("a", [4, 9], 10000), "5 of 9");
+  assert.equal(matchText("a", [-1, 0], 5000), "No matches in the last 5,000 lines");
+  assert.equal(matchText("", [0, 3], 10000), "");
+});
+
+test("Send tapped twice before it says it is sending types the prompt once", { timeout: 20000 }, async (t) => {
+  const typed: string[] = [];
+  // Each key takes a while to reach the host, as on a slow link.
+  const { root } = await phoneControls(t, "owner", (d) => new Promise((r) => setTimeout(() => r(typed.push(d)), 50)));
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "hi");
+  const send = button(root, "Send");
+  send.click();
+  send.click();
+  await until(() => typed.includes("\r"));
+  await settled();
+  assert.deepEqual(typed, ["\x1b[200~hi\x1b[201~", "\r"]);
 });

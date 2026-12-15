@@ -41,6 +41,8 @@ export type Tab =
   | { kind: "external"; path: string; line?: number; col?: number }
   /** The files of the working tree that differ from a branch or commit. No ref until one is picked. */
   | { kind: "compareTree"; checkout: string; ref?: string }
+  /** The files that differ between two commits, from the older, from, to the newer, ref. */
+  | { kind: "compareCommits"; checkout: string; from: string; ref: string }
   /** The commits each of two branches has that the other does not. No branch until one is picked. */
   | { kind: "compareBranches"; checkout: string; a?: string; b?: string }
   /** Two files of a checkout, or with "" the file beside the clipboard's text. */
@@ -94,6 +96,8 @@ export function tabId(t: Tab): string {
     case "compareTree":
     case "compareBranches":
       return `${t.kind}:${t.checkout}`;
+    case "compareCommits":
+      return `${t.kind}:${t.checkout}:${t.from}:${t.ref}`;
     case "fileAt":
       return `${t.kind}:${t.checkout}:${t.path}@${t.ref}`;
     case "compareFiles":

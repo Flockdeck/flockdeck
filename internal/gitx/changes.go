@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/jmwri/flockdeck/internal/diskfile"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // maxCounted bounds how many files have their lines counted, whether the
@@ -95,7 +96,12 @@ func Diff(dir, path string) (string, error) {
 	)
 	if lerr == nil && (!fi.IsDir() || strings.HasSuffix(path, "/")) {
 		wg.Add(1)
-		go func() { defer wg.Done(); isNew, newErr = isUntracked(dir, path) }()
+		go func() {
+			defer wg.Done()
+			if err := guard.Do("asking whether a file is new", func() { isNew, newErr = isUntracked(dir, path) }); err != nil {
+				newErr = err
+			}
+		}()
 	}
 
 	// HEAD covers staged and unstaged changes together, which is what someone

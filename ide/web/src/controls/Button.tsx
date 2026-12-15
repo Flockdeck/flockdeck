@@ -1,12 +1,16 @@
 import type { ComponentChildren } from "preact";
-import { useId } from "preact/hooks";
+import { useEffect, useId, useState } from "preact/hooks";
 
 export interface ButtonProps {
   variant?: "primary" | "secondary" | "danger" | "primary-danger" | "link";
   small?: boolean;
   /** Why the button cannot be used. Setting it disables the button. */
   disabledReason?: string;
-  /** The label while the action runs, such as "Fetching...". Setting it disables the button. */
+  /**
+   * The label while the action runs, such as "Fetching...". Setting it
+   * disables the button. After stillAfter it counts the seconds, so a slow
+   * action shows it is still going.
+   */
   busyLabel?: string;
   onClick?: () => void;
   /** Disabled with no reason to show. */
@@ -44,6 +48,30 @@ const classes = {
   link: "btn btn-link",
 };
 
+/** How long an action runs before its button counts the seconds, in ms. */
+export const stillAfter = 5000;
+
+/** The seconds since busy started, once past stillAfter, or undefined. */
+function useStillGoing(busy: boolean): number | undefined {
+  const [seconds, setSeconds] = useState<number>();
+  useEffect(() => {
+    if (!busy) return;
+    const from = Date.now();
+    let tick: ReturnType<typeof setInterval> | undefined;
+    const late = setTimeout(() => {
+      const count = () => setSeconds(Math.floor((Date.now() - from) / 1000));
+      count();
+      tick = setInterval(count, 1000);
+    }, stillAfter);
+    return () => {
+      clearTimeout(late);
+      clearInterval(tick);
+      setSeconds(undefined);
+    };
+  }, [busy]);
+  return seconds;
+}
+
 /**
  * A disabled button stays in the Tab order, marked aria-disabled, so the
  * keyboard reaches it and a screen reader reads its reason, which is its
@@ -53,6 +81,7 @@ const classes = {
 export function Button(p: ButtonProps) {
   const why = useId();
   const off = p.disabled || p.disabledReason !== undefined || p.busyLabel !== undefined;
+  const still = useStillGoing(p.busyLabel !== undefined);
   const label = p.shortcut ? `${p.label ?? textOf(p.children)} (${p.shortcut})` : p.label;
   return (
     <>
@@ -71,7 +100,7 @@ export function Button(p: ButtonProps) {
           else p.onClick?.();
         }}
       >
-        {p.busyLabel ?? p.children}
+        {p.busyLabel === undefined ? p.children : still === undefined ? p.busyLabel : `${p.busyLabel} ${still} s`}
       </button>
       {p.disabledReason && (
         <span id={why} hidden>

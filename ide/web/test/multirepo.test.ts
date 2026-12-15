@@ -20,6 +20,7 @@ import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
 import { createStore } from "../src/app/store.ts";
 import { RepoReads, repoChanges, type RepoReadsState, type RepoReadsWindow } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
+import { holdNext } from "./hold.ts";
 import { useState } from "preact/hooks";
 import { useSetChoice, type RepoChoice, type SetChoice } from "../src/repos/RepoChoice.tsx";
 
@@ -245,6 +246,34 @@ test("a session started in a new worktree is started in the repository chosen", 
   assert.ok(started.newBranch);
   const branches = x.host.calls.filter((c) => c.method === "vcs.branches").at(-1)!.params as { repo?: string };
   assert.equal(branches.repo, "libs/shared", "the new branch is checked against that repository's");
+});
+
+// The repository changes while the last one's branches are on their way:
+// those must not land after the new repository's and name its branch.
+test("on the phone, the branches of a repository picked before are not the ones a new branch is named from", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.app.setRepo("api");
+  await x.app.refreshStatus();
+  x.host.branches = ["main", "session-1"];
+  const release = holdNext(x.app.transport, "vcs.branches");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("select"));
+  x.host.branches = ["main"];
+  const picker = [...view.root.querySelectorAll<HTMLSelectElement>("select")].find((s) => [...s.options].some((o) => o.value === "libs/shared"))!;
+  await settled(() => {
+    picker.value = "libs/shared";
+    picker.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  const branch = () => {
+    const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent?.trim() === "Branch");
+    return label && view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`)?.value;
+  };
+  await until(() => branch() === "session-1");
+  await settled(() => release());
+  await settled();
+  assert.equal(branch(), "session-1");
 });
 
 for (const where of ["desk", "phone"] as const) {

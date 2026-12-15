@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
@@ -336,6 +337,7 @@ func (u *Updater) restartNow(whenIdle bool) {
 	u.mu.Unlock()
 	u.o.Changed()
 	go func() {
+		defer guard.Recover("installing an update when idle")
 		defer cancel()
 		t := time.NewTicker(u.o.tick)
 		defer t.Stop()

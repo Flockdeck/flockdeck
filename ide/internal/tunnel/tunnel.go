@@ -18,6 +18,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -216,13 +217,21 @@ func (h *Host) refusedAfterWorking() bool {
 
 // Run keeps the host reachable until ctx ends, which closes every remote
 // connection, or the relay refuses the credential (ErrCredential). It may run
-// only once at a time.
-func (h *Host) Run(ctx context.Context) error {
+// only once at a time. A panic ends it with an error in its Status, which the
+// window shows, rather than leave remote access off without a word.
+func (h *Host) Run(ctx context.Context) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = guard.Recovered("the relay host", p)
+			h.setStatus(false, err)
+		}
+	}()
 	ctx, cancel := context.WithCancel(ctx)
 	defer h.work.Wait()
 	defer cancel()
 	h.work.Add(1)
 	go func() {
+		defer guard.Recover("sending routes to the relay")
 		defer h.work.Done()
 		h.sendRoutes(ctx)
 	}()
@@ -276,6 +285,7 @@ func (h *Host) pause(ctx context.Context, d, floor time.Duration) bool {
 	wctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
+		defer guard.Recover("waiting to reconnect to the relay")
 		defer close(done)
 		select {
 		case <-h.retry:
@@ -405,6 +415,7 @@ func (h *Host) dialControl(ctx context.Context) (_ *websocket.Conn, retryAfter t
 // ping pings ws every pingEvery until ctx ends, and closes it when a pong is
 // late.
 func ping(ctx context.Context, ws *websocket.Conn) {
+	defer guard.Recover("pinging the relay")
 	t := time.NewTicker(pingEvery)
 	defer t.Stop()
 	for {
@@ -463,6 +474,7 @@ func (h *Host) EmailPairingChanged() {
 // sendEmailPairing tells the relay over ws whether this machine takes
 // devices paired by email, each time it is asked to, until ctx ends.
 func (h *Host) sendEmailPairing(ctx context.Context, ws *websocket.Conn) {
+	defer guard.Recover("sending a pairing email")
 	for {
 		select {
 		case <-ctx.Done():
@@ -507,6 +519,7 @@ func (h *Host) open(ctx context.Context, id string, stated *secure.Fingerprint) 
 	h.dialling[id] = cancel
 	h.work.Add(1)
 	go func() {
+		defer guard.Recover("a tunnel")
 		defer h.work.Done()
 		defer func() {
 			h.mu.Lock()

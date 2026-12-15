@@ -58,6 +58,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
@@ -68,14 +69,14 @@ const usage = `usage: flockdeck [<command>]
 
 Open and run:
   (no command)               open Flockdeck: the desktop app, or the browser
-                             without it, starting the host if needed
-  start                      start the host in the background, and open nothing
-  serve [--addr <address>]   run the host in this shell; it prints the address
+                             without it, starting it if needed
+  start                      start Flockdeck in the background, and open nothing
+  serve [--addr <address>]   run Flockdeck in this shell; it prints the address
                              to open
-  autostart on|off|status    start the host in the background when you sign in
+  autostart on|off|status    start Flockdeck in the background when you sign in
 
 Check and update:
-  doctor [--json]            check this computer and say what to fix
+  doctor [--json]            check this machine and say what to fix
   update [--check] [--version <tag>]
                              install the latest release, or say if there is one
   version                    print the version
@@ -162,9 +163,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 const serveUsage = `usage: flockdeck serve [--addr <address>]
 
-Runs the host in this shell until Ctrl+C, and prints the address to open
-with its token. Use it on a computer with no screen, or to see the host's log.
-It exits 3, and prints the address without the token, when a host is
+Runs Flockdeck in this shell until Ctrl+C, and prints the address to open
+with its token. Use it on a machine with no screen, or to see its log.
+It exits 3, and prints the address without the token, when Flockdeck is
 already running for this user.
 `
 
@@ -178,7 +179,7 @@ const exitHostRunning = 3
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
 	fs := flags("serve", serveUsage, stderr)
-	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this computer only; port 0 picks a free one")
+	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this machine only; port 0 picks a free one")
 	if help(args, stdout, fs, serveUsage) {
 		return exitOK, nil
 	}
@@ -256,6 +257,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		logOut = io.MultiWriter(stderr, hostLog)
 	}
 	logger := log.New(logOut, "flockdeck: ", log.LstdFlags)
+	guard.SetLog(logger)
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, Token: kept.Token, OnForbidden: devices.Forbidden})
@@ -278,10 +280,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	var running sync.WaitGroup
 	defer running.Wait()
 	defer stopBackground()
-	running.Go(func() { watcher.Run(background) })
+	running.Go(func() { guard.Loop(background, "watching files", watcher.Run) })
 	// The watcher sees the folders a client has open; a sweep finds a change
 	// made anywhere in an open checkout.
-	running.Go(func() { local.SweepEach(background, watcher.Dirs) })
+	running.Go(func() {
+		guard.Loop(background, "sweeping open checkouts for changes", func(ctx context.Context) { local.SweepEach(ctx, watcher.Dirs) })
+	})
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	statenotice.Register(host, statenotice.New(dir), trust.IsLocal, files.ShowInFolder)
 	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
@@ -475,7 +479,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record).Run(ctx)
+	refs := vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record)
+	go guard.Loop(ctx, "watching branches and worktrees", refs.Run)
 	vcs.RefreshIndexWhen(func(dir string) bool { return sessions.QuietIn(dir) && !local.GitBusy(dir) })
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
@@ -518,14 +523,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	checked.Claude = claudeOnPath(func(ctx context.Context) proto.ClaudeStatus { return sessions.Account(ctx, "") })
 	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
 	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}
+	checked.Background = backgroundWork{}
 	checked.Workspace = workspace{list: func() ([]proto.Project, error) { return projects.List(), nil }, keys: apiKeys.Env}
 	doctor.Register(host, version, checked)
 	whatsnew.Register(host, version, whatsnew.Files{FS: releases.Notes})
-	go hostctl.Daily(ctx, updater,
-		func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
-		func(v string) {
-			host.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeUpdateReady, Message: "Flockdeck " + v + " is ready to install"})
-		})
+	go guard.Loop(ctx, "the daily update check", func(ctx context.Context) {
+		hostctl.Daily(ctx, updater,
+			func() bool { s, _ := prefs.Get(); return s.UpdateCheck },
+			func(v string) {
+				host.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeUpdateReady, Message: "Flockdeck " + v + " is ready to install"})
+			})
+	})
 	mux := http.NewServeMux()
 	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(spawn.Path, team.Handler(sessions.Token()))
@@ -554,12 +562,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
-	go sessions.WatchStuck(ctx)
+	go guard.Loop(ctx, "watching for stuck sessions", sessions.WatchStuck)
 	// Old uploads go once a window has had time to read its first screen,
 	// whose git runs the sweep's would slow, and stop with the host.
 	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))
 	swept := make(chan struct{})
 	go func() {
+		defer guard.Recover("sweeping old uploads")
 		defer close(swept)
 		select {
 		case <-time.After(sweepUploadsAfter):
@@ -567,6 +576,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 			return
 		}
 		sessions.SweepUploads(sweepCtx)
+		pruneDiscarded(sweepCtx, append(projects.List(), projects.Closed()...), logger)
 	}()
 	defer func() {
 		stopSweep()
@@ -599,6 +609,23 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	return 0, again
 }
 
+// pruneDiscarded deletes, in each repository of projects, the refs that
+// keep the work of trees discarded more than vcs.DiscardedKeep ago.
+func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.Logger) {
+	now := time.Now()
+	for _, p := range projects {
+		for _, r := range files.ReposUntil(ctx, p.Root) {
+			if ctx.Err() != nil {
+				return
+			}
+			dir := filepath.Join(p.Root, filepath.FromSlash(r.Path))
+			if err := vcs.PruneDiscarded(ctx, dir, now); err != nil {
+				logger.Printf("vcs: pruning the work of discarded trees in %s: %v", dir, err)
+			}
+		}
+	}
+}
+
 // sweepUploadsAfter is how long after the host starts it removes old uploads.
 const sweepUploadsAfter = 30 * time.Second
 
@@ -616,7 +643,7 @@ func quitIfSignalled(signals context.Context, dir string) {
 func machineName() string {
 	name, err := os.Hostname()
 	if err != nil {
-		return "this computer"
+		return "this machine"
 	}
 	return name
 }
@@ -661,3 +688,8 @@ func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*histor
 		},
 	}), nil
 }
+
+// backgroundWork is the host's background work as the doctor asks after it.
+type backgroundWork struct{}
+
+func (backgroundWork) Stopped() []string { return guard.Stopped() }

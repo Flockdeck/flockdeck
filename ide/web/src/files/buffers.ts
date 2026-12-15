@@ -6,6 +6,7 @@ import { HostError, readAll, writeAll, type Transport } from "../net/transport.t
 import { utf8 } from "../net/frames.ts";
 import { visible } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
+import { ordered } from "../app/latest.ts";
 
 export interface FileRef {
   projectId: string;
@@ -90,7 +91,7 @@ export class Buffers {
   /** The files whose save was stopped by the connection going, to save once it is back. */
   #unsent = new Set<string>();
 
-  constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the host")) {
+  constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the machine")) {
     this.#transport = transport;
     this.#say = say;
     // A save the lost connection stopped goes once it is back, over the version it was made on.
@@ -139,10 +140,17 @@ export class Buffers {
     await this.#fill(key, ref);
   }
 
+  // A file is read again while a read of it is on its way, after changes on
+  // disk or a reconnect: a read the same as before is answered at once, one
+  // with text once its text is through.
+  readonly #reads = ordered<string>();
+
   // Reads a buffer that holds no text of the user's.
   async #fill(key: string, ref: FileRef): Promise<void> {
+    const take = this.#reads.ask(key);
     try {
       const r = await this.#read(ref);
+      if (!take()) return;
       // Text that replaces what an open tab showed counts as from outside.
       const was = this.get(key);
       const revision = (was?.revision ?? 0) + (was?.status === "loading" ? 0 : 1);
@@ -151,6 +159,7 @@ export class Buffers {
       else this.#patch(key, { status: "error", error: `${visible(ref.path)} no longer exists` });
     } catch (e) {
       const err = e as HostError;
+      if (!take()) return;
       this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: this.#say(err) });
     }
   }
@@ -185,6 +194,7 @@ export class Buffers {
 
   forget(key: string): void {
     this.editors.delete(key);
+    this.#reads.forget(key);
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];
@@ -242,11 +252,14 @@ export class Buffers {
     if (before && (before.status === "binary" || before.status === "tooLarge" || before.status === "error")) return this.#fill(key, before.ref);
     if (!before || before.status !== "ready" || before.saving) return;
     let r: Read;
+    const take = this.#reads.ask(key);
     try {
       // A reconnect reads every open file again; one that has not changed is not sent.
       r = await this.#read(before.ref, before.version);
+      if (!take()) return;
     } catch (e) {
       const err = e as HostError;
+      if (!take()) return;
       // Other errors are not kept: the next change or save reports them.
       if (err.code !== "too_large" && err.code !== "invalid") return;
       const now = this.get(key);

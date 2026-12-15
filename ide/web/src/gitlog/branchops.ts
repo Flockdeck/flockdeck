@@ -37,12 +37,35 @@ export const blockedByChanges = (e: unknown): boolean =>
   e instanceof HostError && /would be overwritten by (checkout|switch)|Please commit your changes or stash them/.test(`${e.message}\n${e.detail ?? ""}`);
 
 /**
- * Checks out branch. When git refuses because uncommitted changes would be
- * written over, offers to stash them first and check out then; the stash is
- * in Stashes, to apply on either branch.
+ * Checks out branch. With uncommitted changes it asks first whether they
+ * come along or are stashed, since git carries them across without a word.
+ * When git refuses because they would be written over, offers to stash them
+ * first and check out then; the stash is in Stashes, to apply on either branch.
  */
 async function checkOut(w: BranchWindow, base: Base, branch: string, remote: boolean): Promise<void> {
-  const done = `Checked out ${visible(branch)}.`;
+  const changed = (await w.transport.call("vcs.status", base).catch(() => undefined))?.changes.length ?? 0;
+  if (changed === 0) return switchTo(w, base, branch, remote, "");
+  w.store.set({
+    dialog: {
+      kind: "confirm",
+      title: `Check out ${visible(branch)} with your uncommitted changes?`,
+      text: `${plural(changed, "file has", "files have")} uncommitted changes. Bring them to ${visible(branch)}, where they stay uncommitted, or stash them and check it out clean: Stashes keeps them, to apply on either branch later.`,
+      action: "Bring them",
+      busy: "Checking out...",
+      run: () => switchTo(w, base, branch, remote, " Your uncommitted changes came with it."),
+      other: { action: "Stash and check out", run: () => stashThenSwitch(w, base, branch, remote) },
+    },
+  });
+}
+
+const stashThenSwitch = async (w: BranchWindow, base: Base, branch: string, remote: boolean) => {
+  await w.transport.call("vcs.stash", { ...base, message: `Before checking out ${branch}` });
+  await operate(w, base.checkout, () => w.transport.call("vcs.switch", { ...base, branch, ...(remote && { remote: true }) }), `Checked out ${visible(branch)}. Your changes are in Stashes.`);
+};
+
+/** Checks out branch, and offers the stash when git refuses over uncommitted changes. */
+async function switchTo(w: BranchWindow, base: Base, branch: string, remote: boolean, carried: string): Promise<void> {
+  const done = `Checked out ${visible(branch)}.${carried}`;
   const go = () => operate(w, base.checkout, () => w.transport.call("vcs.switch", { ...base, branch, ...(remote && { remote: true }) }), done);
   try {
     await go();
@@ -55,10 +78,7 @@ async function checkOut(w: BranchWindow, base: Base, branch: string, remote: boo
         text: "Your uncommitted changes touch files that differ on that branch, so git will not check it out over them. Stashing keeps them in Stashes, to apply on either branch later.",
         action: "Stash and check out",
         busy: "Stashing...",
-        run: async () => {
-          await w.transport.call("vcs.stash", { ...base, message: `Before checking out ${branch}` });
-          await go();
-        },
+        run: () => stashThenSwitch(w, base, branch, remote),
       },
     });
   }

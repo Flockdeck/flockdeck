@@ -93,7 +93,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
           {abilities(run, adapters)}
         </p>
       )}
-      <Input label="Folder to run in, inside the checkout" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
+      <Input label="Folder to run in, from the top of the project" value={run.folder ?? ""} onInput={(folder) => set({ folder: folder || undefined })} />
       <Input label="Env file in this folder" value={run.envFile ?? ""} onInput={(envFile) => set({ envFile: envFile || undefined })} />
       <TextArea label="Environment variables, one NAME=value a line" rows={3} value={envLines} onInput={setEnvLines} error={"error" in env ? env.error : undefined} />
       <p class="muted">The env file is read each time the configuration runs, tests or debugs. The variables here are set over it.</p>

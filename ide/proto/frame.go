@@ -35,9 +35,13 @@ import (
 //     git left removed.
 //   - 14: team.tree's PerSession and OnComputer, the helper limits.
 //   - 15: providers.cancelPull, a model's download ended.
+//   - 16: vcs.worktreeDiff's From, the files that differ between two commits.
+//   - 17: vcs.shelve's Left, the files written while a shelf was made, left
+//     as they are.
+//   - 18: an error's Reason, what a refusal is without reading its words.
 const (
 	Major = 1
-	Minor = 15
+	Minor = 18
 )
 
 // How a local client connects.

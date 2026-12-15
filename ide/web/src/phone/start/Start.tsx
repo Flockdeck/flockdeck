@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { roleOptions, useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
-import { useApp, useAppPick } from "../../app/ctx.ts";
+import { useApp, useAppPick, useLatest } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText, Status } from "../../controls/index.ts";
 import { exportTranscript, resumeOrThrow } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
@@ -114,11 +114,15 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
 
+  // A repository picked while the last one's branches are on their way: those
+  // must not land after its own.
+  const branchesOf = useLatest();
   useEffect(() => {
     if (!projectId || !git) return;
+    const wanted = branchesOf();
     app.transport.call("vcs.branches", { projectId, ...repoParam(repo) }).then(
-      (r) => setBranches(r.branches),
-      () => setBranches([]),
+      (r) => wanted() && setBranches(r.branches),
+      () => wanted() && setBranches([]),
     );
   }, [projectId, git, repo]);
 

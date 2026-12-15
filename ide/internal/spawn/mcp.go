@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Path is where the host serves the tools.
@@ -180,6 +181,7 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 			mu.Unlock()
 			calls.Add(1)
 			go func(id json.RawMessage, c call) {
+				defer guard.Recover("a helper tool call")
 				defer calls.Done()
 				defer stop()
 				out := forward(callCtx, host, c)

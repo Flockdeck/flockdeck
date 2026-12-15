@@ -5,8 +5,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // statusRecord is one entry of `git status --porcelain -z`: its two-letter
@@ -58,6 +61,7 @@ var lockWait = 3 * time.Second
 // a moment. The commit then failed on a lock it had already waited for.
 func writingIndex(dir, input string, env []string, args ...string) error {
 	deadline := time.Now().Add(lockWait)
+	heldUntil := time.Now().Add(heldfile.Budget)
 	for attempt := 1; ; attempt++ {
 		// stdin carries what is too long for a command line: Windows allows
 		// one of about 32,000 characters.
@@ -68,7 +72,11 @@ func writingIndex(dir, input string, env []string, args ...string) error {
 		}
 		lock := indexLockOf(dir, err)
 		if lock == "" {
-			return err
+			if !indexOpenElsewhere(err, args) || !time.Now().Before(heldUntil) {
+				return err
+			}
+			time.Sleep(lockPoll)
+			continue
 		}
 		if afterLockedAttempt != nil {
 			afterLockedAttempt(attempt)
@@ -82,6 +90,22 @@ func writingIndex(dir, input string, env []string, args ...string) error {
 		time.Sleep(lockPoll)
 	}
 }
+
+// indexOpenElsewhere reports whether a command that wrote the index failed
+// only to put its new index in place: on Windows another program (a virus
+// scanner, the search indexer) had the index open, and git's own tries ran
+// out. It is so only for commands that do the same again when run again,
+// and none that moves a ref before the index is written, as a commit does.
+func indexOpenElsewhere(failure error, args []string) bool {
+	rest := afterConfig(args)
+	return runtime.GOOS == "windows" && len(rest) > 0 && rerunnable[rest[0]] &&
+		strings.Contains(ErrorOutput(failure), "unable to write new index file")
+}
+
+// rerunnable are the commands that only change the index and the working
+// tree as their arguments say, so that a second run gives what the first
+// would have.
+var rerunnable = map[string]bool{"add": true, "rm": true, "restore": true, "update-index": true}
 
 // lockPoll is how long writingIndex waits between tries while another git
 // holds the index.

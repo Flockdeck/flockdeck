@@ -103,3 +103,26 @@ test("a device that may only watch has no Scratches", { timeout: 20000 }, async 
   await until(() => view.root.querySelectorAll(".tree-row").length > 0);
   assert.ok(![...view.root.querySelectorAll(".tree-row")].some((r) => r.textContent?.includes("Scratches")));
 });
+
+test("Scratches that could not be read say to close and open them, which reads them again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  await settled(() => app.switchProject(p.id));
+  let down = true;
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((m: string, params: { checkout?: string }) =>
+    m === "files.tree" && params.checkout === ScratchCheckout && down ? Promise.reject(new Error("gone")) : call(m as never, params as never)) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(() => view.unmount());
+  const header = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row")].find((r) => r.textContent?.includes("Scratches"));
+  await until(() => !!header());
+  await settled(() => header()!.click());
+  await until(() => view.root.textContent!.includes("The scratch files could not be read. Close Scratches and open it to try again."));
+  down = false;
+  await settled(() => header()!.click());
+  await settled(() => header()!.click());
+  await until(() => view.root.textContent!.includes("New scratch file..."));
+});

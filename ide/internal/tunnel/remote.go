@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Where the hosted service is. Both can only be changed in remote.json or by
@@ -350,6 +351,7 @@ func (r *Remote) run(set settings) error {
 	done := make(chan struct{})
 	r.host, r.stop, r.done = host, cancel, done
 	go func() {
+		defer guard.Recover("the relay connection")
 		_ = host.Run(ctx) // why it ended is in its Status
 		close(done)
 		if ctx.Err() == nil && host.refusedAfterWorking() {

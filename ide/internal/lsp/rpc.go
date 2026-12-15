@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
 	"io"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
+	"github.com/jmwri/flockdeck/internal/guard"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -199,6 +201,7 @@ func (c *rpc) send(m message) {
 }
 
 func (c *rpc) write() {
+	defer guard.Recover("writing to a language server")
 	for {
 		c.mu.Lock()
 		var b []byte

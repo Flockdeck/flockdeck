@@ -101,4 +101,28 @@ a,
   .dot-working {
     border-color: Highlight;
   }
+  /* Lines picked for a comment, which only a fill marks. */
+  .is-picked {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  /*
+   * A chosen control keeps its own colours here, its ring among them, and
+   * the ring sits outside it, on the page: in the page's text colour it
+   * shows on a light theme and a dark one. Above the rules for each control.
+   */
+  :is([aria-pressed="true"], [aria-current="page"], [aria-current="true"], [aria-selected="true"], .is-selected, .is-picked):focus-visible {
+    outline-color: CanvasText !important;
+  }
+  /* The editor's comparison marks changed lines and words with a fill only: a bar and a line under them. */
+  .cm-changedLine,
+  .cm-insertedLine,
+  .cm-deletedLine {
+    border-left: 3px solid Highlight;
+  }
+  .cm-changedText,
+  .cm-insertedLine .cm-changedText {
+    text-decoration: underline;
+  }
 }

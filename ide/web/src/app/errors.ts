@@ -1,9 +1,19 @@
 import type { ConnectionState, HostError } from "../net/transport.ts";
+import type { Reason } from "../../../proto/ts/proto.ts";
 import { ownerOnly } from "../devices/owneronly.ts";
 import { capital } from "./text.ts";
 
-/** How the host refuses what only a window on its own computer may do (api.ErrAtThisComputer). */
-const atThisComputer = "this can only be done on this computer";
+/** How a host older than minor 18, which sends no reason, refuses what only a window on the machine may do. */
+const atMachineBefore18 = "this can only be done on this computer";
+
+/**
+ * Whether e is a refusal of this reason. A host of minor 18 on says the
+ * reason; an older one is known by its words, which before is given.
+ */
+export function refusedFor(e: unknown, reason: Reason, before: (code: string | undefined, message: string) => boolean): boolean {
+  const { code, message, reason: said } = e as Partial<HostError> & Error;
+  return said !== undefined ? said === reason : before(code, message ?? "");
+}
 
 /** A call failed because the host is gone. The disconnected dialog says so, so nothing else should. */
 export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => err.code === "unavailable" && conn.status !== "connected";
@@ -17,13 +27,13 @@ export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => 
  */
 export function errorText(e: unknown, machine: string): string {
   const { code, message, detail } = e as Partial<HostError> & Error;
-  // The host words every refusal of a Watch device's role with "watch".
-  if (code === "forbidden" && /\bwatch/i.test(message ?? "")) return ownerOnly;
+  // A host older than minor 18 words every refusal of a Watch device's role with "watch".
+  if (refusedFor(e, "watch_only", (c, m) => c === "forbidden" && /\bwatch/i.test(m))) return ownerOnly;
   // The host logged what failed under the id in detail; the log is where to look.
   if (code === "internal")
-    return `Something went wrong on ${machine}. Try again. If it happens again, the host log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
-  // The host's "this computer" is itself: from another device, the person's own is meant.
-  if (code === "forbidden" && message === atThisComputer) return `Only a window on ${machine} itself can do this`;
+    return `Something went wrong on ${machine}. Try again. If it happens again, the Flockdeck log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
+  // From another device, "the machine" could be the person's own: it is named.
+  if (refusedFor(e, "at_machine", (c, m) => c === "forbidden" && m === atMachineBefore18)) return `Only a window on ${machine} itself can do this`;
   // An error of the window's own is already worded for the person.
   return code ? hostSentence(message ?? "") : message;
 }

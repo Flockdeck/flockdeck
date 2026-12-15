@@ -1,7 +1,7 @@
 // What's new: the quiet notice after an update. Apart from the notes, whose
 // code loads when they open.
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { Button } from "../controls/index.ts";
+import { Button } from "../controls/Button.tsx";
 import "./whatsnew.css";
 
 /** Offered once after an update; Read opens the notes, Dismiss puts it away. */

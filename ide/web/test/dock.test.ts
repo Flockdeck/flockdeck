@@ -465,3 +465,41 @@ test("Ctrl+Shift+F in a terminal opens Find in terminal on that terminal, and th
   assert.deepEqual(app.state.command, { chip: "Everything", find: true, term: first });
   assert.equal(typed(), before);
 });
+
+test("a large paste into a terminal asks first, then reaches it whole, in pieces the host takes", { timeout: 20000 }, async (t) => {
+  const { inputChunk, pasteAsk } = await import("../src/term/paste.ts");
+  const { host, app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, id, "shell");
+  await new Promise<void>((r) => held.onReady(r));
+  await until(() => !!held.term.textarea);
+  const sent = () => host.calls.filter((c) => c.method === "term.input" && (c.params as { id: string }).id === id).map((c) => (c.params as { data: string }).data);
+  const paste = (text: string) => {
+    const data = new window.DataTransfer();
+    data.setData("text/plain", text);
+    held.term.textarea!.dispatchEvent(new window.ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }) as unknown as Event);
+  };
+  // A line of 99 characters and a line break, 2,000 times, with an emoji across the first piece's end.
+  const big = ("x".repeat(inputChunk - 1) + "😀") + ("y".repeat(99) + "\n").repeat(2000);
+  assert.ok(big.length > pasteAsk);
+  const before = sent().length;
+  await settled(() => paste(big));
+  assert.equal(sent().length, before, "nothing goes before the answer");
+  const dialog = app.state.dialog as { kind: string; title: string; text: string; run: () => Promise<void> };
+  assert.equal(dialog.title, "Paste this much?");
+  assert.match(dialog.text, /^The paste is 232,769 characters on 2,001 lines\./);
+  await settled(() => dialog.run());
+  await until(() => sent().length > before);
+  await until(() => sent().slice(before).join("").length >= big.length);
+  const parts = sent().slice(before);
+  assert.ok(parts.length > 1 && parts.every((p) => p.length <= inputChunk), "in pieces");
+  assert.equal(parts.join(""), big.replace(/\n/g, "\r"), "whole and in order");
+  assert.ok(!/[\uD800-\uDBFF]$/.test(parts[0]!), "no piece ends half a character");
+
+  // A small paste goes at once.
+  await settled(() => paste("echo hi\n"));
+  await until(() => sent().at(-1) === "echo hi\r");
+});

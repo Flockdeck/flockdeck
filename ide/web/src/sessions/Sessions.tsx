@@ -21,7 +21,7 @@ import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
-import { clashText, sessionClashes } from "../trees/forecast.ts";
+import { clashText, sessionClashes } from "../trees/clashes.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";
@@ -431,7 +431,7 @@ export function SessionsTool() {
             ))}
             {others.length > 0 && (
               <div>
-                <h3 class="group-head">Other folders</h3>
+                <h3 class="group-head">Other projects</h3>
                 <p class="muted session-other-note">Still running from projects that were closed.</p>
                 {others.map((g) => {
                   const known = closed?.find((p) => p.id === g.projectId);
@@ -442,11 +442,11 @@ export function SessionsTool() {
                         <OwnerButton
                           small
                           variant="link"
-                          disabledReason={closed && !known ? "Open its folder from Projects" : undefined}
+                          disabledReason={closed && !known ? "Open it again from Projects" : undefined}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >
-                          Reopen folder
+                          Reopen project
                         </OwnerButton>
                       </div>
                       {rows(g.list)}

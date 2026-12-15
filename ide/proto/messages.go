@@ -805,10 +805,13 @@ type CommitsParams struct {
 }
 
 // WorktreeDiffParams asks which tracked files of the working tree differ from
-// Ref, a branch, tag or commit of at most MaxRefName bytes.
+// Ref, a branch, tag or commit of at most MaxRefName bytes. With From, one
+// of the same kind, it asks which differ between From and Ref instead, and
+// reads no working tree (minor 16).
 type WorktreeDiffParams struct {
 	CheckoutParams
-	Ref string `json:"ref"`
+	Ref  string `json:"ref"`
+	From string `json:"from,omitempty"`
 }
 
 // ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
@@ -831,9 +834,11 @@ type ApplyPatchResult struct {
 const MaxRefName = 255
 
 // WorktreeDiff is the files that differ, with Commit the id Ref named. Each
-// is compared with vcs.fileAt at Commit and the file on disk.
+// is compared with vcs.fileAt at Commit and the file on disk, or, asked with
+// a From, at From (the id it named) and at Commit.
 type WorktreeDiff struct {
 	Commit    string       `json:"commit"`
+	From      string       `json:"from,omitempty"`
 	Files     []CommitFile `json:"files"`
 	Truncated bool         `json:"truncated,omitempty"`
 }
@@ -2130,6 +2135,10 @@ type Shelf struct {
 	Name  string   `json:"name"`
 	Date  string   `json:"date"`
 	Files []string `json:"files"`
+	// Left, in vcs.shelve's answer only, is the files of the shelf that were
+	// written while it was made: each holds what the shelf does not, so it
+	// was left as it is, not reverted.
+	Left []string `json:"left,omitempty"`
 }
 
 // ShelfList answers vcs.shelves, newest first.

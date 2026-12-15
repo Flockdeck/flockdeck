@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const maxRendezvous = 10 * time.Minute
@@ -90,6 +91,7 @@ func (h *Host) OpenRendezvous(ctx context.Context, hash string, ttl time.Duratio
 // restarted while the link was out. The link is read under the lock, so a
 // newer link's own call always lands last.
 func (h *Host) reopenRendezvous(ctx context.Context) {
+	defer guard.Recover("reopening the rendezvous")
 	if h.cfg.Rendezvous == nil {
 		return
 	}

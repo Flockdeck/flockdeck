@@ -4,6 +4,7 @@ import { useCurrent } from "../app/store.ts";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
@@ -17,9 +18,16 @@ import { cherryPick, newBranch, resetTo, revertCommit, undoLastCommit } from "./
 import { rebaseRange } from "./rebaseplan.ts";
 import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
-import { byline, logHeading, shortId } from "./model.ts";
+import { byline, logHeading, mergeMark, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
+
+/** What the selection is for, said above the log: what its menu offers for this many. */
+export function pickedText(n: number, readOnly: boolean, compares: boolean): string {
+  const what = [...(n === 2 && compares ? ["compare"] : []), ...(readOnly ? [] : ["cherry-pick", "revert"])];
+  const does = what.length ? ` Open the menu of one of them to ${what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} or ${what.at(-1)}`} them.` : n === 1 && compares ? " Add another to compare the two." : "";
+  return `${plural(n, "commit")} selected.${does}`;
+}
 
 export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
@@ -110,7 +118,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     setPicked((now) => inOrder([...now, ...listed.slice(Math.min(from, to), Math.max(from, to) + 1)]));
   };
   const choose = (e: MouseEvent, c: CommitInfo) => {
-    if (app.readOnly || !(e.ctrlKey || e.metaKey || e.shiftKey)) return show(c);
+    if (!(e.ctrlKey || e.metaKey || e.shiftKey)) return show(c);
     e.preventDefault();
     if (e.shiftKey) pickTo(c.id);
     else toggle(c.id);
@@ -119,9 +127,17 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const several = (c: CommitInfo): MenuItem[] | undefined => {
     if (picked.length < 2 || !picked.includes(c.id)) return undefined;
     const merges = page.commits.some((x) => picked.includes(x.id) && x.parents.length > 1);
+    // The log lists the newest first: the second picked is the older.
+    const [newer, older] = picked;
     return [
-      { label: `Cherry-pick ${picked.length} commits`, run: () => void cherryPick(app, base, picked).then(() => setPicked([]), failed) },
-      ...(merges ? [] : [{ label: `Revert ${picked.length} commits`, run: () => void revertCommit(app, base, picked).then(() => setPicked([]), failed) }]),
+      ...(picked.length === 2 && hostHas(app, "compareCommits") ? [{ label: "Compare these two", run: () => open({ kind: "compareCommits", checkout: tab.checkout, from: older!, ref: newer! }) }] : []),
+      // A Watch device only compares.
+      ...(app.readOnly
+        ? []
+        : [
+            { label: `Cherry-pick ${picked.length} commits`, run: () => void cherryPick(app, base, picked).then(() => setPicked([]), failed) },
+            ...(merges ? [] : [{ label: `Revert ${picked.length} commits`, run: () => void revertCommit(app, base, picked).then(() => setPicked([]), failed) }]),
+          ]),
       { label: "Clear selection", separated: true, run: () => setPicked([]) },
     ];
   };
@@ -140,6 +156,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       : []),
     ...(tab.path ? [] : [{ label: "Compare with the working tree", run: () => open({ kind: "compareTree", checkout: tab.checkout, ref: c.id }) }]),
     copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
+    // Two picked are compared; on the phone this is the way to pick, with no Ctrl.
+    { label: picked.includes(c.id) ? "Remove from selection" : "Add to selection", hint: "Ctrl+click", run: () => toggle(c.id) },
     // A Watch device cannot change the checkout, so it is not offered.
     ...(app.readOnly
       ? []
@@ -148,7 +166,6 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           { label: "New tag here...", run: () => app.store.set({ dialog: { kind: "newTag", checkout: base.checkout, commit: c.id } }) },
           { label: "Cherry-pick", run: () => void cherryPick(app, base, [c.id]).catch(failed) },
           ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, [c.id]).catch(failed) }]),
-          { label: picked.includes(c.id) ? "Remove from selection" : "Add to selection", hint: "Ctrl+click", run: () => toggle(c.id) },
           ...(tab.ref || tab.path || filtered || c.id !== page.commits[0]!.id || c.parents.length !== 1
             ? []
             : [{ label: "Undo commit...", run: () => void undoLastCommit(app, base, (m) => app.store.set({ commitMessage: m })).catch((e) => app.say(errorText(e, app.machine))) }]),
@@ -175,7 +192,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       {page.commits.length === 0 && <Placeholder action={filtered ? { label: "Clear filters", run: () => setFilter({ author: "", text: "", path: "" }) } : undefined}>{filtered ? "No commit matches." : "No commits yet."}</Placeholder>}
       {picked.length > 0 && (
         <div class="log-picked" role="status">
-          <span>{plural(picked.length, "commit")} selected. Right-click one of them to cherry-pick or revert them.</span>
+          <span>{pickedText(picked.length, app.readOnly, hostHas(app, "compareCommits"))}</span>
           <Button small variant="link" onClick={() => setPicked([])}>
             Clear selection
           </Button>
@@ -195,6 +212,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
                 </span>
               ))}
               <span class="list-line">
+                {mergeMark(c)}
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
               </span>
             </div>

@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button } from "../../controls/index.ts";
 import { matchText, type Held } from "../../term/held.ts";
+import { useApp } from "../../app/ctx.ts";
 
 export function Find(p: { t: Pick<Held, "find" | "onMatches"> }) {
+  const app = useApp();
   const [query, setQuery] = useState("");
   const [count, setCount] = useState<[number, number]>();
   const field = useRef<HTMLInputElement>(null);
@@ -36,7 +38,7 @@ export function Find(p: { t: Pick<Held, "find" | "onMatches"> }) {
         }}
       />
       <span class="muted" aria-live="polite">
-        {matchText(query, count)}
+        {matchText(query, count, app.state.settings.terminal.scrollback)}
       </span>
       <Button disabled={!query} onClick={() => find(true)}>
         Previous

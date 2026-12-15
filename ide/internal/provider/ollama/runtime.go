@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/diskfree"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Memory reports the system memory free now, in bytes.
@@ -360,9 +361,9 @@ func (s *server) weigh(spec Spec, p PullProgress) error {
 	case !found:
 		return nil
 	case gpu == 0:
-		return fmt.Errorf("%w: Ollama found no GPU it can use on this computer, and a model runs here only wholly in GPU memory", ErrTooBig)
+		return fmt.Errorf("%w: Ollama found no GPU it can use on this machine, and a model runs here only wholly in GPU memory", ErrTooBig)
 	case gpu < uint64(p.Total):
-		return fmt.Errorf("%w: %s is about %s, more than this computer's %s of GPU memory, so it would download and then not load", ErrTooBig, spec.Model, gigabytes(uint64(p.Total)), gigabytes(gpu))
+		return fmt.Errorf("%w: %s is about %s, more than this machine's %s of GPU memory, so it would download and then not load", ErrTooBig, spec.Model, gigabytes(uint64(p.Total)), gigabytes(gpu))
 	}
 	return nil
 }
@@ -562,6 +563,7 @@ func (s *server) start(ctx context.Context, spec Spec) error {
 
 // watch notices the server ending when Flockdeck did not stop it.
 func (s *server) watch(proc *serveProcess) {
+	defer guard.Recover("watching the model runtime")
 	<-proc.exited
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -592,6 +594,7 @@ func (s *server) watch(proc *serveProcess) {
 // restart starts the server again for the sessions still using it, after
 // it stopped by itself.
 func (s *server) restart() {
+	defer guard.Recover("starting the model runtime again")
 	ctx, cancel := s.rt.bound(context.Background())
 	defer cancel()
 	if s.lock(ctx) != nil {

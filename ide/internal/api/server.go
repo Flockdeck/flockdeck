@@ -80,6 +80,9 @@ type Server struct {
 	mu     sync.Mutex
 	routes map[string]route
 	conns  map[*Conn]struct{}
+	// present is closed while a connection is open. With none it is open,
+	// and the next connection closes it.
+	present chan struct{}
 	// Bytes reserved by every connection, and by those that only watch.
 	held, heldWatch int64
 	// earlier is the large answers sent on any connection, by role, method,
@@ -103,12 +106,21 @@ func New(opts Options) *Server {
 		methods: make(map[string]proto.Method, len(proto.Methods)),
 		routes:  map[string]route{},
 		conns:   map[*Conn]struct{}{},
+		present: make(chan struct{}),
 		earlier: sentAnswers{limit: maxEarlier},
 	}
 	for _, m := range proto.Methods {
 		s.methods[m.Name] = m
 	}
 	return s
+}
+
+// Connected is closed while a connection is open: a loop whose only work is
+// to tell windows waits on it rather than looking with none to tell.
+func (s *Server) Connected() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.present
 }
 
 // Token is what a local client must present. It lasts as long as the server.

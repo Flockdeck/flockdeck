@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
@@ -406,9 +407,10 @@ func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
 }
 
 // A session's work that is not wanted is discarded: its tree goes with
-// work not merged or not committed, and its branch with it, unmerged, and
-// the audit log says where the branch was. A tree a session runs in, or
-// the project folder, stays.
+// work not merged or not committed, and its branch with it, unmerged. The
+// audit log says where the branch was, and names a commit that holds what
+// was not committed: new, changed, staged and deleted files. A tree a
+// session runs in, or the project folder, stays.
 func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -420,6 +422,12 @@ func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 	write(t, path, "mine.txt", "x\n")
 	commitAll(t, path, "topic work")
 	write(t, path, "draft.txt", "not committed\n")
+	write(t, path, "mine.txt", "changed\n")
+	write(t, path, "staged.txt", "staged\n")
+	git(t, path, "add", "staged.txt")
+	if err := os.Remove(filepath.Join(path, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
 	tip := git(t, path, "rev-parse", "HEAD")
 	var audit []string
 	srv := api.New(api.Options{})
@@ -444,8 +452,53 @@ func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 	if strings.Contains(git(t, work, "branch", "--list", "topic"), "topic") {
 		t.Fatal("the branch is still there")
 	}
-	if want := "discard branch: topic at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
-		t.Fatalf("audit %q, want %q", audit, want)
+	if len(audit) != 2 || audit[1] != "discard branch: topic at "+tip+" in "+work {
+		t.Fatalf("audit %q", audit)
+	}
+	kept, ok := strings.CutPrefix(audit[0], "discard uncommitted work: "+filepath.Clean(path)+" at ")
+	kept, ref, _ := strings.Cut(kept, " in "+work+", kept as ")
+	if !ok || git(t, work, "rev-parse", kept+"^") != tip {
+		t.Fatalf("audit %q does not name the work on %s", audit, tip)
+	}
+	// A ref keeps it from git's pruning, outside the branches.
+	if !strings.HasPrefix(ref, DiscardedRefs) || git(t, work, "rev-parse", ref) != kept {
+		t.Fatalf("audit %q names no ref that holds %s", audit, kept)
+	}
+	for file, want := range map[string]string{"draft.txt": "not committed", "mine.txt": "changed", "staged.txt": "staged"} {
+		if got := git(t, work, "show", kept+":"+file); got != want {
+			t.Errorf("%s kept as %q", file, got)
+		}
+	}
+	if strings.Contains(git(t, work, "ls-tree", "--name-only", kept), "a.txt") {
+		t.Error("the file deleted was kept")
+	}
+}
+
+// A tree whose work cannot be kept first is not discarded: here git does
+// not write the tree of it in time.
+func TestATreeWhoseWorkCannotBeKeptIsNotDiscarded(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "draft.txt", "not committed\n")
+	failRun(t, "write-tree")
+	var audit []string
+	srv := api.New(api.Options{})
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, func(string) bool { return false }, &Removals{},
+		func(_ context.Context, action, target string) { audit = append(audit, action+": "+target) })
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: path, Discard: true}, nil)
+	if e == nil || !strings.Contains(e.Error(), "nothing was discarded") {
+		t.Fatalf("discarded: %v", e)
+	}
+	if got, err := os.ReadFile(filepath.Join(path, "draft.txt")); err != nil || string(got) != "not committed\n" {
+		t.Fatalf("draft.txt is %q, %v", got, err)
+	}
+	if len(audit) != 0 || !strings.Contains(git(t, work, "branch", "--list", "topic"), "topic") {
+		t.Fatalf("audit %q, or the branch went", audit)
 	}
 }
 
@@ -491,8 +544,32 @@ func TestOnlyATreeFlockdeckMadeIsDiscarded(t *testing.T) {
 	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: made, Discard: true}, nil); e != nil {
 		t.Fatal(e)
 	}
-	if want := "discard detached tree: " + filepath.Clean(made) + " at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
-		t.Fatalf("audit %q, want %q", audit, want)
+	want := "discard detached tree: " + filepath.Clean(made) + " at " + tip + " in " + work + ", kept as "
+	if len(audit) != 1 || !strings.HasPrefix(audit[0], want) || git(t, work, "rev-parse", strings.TrimPrefix(audit[0], want)) != tip {
+		t.Fatalf("audit %q, want %q and a ref at %s", audit, want, tip)
+	}
+}
+
+// The ref of a discarded tree goes once it is older than DiscardedKeep; a
+// newer one, and a ref of another name, stay.
+func TestTheRefsOfDiscardedTreesGoAfterAMonth(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	now := time.Now()
+	old := discardedRef("old tree", now.Add(-DiscardedKeep-time.Hour))
+	recent := discardedRef("recent", now.Add(-time.Hour))
+	other := DiscardedRefs + "by-hand"
+	for _, r := range []string{old, recent, other} {
+		git(t, work, "update-ref", r, "HEAD")
+	}
+	if err := PruneDiscarded(ctx, work, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "for-each-ref", "--format=%(refname)", DiscardedRefs); got != other+"\n"+recent && got != recent+"\n"+other {
+		t.Fatalf("refs left: %q", got)
+	}
+	if strings.Contains(old, " ") {
+		t.Errorf("a ref named %q", old)
 	}
 }
 

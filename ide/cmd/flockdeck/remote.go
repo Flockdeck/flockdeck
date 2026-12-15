@@ -267,7 +267,7 @@ func reach() (func(context.Context, string, trust.Request) (trust.Reply, error),
 	if errors.Is(err, state.ErrHostRunning) {
 		info, err := state.ReadHost(dir)
 		if err != nil {
-			return nil, nil, errors.New("the host is starting or stopping. Try again in a moment")
+			return nil, nil, errors.New("Flockdeck is starting or stopping. Try again in a moment")
 		}
 		return overHTTP(info), func() {}, nil
 	}
@@ -314,7 +314,7 @@ func overHTTP(info state.HostInfo) func(context.Context, string, trust.Request) 
 
 func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st == nil || !st.Enabled {
-		fmt.Fprintln(c.out, "Remote access is off, or the host is not running. To turn it on: flockdeck remote enable")
+		fmt.Fprintln(c.out, "Remote access is off, or Flockdeck is not running. To turn it on: flockdeck remote enable")
 		if st != nil && st.Error != "" {
 			fmt.Fprintln(c.out, st.Error)
 		}
@@ -438,7 +438,7 @@ func (c *remoteCmd) joinCode(ctx context.Context) error {
 		return err
 	}
 	if r.JoinCode == nil {
-		return errors.New("the host made no join code. Run flockdeck remote join-code again")
+		return errors.New("Flockdeck made no join code. Run flockdeck remote join-code again")
 	}
 	j := r.JoinCode
 	fmt.Fprintf(c.out, "Join code %s. It works once and expires at %s.\n\n", j.Code, j.Expires.Local().Format("15:04"))

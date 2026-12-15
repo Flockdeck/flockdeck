@@ -272,9 +272,9 @@ const has = (root: HTMLElement, label: string) => [...root.querySelectorAll("but
 test("discarding says the branch, the commits and files that go, and the sessions that end", () => {
   assert.equal(
     discardText({ path: "/w/open", branch: "open", ahead: 2, dirty: 1 }, "main", ["fix login"], ""),
-    "Deletes the folder /w/open and its branch open, with 2 commits not merged into main and 1 file not committed. The work is deleted, not merged. fix login is ended first.",
+    "Deletes the folder /w/open and its branch open, with 2 commits not merged into main and 1 file not committed. The work is deleted, not merged. The audit log names a commit that holds it for 30 days. fix login is ended first.",
   );
-  assert.equal(discardText({ path: "/w/x", branch: "", dirty: 2 }, "main", [], "Its 4 ignored files go too."), "Deletes the folder /w/x, with 2 files not committed. The work is deleted, not merged. Its 4 ignored files go too.");
+  assert.equal(discardText({ path: "/w/x", branch: "", dirty: 2 }, "main", [], "Its 4 ignored files go too."), "Deletes the folder /w/x, with 2 files not committed. The work is deleted, not merged. The audit log names a commit that holds it for 30 days. Its 4 ignored files go too.");
 });
 
 test("a worktree with work to keep it offers Discard work, and one done with offers Remove", { timeout: 20000 }, async (t) => {
@@ -340,7 +340,7 @@ test("Discard work on the merge card ends the session there and deletes the fold
   await until(() => !!view.root.querySelector(".dialog"));
   const dialog = view.root.querySelector(".dialog")!.textContent!;
   assert.match(dialog, /Discard the work in open\?/);
-  assert.match(dialog, /its branch open, with 2 commits not merged into main\. The work is deleted, not merged\. fix login is ended first\./);
+  assert.match(dialog, /its branch open, with 2 commits not merged into main\. The work is deleted, not merged\. The audit log names a commit that holds it for 30 days\. fix login is ended first\./);
   await settled(() => button(view.root, "Discard work").click());
   await until(() => removed(host).length === 1);
   assert.deepEqual(removed(host), [{ projectId: p.id, path: "/w/open", discard: true }]);

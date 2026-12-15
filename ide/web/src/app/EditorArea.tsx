@@ -21,7 +21,7 @@ import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { lazy } from "./lazy.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 // Review is also a tool window, so its code is there from the start.
-import { ConversationTab, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
+import { ConversationTab, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, CompareCommitsTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 
@@ -32,7 +32,7 @@ const minGroup = 360;
 
 // The views of files and of git that draw no heading of their own; the tab's
 // title heads them for a screen reader.
-const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "external", "compareTree", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
+const untitled = new Set<Tab["kind"]>(["file", "diff", "compare", "compareRef", "fileAt", "external", "compareTree", "compareCommits", "compareBranches", "compareFiles", "compareFolders", "lineHistory", "gitLog", "commit", "stashes", "history", "folderHistory", "conflict"]);
 
 function TabBody({ tab }: { tab: Tab }) {
   switch (tab.kind) {
@@ -50,6 +50,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <ExternalTab key={tabId(tab)} tab={tab} />;
     case "compareTree":
       return <CompareTreeTab key={tabId(tab)} tab={tab} />;
+    case "compareCommits":
+      return <CompareCommitsTab key={tabId(tab)} tab={tab} />;
     case "compareBranches":
       return <CompareBranchesTab key={tabId(tab)} tab={tab} />;
     case "compareFiles":

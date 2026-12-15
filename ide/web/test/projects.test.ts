@@ -188,7 +188,7 @@ test("the phone's Start opens a folder when the machine has no project, and then
 
 test("with no project, the phone's Review points an owner to Start and tells a watcher only that none is open", { timeout: 20000 }, async (t) => {
   const owner = await screen(t, h(Review, { onOpen: () => undefined }), "owner", 320);
-  assert.match(owner.root.textContent!, /No project is open\. Open a folder of code to see its files and changes here\./);
+  assert.match(owner.root.textContent!, /No project is open\. Open one in Start to see its files and changes here\./);
   const watcher = await screen(t, h(Review, { onOpen: () => undefined }), "watch", 320);
   assert.match(watcher.root.textContent!, /No project is open\./);
   assert.doesNotMatch(watcher.root.textContent!, /Start/);

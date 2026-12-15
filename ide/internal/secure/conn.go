@@ -7,6 +7,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Timing of sections 4.3 and 4.7. A zero field takes the specified value;
@@ -111,6 +113,7 @@ func newConn(raw *idleConn, tc *tls.Conn, peer PublicKeys, timing Timing) *Conn 
 
 // keepalive sends an empty record once nothing has gone out for a period.
 func (c *Conn) keepalive(period time.Duration) {
+	defer guard.Recover("keeping a connection alive")
 	t := time.NewTimer(period)
 	defer t.Stop()
 	for {

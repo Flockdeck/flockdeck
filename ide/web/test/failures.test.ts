@@ -179,7 +179,7 @@ test("a file that fails to open or save, and a search or file list that fails, s
   const ref = { projectId: x.project.id, checkout: "", path: "a.txt" };
   await x.app.buffers.open(ref);
   // Not the host's log line, "something went wrong", but a sentence with a next step.
-  const said = /^Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, says what failed$/;
+  const said = /^Something went wrong on .+\. Try again\. If it happens again, the Flockdeck log, under Settings, Help and logs, says what failed$/;
   assert.match(x.app.buffers.get(fileKey(ref))!.error!, said);
   x.failing.delete("files.read");
   await x.app.buffers.open(ref);

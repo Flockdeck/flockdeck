@@ -1,5 +1,5 @@
 // The session menu and its dialogs, and attaching an image to a running session.
-import { sessionClashes } from "../trees/forecast.ts";
+import { sessionClashes } from "../trees/clashes.ts";
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
@@ -39,12 +39,23 @@ export const restartText = (s: Pick<Session, "state">) =>
 /** Why the session cannot be ended, or undefined. */
 export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
 
+/**
+ * The prompts queued for sessions that ending them drops, as the question
+ * asked before it says them, or "": the host does not keep them.
+ */
+export function queuedLost(list: readonly Pick<Session, "name" | "queued">[]): string {
+  const queued = list.filter((s) => s.queued);
+  if (queued.length === 0) return "";
+  if (list.length === 1) return " Its queued prompt is not sent.";
+  return ` The ${queued.length === 1 ? "prompt" : "prompts"} queued for ${nameList(queued.map((s) => s.name), 8)} ${queued.length === 1 ? "is" : "are"} not sent.`;
+}
+
 export function end(app: Controller, s: Session): void {
   app.store.set({
     dialog: {
       kind: "confirm",
       title: `End "${s.name}"?`,
-      text: "The process stops and a running turn is lost. Its conversation can be resumed from Earlier.",
+      text: `The process stops and a running turn is lost. Its conversation can be resumed from Earlier.${queuedLost([s])}`,
       action: "End session",
       busy: "Ending...",
       danger: true,
@@ -82,7 +93,7 @@ function endAll(app: Controller, ending: readonly Session[], title: string, text
     dialog: {
       kind: "confirm",
       title,
-      text: `${nameList(ending.map((s) => s.name), 8)}. ${text}`,
+      text: `${nameList(ending.map((s) => s.name), 8)}. ${text}${queuedLost(ending)}`,
       action: "End sessions",
       busy: "Ending...",
       danger: true,

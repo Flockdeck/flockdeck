@@ -25,6 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -316,6 +317,7 @@ func (t *Team) Event(s proto.Session, final string) {
 
 // finished stores a helper's answer with what it changed.
 func (t *Team) finished(c *child, finish int, final, checkout, base string, bases, dirty map[string]string) {
+	defer guard.Recover("storing a helper's answer")
 	defer t.bg.Done()
 	ctx := context.Background()
 	var branch string
@@ -562,7 +564,7 @@ func (t *Team) reserve(parentID string) error {
 	case mine >= maxChildren:
 		return fmt.Errorf("%d helpers of this session are running, which is the limit, and none has finished: wait for one with the wait tool, or ask the user to end one in Team", maxChildren)
 	case all >= maxAll:
-		return fmt.Errorf("%d helpers are running on this computer, which is the limit", maxAll)
+		return fmt.Errorf("%d helpers are running on this machine, which is the limit", maxAll)
 	}
 	t.starting[parentID]++
 	return nil

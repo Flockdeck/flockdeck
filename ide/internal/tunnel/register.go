@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // credential registers with set.Relay. It is empty, with no error, while the
@@ -125,6 +127,7 @@ func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite 
 	r.mu.Unlock()
 	r.waits.Add(1)
 	go func() {
+		defer guard.Recover("waiting for an email to be verified")
 		defer r.waits.Done()
 		defer cancel()
 		err := awaitVerified(ctx, set.Relay, s.Code)

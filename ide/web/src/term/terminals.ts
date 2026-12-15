@@ -14,7 +14,7 @@ import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
-import { cleanPastes } from "./paste.ts";
+import { cleanPastes, inputSender } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
 import { reducedMotion } from "../app/motion.ts";
@@ -60,7 +60,18 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   });
   // Drag to scroll, and pastes without control keys. The listeners go with the element.
   const touch = watchTouch(element, term);
-  cleanPastes(element, term);
+  cleanPastes(element, term, (size, paste) =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: "Paste this much?",
+        text: `The paste is ${size}. It goes to the terminal as if typed, all of it, and a program reading it takes it as one input.`,
+        action: "Paste",
+        busy: "Pasting...",
+        run: async () => paste(),
+      },
+    }),
+  );
   const fit = new FitAddon();
   term.loadAddon(fit);
   // Find in a terminal loads its addon the first time it is used.
@@ -172,13 +183,14 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     size = { cols: term.cols, rows: term.rows };
     void app.transport.call("term.resize", { id, ...size, by: app.windowId }).catch(() => {});
   };
-  // Typing makes this window the one that sizes the terminal.
+  // Typing makes this window the one that sizes the terminal. Once it does,
+  // the ResizeObserver follows its box: fitting on every key read the box's
+  // computed size, a layout of the page after the echo of the key before.
   const takeSize = () => {
-    if (app.readOnly || !size) return;
-    const claim = !sizer();
+    if (app.readOnly || !size || sizer()) return;
     sizedBy = app.windowId;
     fitNow();
-    sendSize(claim);
+    sendSize(true);
     tellElsewhere();
   };
   const offResized = app.transport.on("term.resized", (r) => {
@@ -189,11 +201,15 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     tellElsewhere();
   });
 
+  const input = inputSender(
+    (data) => app.transport.call("term.input", { id, data }),
+    (e) => fail(errorText(e, app.machine)),
+  );
   term.onData((data) => {
     // xterm answers the queries in the replayed output; those are old.
     if (replay.replaying || app.readOnly) return;
     takeSize();
-    void app.transport.call("term.input", { id, data }).catch((e: unknown) => fail(errorText(e, app.machine)));
+    input(data);
   });
 
   let settings = app.state.settings;

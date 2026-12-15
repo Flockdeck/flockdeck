@@ -158,7 +158,11 @@ func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
 	git(t, work, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
 	write(t, work, "a.txt", "changed\n")
 	os.Remove(marker)
-	stashID := func() string { l, _ := Stashes(ctx, work); return l.Stashes[0].ID }()
+	stashes, err := Stashes(ctx, work)
+	if err != nil || len(stashes.Stashes) == 0 {
+		t.Fatalf("stashes %+v, %v", stashes.Stashes, err)
+	}
+	stashID := stashes.Stashes[0].ID
 	for what, err := range map[string]error{
 		"switch":      Switch(ctx, work, "other", false),
 		"switch -c":   CreateBranch(ctx, work, "new", tip, true),

@@ -6,13 +6,14 @@ import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { plural, visible } from "../app/text.ts";
-import { errorText, withDetail } from "../app/errors.ts";
+import { errorText, refusedFor, withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { behindRemote } from "./remotefail.ts";
 import { hasStaged } from "./diff.ts";
 import { hostHas } from "../app/hostcaps.ts";
+import { ordered } from "../app/latest.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
 const committedWhole = (s: StatusResult): boolean => {
@@ -106,6 +107,8 @@ export class Git {
   #w: GitWindow;
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
   #lastRead = -Infinity;
+  // Reads of the status overlap when one is asked for while another is on its way.
+  #reads = ordered();
 
   constructor(w: GitWindow) {
     this.#w = w;
@@ -152,9 +155,10 @@ export class Git {
     const { projectId, checkout } = this.#at();
     if (!projectId) return;
     const here = this.#here();
+    const take = this.#reads.ask();
     try {
       const status = await transport.call("vcs.status", { projectId, checkout });
-      if (!here()) return;
+      if (!here() || !take()) return;
       const before = store.get().status;
       store.set({ status, statusError: undefined });
       // Git's message for a merge or cherry-pick that has just stopped, so
@@ -164,9 +168,9 @@ export class Git {
       if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
     } catch (e) {
       const err = e as HostError;
-      if (!here() || saidByDialog(err, store.get().conn)) return;
+      if (!here() || !take() || saidByDialog(err, store.get().conn)) return;
       // A folder outside git is an answer, and only the host's words tell it from a missing project.
-      if (err.code === "not_found" && /not a git/i.test(err.message)) store.set({ status: "nogit", statusError: undefined });
+      if (refusedFor(err, "not_repo", (c, m) => c === "not_found" && /not a git/i.test(m))) store.set({ status: "nogit", statusError: undefined });
       else store.set({ statusError: withDetail(err, this.#w.machine()) });
     }
   }

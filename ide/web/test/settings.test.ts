@@ -231,7 +231,7 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });
 
-test("Check this computer, in Help and logs, lists each check with what to do, and a watching device does not see it", async (t) => {
+test("Check this machine, in Help and logs, lists each check with what to do, and a watching device does not see it", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
   const view = await mount(h(App.Provider, { value: app }, h(Help, null)));
@@ -264,7 +264,7 @@ test("Check this computer, in Help and logs, lists each check with what to do, a
   const watched = await mount(h(App.Provider, { value: watcher }, h(Help, null)));
   t.after(() => watched.unmount());
   await settled();
-  assert.ok(!/Check this computer/.test(watched.root.textContent!));
+  assert.ok(!/Check this machine/.test(watched.root.textContent!));
 });
 
 test("Start Flockdeck when you sign in is on by default, and only the host's computer turns it on", async (t) => {

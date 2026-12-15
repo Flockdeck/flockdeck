@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"runtime/debug"
 	"sync"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -81,7 +83,7 @@ func (s *Stream) serve() {
 	func() {
 		defer func() {
 			if p := recover(); p != nil {
-				err = s.c.internal("stream", p)
+				err = s.c.internal("stream", fmt.Sprintf("panic: %v\n%s", p, debug.Stack()))
 			}
 		}()
 		err = s.f(s)

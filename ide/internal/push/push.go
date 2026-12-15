@@ -22,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Relay posts the notifications. The tunnel implements it.
@@ -339,6 +340,7 @@ func (s *Service) show(c *api.Conn, v viewer) {
 		return
 	}
 	go func() {
+		defer guard.Recover("forgetting a window shown a notification")
 		<-c.Context().Done()
 		s.mu.Lock()
 		delete(s.showing, c)
@@ -351,6 +353,7 @@ func (s *Service) show(c *api.Conn, v viewer) {
 // Nothing is said while remote access is off, nor once the device no longer
 // wants this kind, nor, after a delay, of what has been dealt with meanwhile.
 func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
+	defer guard.Recover("delivering a notification")
 	defer s.wg.Done()
 	defer func() {
 		s.mu.Lock()
@@ -502,7 +505,7 @@ func (s *Service) target(ctx context.Context, id string) (trust.PushDevice, erro
 		return trust.PushDevice{}, err
 	}
 	if by != trust.Shell && by != id && !s.devices.IsOwner(by) {
-		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watch-only device can only change its own notifications")
+		return trust.PushDevice{}, api.WatchOnly("a watch-only device can only change its own notifications")
 	}
 	for _, d := range s.devices.PushDevices() {
 		if d.ID == id {

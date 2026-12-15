@@ -9,7 +9,9 @@ import { onFilesChanged } from "../../compare/follow.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey } from "../../files/buffers.ts";
 import { useUnsaved } from "../../files/held.ts";
-import { rank, textSearch, type SearchState } from "../../search/search.ts";
+import { byFile, capped, capText, rank, textSearch, type SearchState } from "../../search/search.ts";
+import { scopeText } from "../../search/scope.ts";
+import { plural } from "../../app/text.ts";
 import { useMask } from "../../search/mask.ts";
 import { useFileNames } from "../../search/names.ts";
 import { MaskField } from "../../search/MaskField.tsx";
@@ -28,7 +30,7 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId } = useAppPick("projectId");
+  const { projectId, sessions, repos } = useAppPick("projectId", "sessions", "repos", "projects");
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
   // The project's mask, as the desk's search box keeps it.
@@ -79,6 +81,7 @@ export function Search(p: {
           onInput={(e) => p.onQuery(e.currentTarget.value)}
         />
         <MaskField class="input" mask={mask} onMask={setMask} />
+        {projectId && query && <p class="muted phone-search-scope">{scopeText(app.project, "", sessions, repos)}</p>}
       </div>
       {p.file || (
         <>
@@ -88,13 +91,19 @@ export function Search(p: {
           {query && (
             <>
               {matches.map((n) => file(n))}
-              {current?.hits.map((h) => (
-                <button key={`${h.path}:${h.line}`} type="button" class="phone-result" onClick={() => p.onOpen(h.path, h.line)}>
-                  <span class="muted">
-                    {visible(h.path)}:{h.line}
-                  </span>
-                  <code>{h.text.trim().slice(0, 200)}</code>
-                </button>
+              {current && capped(current.hits) && <p class="muted">{capText}</p>}
+              {byFile(current?.hits ?? []).map((f) => (
+                <section class="phone-hits" key={f.path} aria-label={visible(f.path)}>
+                  <h3 class="phone-hits-file">
+                    <span>{visible(f.path)}</span> <span class="muted">{plural(f.hits.length, "match", "matches")}</span>
+                  </h3>
+                  {f.hits.map((h) => (
+                    <button key={`${h.line}:${h.col}`} type="button" class="phone-result" aria-label={`Line ${h.line}: ${h.text.trim().slice(0, 200)}`} onClick={() => p.onOpen(h.path, h.line)}>
+                      <span class="muted">Line {h.line}</span>
+                      <code>{h.text.trim().slice(0, 200)}</code>
+                    </button>
+                  ))}
+                </section>
               ))}
               {state === "running" && <Placeholder>Searching...</Placeholder>}
               {state === "done" && current?.hits.length === 0 && matches.length === 0 && <Placeholder>No matches</Placeholder>}

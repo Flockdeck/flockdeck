@@ -25,6 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/gocmd"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Programs starts a program, such as go or node, with the arguments given, in
@@ -231,6 +232,7 @@ const maxLine = 1 << 20
 
 // follow reads the run's output until the test command ends.
 func (r *Runner) follow(x *run) {
+	defer guard.Recover("following a test run")
 	defer close(x.done)
 	in := bufio.NewReaderSize(x.proc.Output(), maxLine)
 	for {

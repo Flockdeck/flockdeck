@@ -64,3 +64,26 @@ test("a button's key is in its name and shown on hover, after a hint when it has
   assert.deepEqual(b.map((x) => x.getAttribute("aria-label")), ["Step over (F8)", "Next conflict (Ctrl+F7)", "Rerun (Shift+F10)", "Step into (F7)"]);
   assert.deepEqual(b.map((x) => x.title), ["Step over (F8)", "Next conflict (Ctrl+F7)", "Run it again (Shift+F10)", "The program is not stopped"]);
 });
+
+test("a busy button counts the seconds once its action passes 5 s, and starts again with the next", async (t) => {
+  const { act } = await import("preact/test-utils");
+  const { render } = await import("preact");
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  t.after(() => (render(null, root), root.remove()));
+  const draw = (busy?: string) => act(() => render(h(Button, { busyLabel: busy, children: "Merge" }), root));
+  const text = () => root.querySelector("button")!.textContent;
+  const wait = (ms: number) => act(() => t.mock.timers.tick(ms));
+  await draw("Merging...");
+  await wait(4999);
+  assert.equal(text(), "Merging...", "a short wait shows the label alone");
+  await wait(1);
+  assert.equal(text(), "Merging... 5 s");
+  await wait(2000);
+  assert.equal(text(), "Merging... 7 s");
+  await draw(undefined);
+  assert.equal(text(), "Merge");
+  await draw("Merging...");
+  assert.equal(text(), "Merging...", "the next action counts from its own start");
+});

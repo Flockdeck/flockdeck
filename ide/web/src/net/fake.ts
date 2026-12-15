@@ -5,6 +5,7 @@ import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
   type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type DeviceNotice, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits, type StateNotice
 } from "../../../proto/ts/proto.ts";
+import type { Code, Reason } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
@@ -114,6 +115,14 @@ export class FakeHost {
   machine = "build-01";
   /** The protocol's minor version, as hello gives it. Below Minor, what came after is refused, as an older host refuses it. */
   minor = Minor;
+  /** A refusal as a host of this minor sends it: with its reason from minor 18, by its words alone before. */
+  #refusal(code: Code, message: string, reason: Reason): HostError {
+    return new HostError(code, message, undefined, this.minor >= 18 ? reason : undefined);
+  }
+  /** What only a window on the machine may do, in the words of this minor's host. */
+  #atMachine(): HostError {
+    return this.minor >= 18 ? this.#refusal("forbidden", "this can only be done on the machine itself", "at_machine") : new HostError("forbidden", "this can only be done on this computer");
+  }
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -297,8 +306,12 @@ export class FakeHost {
   shelfList: (Shelf & { took: Change[] })[] = [];
   /** Set to have vcs.unshelve say these files did not apply. */
   unshelveFails: string[] = [];
+  /** Files a shelve leaves, as written while it was made (minor 17). */
+  shelveLeft: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
+  /** What vcs.worktreeDiff lists between two commits. */
+  commitsFiles: CommitFile[] = [];
   /** What vcs.worktreeDiff lists. */
   worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
@@ -569,7 +582,7 @@ export class FakeHost {
   }
 
   #reset(link: Link, id: number, e: HostError): void {
-    this.#deliver(link, encodeFrame(FrameReset, id, utf8(JSON.stringify({ code: e.code, message: e.message, detail: e.detail }))));
+    this.#deliver(link, encodeFrame(FrameReset, id, utf8(JSON.stringify({ code: e.code, message: e.message, detail: e.detail, reason: e.reason }))));
     this.#streams.delete(id);
   }
 
@@ -586,7 +599,7 @@ export class FakeHost {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
         const need = (methodRoles as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
-        if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
+        if (need === "owner" && this.role !== "owner") throw this.#refusal("forbidden", "This device can only watch", "watch_only");
         if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
@@ -598,7 +611,7 @@ export class FakeHost {
         after.forEach((a) => a());
       } catch (e) {
         const err = e instanceof HostError ? e : new HostError("internal", String(e));
-        this.#control(link, { id, error: { code: err.code, message: err.message, detail: err.detail } });
+        this.#control(link, { id, error: { code: err.code, message: err.message, detail: err.detail, reason: err.reason } });
       }
       return;
     }
@@ -702,11 +715,11 @@ export class FakeHost {
       const root = this.projects.find((x) => x.id === p.projectId)?.root ?? "";
       const at = p.checkout ?? "";
       const r = this.repos?.find((x) => (p.repo ? x.path === p.repo : at === `${root}/${x.path}`));
-      if (!r) throw new HostError("not_found", "this folder is not a git repository");
+      if (!r) throw this.#refusal("not_found", "this folder is not a git repository", "not_repo");
       return { repo: r, checkout: at || `${root}/${r.path}` };
     };
     const status = () => {
-      if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
+      if (this.notGit) throw this.#refusal("not_found", "this folder is not a git repository", "not_repo");
       if (this.repos) {
         const { repo, checkout } = inRepo();
         const changes = this.repoChanges.get(checkout) ?? [];
@@ -719,7 +732,7 @@ export class FakeHost {
         },
         head: this.head,
         changes: this.changes.get(p.projectId) ?? [],
-        ...(this.staleLock && this.role === "owner" && { staleLock: true }),
+        ...(this.staleLock && this.role === "owner" && this.minor >= 13 && { staleLock: true }),
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
         ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
@@ -732,6 +745,9 @@ export class FakeHost {
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 7 && method === "files.find") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 15 && method === "providers.cancelPull") throw new HostError("invalid", `unknown method ${method}`);
+    // A field an older host does not know is dropped, as Go's JSON drops it.
+    if (this.minor < 16 && method === "vcs.worktreeDiff" && p.from) p = { ...p, from: undefined };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
@@ -1159,7 +1175,7 @@ export class FakeHost {
         // fingerprint listed beside the code compared.
         const d = this.devices.find((x) => x.id === p.id && !x.pending);
         if (!d) throw new HostError("not_found", "no such device");
-        if (!this.local) throw new HostError("forbidden", "a device paired by email is confirmed at the computer, after comparing its safety code");
+        if (!this.local) throw new HostError("forbidden", "a device paired by email is confirmed at the machine, after comparing its safety code");
         if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
         delete d.needsCode;
         this.emit("device.changed", d);
@@ -1180,7 +1196,7 @@ export class FakeHost {
         const d = this.devices.find((x) => x.id === p.id && !x.pending);
         if (!d) throw new HostError("not_found", "no such device");
         if (p.role === "owner" && d.needsCode) {
-          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the computer, after comparing its safety code");
+          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the machine, after comparing its safety code");
           if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
           delete d.needsCode;
         }
@@ -1189,7 +1205,7 @@ export class FakeHost {
         return {};
       }
       case "devices.setEmailPairing":
-        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at this computer");
+        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at the machine itself");
         this.emailPairing = p.on;
         return {};
       case "push.status":
@@ -1240,7 +1256,7 @@ export class FakeHost {
       case "host.autostart":
         return { on: this.autostart, local: this.local };
       case "host.setAutostart":
-        if (p.on && !this.local) throw new HostError("forbidden", "this can only be done on this computer");
+        if (p.on && !this.local) throw this.#atMachine();
         this.autostart = p.on;
         return { on: this.autostart, local: this.local };
       case "host.status":
@@ -1252,7 +1268,7 @@ export class FakeHost {
         this.stateNotices = this.stateNotices.filter((n) => n.path !== p.path);
         return {};
       case "state.reveal":
-        if (!this.local) throw new HostError("forbidden", "folders can only be opened from this computer");
+        if (!this.local) throw new HostError("forbidden", "folders can only be opened from the machine itself");
         return {};
       case "app.whatsNew":
         return { version: this.version, notes: this.releaseNotes };
@@ -1354,8 +1370,11 @@ export class FakeHost {
         return { roles: this.roles };
       case "team.results":
         return { results: this.results.get(p.id) ?? [] };
-      case "team.tree":
-        return this.team;
+      case "team.tree": {
+        if (this.minor >= 14) return this.team;
+        const { perSession: _, onComputer: __, ...before14 } = this.team;
+        return before14;
+      }
       case "team.approveSpawn":
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
@@ -1782,6 +1801,7 @@ export class FakeHost {
       case "vcs.branchSummary":
         return this.summary;
       case "vcs.worktreeDiff":
+        if (p.from) return { commit: p.ref, from: p.from, files: this.commitsFiles };
         return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":
         return { stashes: this.stashList };
@@ -1807,7 +1827,7 @@ export class FakeHost {
         this.changes.set(p.projectId, all.filter((c) => !whole.includes(c.path)));
         this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         const { took: _, ...shown } = shelf;
-        return shown;
+        return this.minor >= 17 && this.shelveLeft.length > 0 ? { ...shown, left: this.shelveLeft } : shown;
       }
       case "vcs.unshelve": {
         const shelf = this.shelfList.find((s) => s.id === p.id);

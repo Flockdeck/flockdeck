@@ -37,8 +37,19 @@ export interface Inner extends Held {
 }
 
 /** What a find in a terminal says of its matches, nothing before a search: "2 of 5". */
-export const matchText = (query: string, count: [index: number, total: number] | undefined): string =>
-  !query || !count ? "" : count[1] === 0 ? "No matches" : `${count[0] + 1} of ${count[1]}`;
+/**
+ * How many matches a find in a terminal has, and which is shown. Past its
+ * limit the search counts no further, and gives no index. kept is how many
+ * lines the terminal keeps to search back through.
+ */
+export const matchText = (query: string, count: [index: number, total: number] | undefined, kept: number): string =>
+  !query || !count
+    ? ""
+    : count[1] === 0
+      ? `No matches in the last ${kept.toLocaleString("en")} lines`
+      : count[0] < 0
+        ? `More than ${count[1].toLocaleString("en")} matches. Narrow the search.`
+        : `${count[0] + 1} of ${count[1]}`;
 
 export const all = new WeakMap<Controller, Map<string, Inner>>();
 

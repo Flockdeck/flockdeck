@@ -189,8 +189,8 @@ test("commits picked in the git log with Ctrl and Shift are cherry-picked or rev
   // Ctrl and a click takes one back out.
   await settled(() => row(1).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
   const items = await menu(0);
-  assert.deepEqual(items.map((x) => x.textContent), ["Cherry-pick 2 commits", "Revert 2 commits", "Clear selection"]);
-  await settled(() => items[0]!.click());
+  assert.deepEqual(items.map((x) => x.textContent), ["Compare these two", "Cherry-pick 2 commits", "Revert 2 commits", "Clear selection"]);
+  await settled(() => items[1]!.click());
   assert.deepEqual(sent(host, "vcs.cherryPick").map((p) => p.commits), [[id, c]]);
   await until(() => log.root.querySelectorAll(".change.is-selected").length === 0);
   // From the keyboard, a row's menu adds it to the selection.
@@ -573,4 +573,133 @@ test("a checkout git refuses over uncommitted changes offers to stash them and c
   await settled(() => button(dialog(view.root), "Stash and check out").click());
   await until(() => host.branch === "idea");
   assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["Before checking out idea"]);
+});
+
+test("a checkout with uncommitted changes asks first whether they come along or are stashed, and says which it did", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  host.changes.set(projectId, [{ path: "a.txt", index: " ", worktree: "M", conflict: false }]);
+  await app.refreshStatus();
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "idea").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Check out idea with your uncommitted changes?"));
+  assert.ok(dialog(view.root).textContent!.includes("1 file has uncommitted changes."));
+  assert.equal(host.branch, "main", "nothing is checked out before the choice");
+  await settled(() => button(dialog(view.root), "Bring them").click());
+  await until(() => host.branch === "idea");
+  assert.deepEqual(sent(host, "vcs.stash"), [], "brought, not stashed");
+  await until(() => app.state.toast?.text === "Checked out idea. Your uncommitted changes came with it.");
+
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "old").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Check out old with your uncommitted changes?"));
+  await settled(() => button(dialog(view.root), "Stash and check out").click());
+  await until(() => host.branch === "old");
+  assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["Before checking out old"]);
+});
+
+/** Three commits, newest first, the log of setup's host. */
+const three = (host: FakeHost) => {
+  const [b, c] = ["b".repeat(40), "c".repeat(40)];
+  host.commits = [
+    host.commits[0]!,
+    { id: b, parents: [c], author: "Ada", email: "ada@example.com", date: "2026-02-01T10:00:00Z", subject: "Second" },
+    { id: c, parents: [], author: "Ada", email: "ada@example.com", date: "2026-01-01T10:00:00Z", subject: "First" },
+  ];
+  host.commitsFiles = [{ path: "a.txt", status: "M" }];
+  return { b, c };
+};
+
+test("two commits picked in the log are compared, older to newer, and each file opens with the older on the left", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup(t);
+  const { c } = three(host);
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await until(() => log.root.querySelectorAll(".change").length === 3);
+  const row = (i: number) => log.root.querySelectorAll<HTMLButtonElement>(".change-path")[i]!;
+  await settled(() => row(2).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  assert.match(log.root.querySelector(".log-picked")!.textContent!, /1 commit selected\. Open the menu of one of them to cherry-pick or revert them\./);
+  await settled(() => row(0).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  assert.match(log.root.querySelector(".log-picked")!.textContent!, /2 commits selected\. Open the menu of one of them to compare, cherry-pick or revert them\./);
+  await settled(() => log.root.querySelectorAll(".change")[0]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  await settled(() => [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((x) => x.textContent === "Compare these two")!.click());
+  const tab = app.activeTab();
+  assert.deepEqual(tab, { kind: "compareCommits", checkout: "", from: c, ref: id }, "the older is from, whichever was picked first");
+
+  const { CompareCommitsTab } = await import("../src/compare/CompareTreeTab.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(CompareCommitsTab, { tab: tab as Extract<Tab, { kind: "compareCommits" }> })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".compare-notes"));
+  assert.equal(view.root.querySelector(".compare-notes")!.textContent, `Files that differ from commit ${c.slice(0, 8)}, the older, to commit ${id.slice(0, 8)}, the newer. Each opens with commit ${c.slice(0, 8)} on the left.`);
+  assert.deepEqual(sent(host, "vcs.worktreeDiff").at(-1), { projectId: app.state.projectId, checkout: "", ref: id, from: c });
+  await settled(() => button(view.root, "a.txt").click());
+  assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.txt", checkout: "", ref: c, topAt: id });
+});
+
+test("a Watch device picks two commits and compares them, and is offered nothing that changes the branch", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup(t, "watch");
+  three(host);
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await until(() => log.root.querySelectorAll(".change").length === 3);
+  const menu = async (i: number) => {
+    await settled(() => log.root.querySelectorAll(".change")[i]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  /** Opens row i's menu and picks the item that starts with label. */
+  const choose = async (i: number, label: string) => {
+    const item = (await menu(i)).find((x) => x.textContent!.startsWith(label))!;
+    await settled(() => item.click());
+  };
+  // The menu picks too, as on a phone with no Ctrl.
+  await choose(1, "Add to selection");
+  assert.match(log.root.querySelector(".log-picked")!.textContent!, /1 commit selected\. Add another to compare the two\./);
+  await choose(2, "Add to selection");
+  assert.deepEqual((await menu(1)).map((x) => x.textContent), ["Compare these two", "Clear selection"]);
+});
+
+test("a host from before the comparing of two commits is not offered it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.minor = 15;
+  const project = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
+  host.commits = [{ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "A change" }];
+  three(host);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: project.id, checkout: "" });
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await until(() => log.root.querySelectorAll(".change").length === 3);
+  const row = (i: number) => log.root.querySelectorAll<HTMLButtonElement>(".change-path")[i]!;
+  await settled(() => row(0).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  await settled(() => row(1).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })));
+  await settled(() => log.root.querySelectorAll(".change")[0]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  assert.ok(![...log.root.querySelectorAll('[role="menuitem"]')].some((x) => x.textContent === "Compare these two"));
+});
+
+test("on the phone, two commits picked from the log's menu are compared on top of it, and Back returns to the log", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup(t);
+  const { c } = three(host);
+  const { Histories } = await import("../src/phone/files/Histories.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(Histories, { first: { kind: "gitLog", checkout: "" }, onClose: () => {}, onOpenFile: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".change").length === 3);
+  const menu = async (i: number) => {
+    await settled(() => view.root.querySelectorAll(".change")[i]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  /** Opens row i's menu and picks the item that starts with label. */
+  const choose = async (i: number, label: string) => {
+    const item = (await menu(i)).find((x) => x.textContent!.startsWith(label))!;
+    await settled(() => item.click());
+  };
+  await choose(0, "Add to selection");
+  await choose(2, "Add to selection");
+  await choose(0, "Compare these two");
+  await until(() => !!view.root.querySelector(".compare-notes"));
+  assert.match(view.root.querySelector(".compare-notes")!.textContent!, new RegExp(`from commit ${c.slice(0, 8)}, the older, to commit ${id.slice(0, 8)}, the newer`));
+  await settled(() => button(view.root, "Back").click());
+  await until(() => view.root.querySelectorAll(".change").length === 3);
 });

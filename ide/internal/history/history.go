@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -170,11 +171,12 @@ func Open(o Options) *Book {
 	b := &Book{o: o, loaded: make(chan struct{}), gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[sweepKey]map[string]string{}, shells: map[string][]shellRun{},
 		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[sweepKey]*sweepPlan{}, repos: map[string][]string{}}
 	go func() {
+		defer guard.Recover("reading local history")
 		defer close(b.loaded)
 		if err := b.load(); err != nil {
 			b.off = err
 			b.entries = nil
-			b.failed("it could not be read, so no version is kept until the host starts again", err)
+			b.failed("it could not be read, so no version is kept until Flockdeck starts again", err)
 		}
 	}()
 	return b
@@ -209,7 +211,7 @@ func (b *Book) lock() {
 }
 
 // errOff is what keeping a version says while history is off.
-var errOff = errors.New("local history could not be read when the host started")
+var errOff = errors.New("local history could not be read when Flockdeck started")
 
 // Text reports whether data is kept: small enough, and with no NUL.
 func Text(data []byte) bool {

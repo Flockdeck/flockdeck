@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
 // maxStatus bounds what git status may write before the listing is refused.
@@ -46,6 +48,11 @@ func gitFailed(err error) error {
 	// reader is told it as a write of the host's own is.
 	if noSpace(out) {
 		return &proto.Error{Code: proto.CodeUnavailable, Message: api.DiskFullMessage, Detail: strings.Join(lines, "\n")}
+	}
+	// On Windows another program had the index open past what git and
+	// gitx waited for.
+	if runtime.GOOS == "windows" && strings.Contains(out, "unable to write new index file") {
+		return &proto.Error{Code: proto.CodeGit, Message: "git could not put the repository's new index in place: " + heldfile.Why + ". Wait a moment, then try again.", Detail: strings.Join(lines, "\n")}
 	}
 	if path, ok := deniedPath(out); ok {
 		return &proto.Error{Code: proto.CodeGit, Message: deniedMessage(path), Detail: strings.Join(lines, "\n")}
@@ -98,14 +105,23 @@ func deniedMessage(path string) string {
 // ending in a slash.
 // meanwhile runs f in a goroutine of its own and returns what waits for it,
 // any number of times. Each run of git costs about 40 ms on Windows, so runs
-// that do not need each other's answers go together.
+// that do not need each other's answers go together. A panic in f is the
+// waiter's, raised again when it waits, so the request it is part of fails
+// and the host does not.
 func meanwhile(f func()) (wait func()) {
 	done := make(chan struct{})
+	var p any
 	go func() {
 		defer close(done)
+		defer func() { p = recover() }()
 		f()
 	}()
-	return func() { <-done }
+	return func() {
+		<-done
+		if p != nil {
+			panic(p)
+		}
+	}
 }
 
 func repo(ctx context.Context, dir string) (string, error) {
@@ -126,7 +142,7 @@ func repoAsking(ctx context.Context, dir string, more ...string) (prefix string,
 	}
 	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
 	if strings.TrimSpace(lines[0]) != "true" {
-		return "", nil, coded(proto.CodeNotFound, "this folder is not a git working tree")
+		return "", nil, &proto.Error{Code: proto.CodeNotFound, Message: "this folder is not a git working tree", Reason: proto.ReasonNotRepo}
 	}
 	if len(lines) > 1 {
 		prefix = lines[1]
@@ -144,7 +160,7 @@ func notARepo(dir string) error {
 	trees := files.LinkedWorktrees(dir)
 	switch len(trees) {
 	case 0:
-		return coded(proto.CodeNotFound, "this folder is not a git repository")
+		return &proto.Error{Code: proto.CodeNotFound, Message: "this folder is not a git repository", Reason: proto.ReasonNotRepo}
 	case 1:
 		return coded(proto.CodeNotFound, "this folder holds a worktree of "+trees[0]+": open it")
 	}

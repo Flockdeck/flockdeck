@@ -29,7 +29,7 @@ const subscribedText = "This account has a subscription, and deleting the accoun
 // account, local says whether it is, so a lost or stolen device cannot.
 func (s *Service) DeleteAccount(ctx context.Context, confirm string, local bool) (int, error) {
 	if !local {
-		return 0, api.ErrAtThisComputer
+		return 0, api.ErrAtMachine
 	}
 	if strings.TrimSpace(confirm) != ConfirmDelete {
 		return 0, api.Errorf(proto.CodeInvalid, "Type %s to confirm.", ConfirmDelete)

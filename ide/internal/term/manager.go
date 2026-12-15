@@ -44,7 +44,7 @@ func (m *Manager) Start(spec Spec) (*Term, error) {
 	if m.closed {
 		m.mu.Unlock()
 		t.Close()
-		return nil, &proto.Error{Code: proto.CodeUnavailable, Message: "the host is shutting down"}
+		return nil, &proto.Error{Code: proto.CodeUnavailable, Message: "Flockdeck is shutting down"}
 	}
 	t.owner = m
 	m.seq++

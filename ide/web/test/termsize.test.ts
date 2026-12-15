@@ -10,7 +10,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fitFont, minFontSize } from "../src/term/fit.ts";
 import { terminal } from "../src/term/terminals.ts";
-import { button, mount, settled, until } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { FitAddon } from "@xterm/addon-fit";
 import { h } from "preact";
 import { SizedElsewhere } from "../src/term/SizedElsewhere.tsx";
 
@@ -79,4 +80,40 @@ test("under a terminal another window sized, Fit to this window takes the size w
   t.after(() => watcher.unmount());
   assert.equal(watcher.root.textContent, "Sized by another window.");
   assert.equal(watcher.root.querySelector("button"), null);
+});
+
+// Fitting reads the box's computed size, which makes a browser lay the page
+// out again after the echo of the key before. The window that sizes the
+// terminal follows its box with a ResizeObserver, so a key fits nothing.
+test("typing in a terminal fits it when it takes the size, not again on every key", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Typed in", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.conn.status === "connected");
+  const held = terminal(app, s.termId!, "claude");
+  let ready = false;
+  held.onReady(() => (ready = true));
+  await until(() => ready);
+  for (const side of ["clientWidth", "clientHeight"]) Object.defineProperty(held.element, side, { value: 600 });
+  const container = window.document.createElement("div") as unknown as HTMLElement;
+  window.document.body.appendChild(container as never);
+  const off = held.mount(container);
+  t.after(off);
+  let fits = 0;
+  const propose = FitAddon.prototype.proposeDimensions;
+  FitAddon.prototype.proposeDimensions = function (this: FitAddon) {
+    fits++;
+    return propose.call(this);
+  };
+  t.after(() => (FitAddon.prototype.proposeDimensions = propose));
+  held.term.input("a", true);
+  await until(() => host.terminals.get(s.termId!)?.input.length === 1);
+  await new Promise((r) => setTimeout(r, 300));
+  const before = fits;
+  assert.ok(before > 0, "the first key takes the size and fits");
+  for (let i = 0; i < 49; i++) held.term.input("a", true);
+  await until(() => host.terminals.get(s.termId!)?.input.length === 50);
+  assert.equal(fits - before, 0, "the next 49 keys fit nothing");
 });

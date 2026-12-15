@@ -47,10 +47,10 @@ func refuse(reason Reason, err error) *Refusal { return &Refusal{Reason: reason,
 // reason to delete keys: a relay can cause any of them.
 var (
 	// ErrHostKey: this is not the machine that was paired. Do not retry.
-	ErrHostKey = errors.New("secure: the host's key is not the pinned one")
+	ErrHostKey = errors.New("secure: the machine's key is not the pinned one")
 	// ErrVersion: the host serves no protocol this client offers. The alert is
 	// not authenticated, so it is advice only.
-	ErrVersion = errors.New("secure: the host does not serve this protocol version")
+	ErrVersion = errors.New("secure: the machine does not serve this protocol version")
 	// ErrRefused: the host closed during or just after the handshake.
 	ErrRefused = errors.New("secure: the machine refused this device")
 )

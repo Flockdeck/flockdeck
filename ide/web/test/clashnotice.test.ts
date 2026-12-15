@@ -7,7 +7,8 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { newClashes, newClashText } from "../src/trees/forecast.ts";
+import { newClashes } from "../src/trees/forecast.ts";
+import { newClashText } from "../src/trees/clashnotice.ts";
 import { until } from "./dom.ts";
 
 const trees = [

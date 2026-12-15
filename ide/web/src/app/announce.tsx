@@ -2,7 +2,7 @@
 // a run or a test run ending, whatever the terminal's screen reader mode.
 // The terminal's own output is read only in that mode.
 import { useStore } from "./store.ts";
-import { Announce } from "../controls/index.ts";
+import { Announce } from "../controls/Announce.tsx";
 import { said } from "./spoken.ts";
 
 export { announce } from "./spoken.ts";

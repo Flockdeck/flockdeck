@@ -34,11 +34,11 @@ func TestPlainSaysWhatToDo(t *testing.T) {
 		want string
 	}{
 		{"a name that does not resolve", fmt.Errorf("registering with the relay: %w", dns),
-			"registering with the relay: relay.example could not be found. Check this computer's internet connection, then try again."},
+			"registering with the relay: relay.example could not be found. Check this machine's internet connection, then try again."},
 		{"a refused connection", refused,
 			"relay.example refused the connection. Check that it is running and the address is right, then try again."},
 		{"a request that timed out", slow,
-			"relay.example did not answer in time. Check this computer's internet connection, then try again."},
+			"relay.example did not answer in time. Check this machine's internet connection, then try again."},
 		{"a program that is not installed", fmt.Errorf("could not run pytest: %w", &exec.Error{Name: "pytest", Err: exec.ErrNotFound}),
 			"could not run pytest: pytest was not found. Install it and make sure it is on PATH, then restart Flockdeck."},
 		{"a folder it may not write", fmt.Errorf("could not make a folder for the test report: %w", &fs.PathError{Op: "mkdir", Path: `C:\work\.flockdeck`, Err: fs.ErrPermission}),

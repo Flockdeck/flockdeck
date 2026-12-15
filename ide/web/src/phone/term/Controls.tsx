@@ -17,6 +17,7 @@ import { Find } from "./Find.tsx";
 import { draftKey, useDraft } from "../../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 import { errorText } from "../../app/errors.ts";
+import { useOneAtATime } from "../../app/action.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
 
@@ -123,31 +124,35 @@ export function Controls(p: {
 
   const online = conn.status === "connected";
   const [sending, setSending] = useState(false);
+  // One prompt goes at a time, though a second tap comes before Send shows it is sending.
+  const once = useOneAtATime();
   // Queueing takes a round trip; on a slow link it says so, and nothing else goes meanwhile.
   const [queueing, setQueueing] = useState(false);
-  const queue = () => {
-    setQueueing(true);
-    void queuePrompt(app, p.session, text)
-      .then((ok) => ok && setText(""))
-      .finally(() => setQueueing(false));
-  };
-  const send = async () => {
-    if (!text || !online || sending || queueing) return;
-    p.onError(undefined);
-    setSending(true);
-    const said = text;
-    // What was typed while it went stays.
-    const gone = () => setText((now) => (now.startsWith(said) ? now.slice(said.length) : now));
-    try {
-      await typePrompt(input, said, t.term.modes.bracketedPasteMode);
-      gone();
-    } catch (e) {
-      if (e instanceof TypedNotSent) gone();
-      p.onError(errorText(e, app.machine));
-    } finally {
-      setSending(false);
-    }
-  };
+  const queue = () =>
+    void once(() => {
+      setQueueing(true);
+      return queuePrompt(app, p.session, text)
+        .then((ok) => ok && setText(""))
+        .finally(() => setQueueing(false));
+    });
+  const send = () =>
+    once(async () => {
+      if (!text || !online || sending || queueing) return;
+      p.onError(undefined);
+      setSending(true);
+      const said = text;
+      // What was typed while it went stays.
+      const gone = () => setText((now) => (now.startsWith(said) ? now.slice(said.length) : now));
+      try {
+        await typePrompt(input, said, t.term.modes.bracketedPasteMode);
+        gone();
+      } catch (e) {
+        if (e instanceof TypedNotSent) gone();
+        p.onError(errorText(e, app.machine));
+      } finally {
+        setSending(false);
+      }
+    });
 
   return (
     <>
