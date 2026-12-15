@@ -286,6 +286,7 @@ test("the notice of a device added by email offers Remove, which asks to revoke 
   await until(() => !!view.root.textContent?.includes("Pixel was added by email."));
   await settled(() => button(view.root, "Remove...").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /can come back only by pairing again/);
 });
 
 test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {

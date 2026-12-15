@@ -533,6 +533,10 @@ test("changes are stashed with a message and brought back from the Stashes tab",
   t.after(() => tab.unmount());
   await settled();
   assert.ok(tab.root.textContent!.includes("On main: half done"));
+  // Drop asks first, and says nothing can bring the stash back.
+  await settled(() => button(tab.root, "Drop...").click());
+  assert.match(dialog(tab.root).textContent!, /Its changes are lost, and this cannot be undone\./);
+  await settled(() => button(dialog(tab.root), "Cancel").click());
   await settled(() => button(tab.root, "Apply").click());
   await settled(() => button(tab.root, "Pop").click());
   assert.deepEqual(sent(host, "vcs.unstash").map((p) => p.keep), [true, false]);
