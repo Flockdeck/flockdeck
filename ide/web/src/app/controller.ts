@@ -22,7 +22,7 @@ import type { ShownPage } from "./reads.ts";
 import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
-import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
+import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/order.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import type { Git, GitAction, GitOptions } from "../changes/git.ts";
 import { noCommit } from "../changes/commit.ts";

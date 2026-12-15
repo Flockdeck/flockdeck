@@ -4,7 +4,7 @@
 // differ only in the slot. Added to the home screen, the app's icon also
 // carries the number of sessions waiting, and the page's title starts with it.
 import type { Session } from "../../../proto/ts/proto.ts";
-import { waitingCount } from "../sessions/model.ts";
+import { waitingCount } from "../sessions/order.ts";
 
 export type Mark = "waiting" | "working" | "idle";
 
