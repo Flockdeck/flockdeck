@@ -16,6 +16,8 @@ import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, PipelinedRead, Transport } from "../net/transport.ts";
+import { whileHidden } from "./hidden.ts";
+import type { ShownPage } from "./reads.ts";
 import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
@@ -26,7 +28,7 @@ import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
-import { createStore, type Store } from "./store.ts";
+import { createStore, holdViews, releaseViews, type Store } from "./store.ts";
 import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
@@ -342,11 +344,52 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
+  /** Whether the window is hidden and has gone quiet (whileHidden). */
+  #quiet = false;
+  /** Settles when a quiet window is shown again. */
+  #shown: { promise: Promise<void>; resolve: () => void } | undefined;
+
+  /** Undefined while the window is not quiet; else settles when it is shown again. */
+  whenShown(): Promise<void> | undefined {
+    return this.#shown?.promise;
+  }
+
+  /**
+   * A window hidden for a while is sent only the events it still shows: the
+   * sessions and requests, whose waiting count is in its title, icon and
+   * badge and in its notifications, and the host's notices. Shown again, it
+   * names every event again and reads everything again, as after a
+   * reconnect: what has not changed comes back as the same.
+   */
+  #quietWhileHidden(page: ShownPage | undefined = globalThis.document): () => void {
+    const narrow = this.transport.narrow?.bind(this.transport);
+    if (!page || !narrow) return () => {};
+    return whileHidden(page, {
+      quiet: () => {
+        this.#quiet = true;
+        holdViews();
+        let resolve = () => {};
+        const promise = new Promise<void>((r) => (resolve = r));
+        this.#shown = { promise, resolve };
+        narrow(["session.changed", "session.exited", "request.opened", "request.changed", "host.notice"]);
+      },
+      loud: () => {
+        this.#quiet = false;
+        releaseViews();
+        this.#shown?.resolve();
+        this.#shown = undefined;
+        narrow(undefined);
+        if (this.state.conn.status === "connected") void this.reload();
+      },
+    });
+  }
+
   dispose(): void {
+    if (this.#quiet) releaseViews();
     this.#git.dispose();
     this.forecast.dispose();
     this.#desk?.dispose();
@@ -658,7 +701,8 @@ export class Controller {
       // One system notification for a burst: the text is the same each time.
       if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
     }
-    if (mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
+    // A quiet window reads git again when it is shown.
+    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#git.refreshStatusSoon();
   }
 
   /**

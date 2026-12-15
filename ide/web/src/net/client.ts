@@ -314,7 +314,8 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   const wantsEvents = (hello: HelloResult) => hello.minor >= 4;
   // Since minor 5 the host serves what follows hello before its answer.
   const pipelines = (hello: HelloResult) => hello.minor >= 5;
-  const want = (link: Link) => void request(link, "events.want", { events: [...listeners.keys()] }).catch(() => {});
+  let only: ReadonlySet<string> | undefined;
+  const want = (link: Link) => void request(link, "events.want", { events: [...listeners.keys()].filter((e) => !only || only.has(e)) }).catch(() => {});
   let wantSoon = false;
   const wantAgain = () => {
     if (wantSoon) return;
@@ -514,6 +515,10 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       }
       set.add(listener as (data: never) => void);
       return () => void set.delete(listener as (data: never) => void);
+    },
+    narrow(events) {
+      only = events && new Set(events);
+      wantAgain();
     },
     retryNow() {
       if (state.status === "disconnected" || state.status === "unauthorized") return open();

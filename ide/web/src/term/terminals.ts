@@ -233,25 +233,30 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         sendSize();
         const gate = (replay = replayGate(r.replay));
         let clean = again;
-        s.onData(
-          (chunk) =>
-            new Promise<void>((done) => {
-              const length = chunk.length;
-              const write = () =>
-                term.write(chunk, () => {
-                  gate.written(length);
-                  done();
-                });
-              if (!clean) return write();
-              clean = false;
-              // xterm may still hold output of the old stream, which the
-              // replay repeats: the screen is cleared once that is written.
-              term.write("", () => {
-                term.reset();
-                write();
+        const show = (chunk: Uint8Array) =>
+          new Promise<void>((done) => {
+            const length = chunk.length;
+            const write = () =>
+              term.write(chunk, () => {
+                gate.written(length);
+                done();
               });
-            }),
-        );
+            if (!clean) return write();
+            clean = false;
+            // xterm may still hold output of the old stream, which the
+            // replay repeats: the screen is cleared once that is written.
+            term.write("", () => {
+              term.reset();
+              write();
+            });
+          });
+        // A quiet window writes nothing to xterm until it is shown: holding a
+        // chunk holds its credit, so the host stops sending once the stream's
+        // window is full, and goes on once the chunk is written.
+        s.onData((chunk) => {
+          const shown = app.whenShown();
+          return shown ? shown.then(() => show(chunk)) : show(chunk);
+        });
         watchStreamEnd(s, () => disposed || stream !== s, {
           // The tab stays until it is closed, so it says why nothing answers.
           // A shell or run that ends is said, in screen reader mode or not;
