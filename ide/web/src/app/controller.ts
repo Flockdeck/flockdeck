@@ -239,6 +239,8 @@ export class Controller {
   /** The sessions the session notice on screen names, and when a system notification last showed. */
   #burst: Burst | undefined;
   #lastAlert: number | undefined;
+  /** The sessions the notification out now stands for, by the state it told of. */
+  #alerted = new Map<string, string>();
   #termGone = new Set<(id?: string) => void>();
   // The git actions, loaded the first time one is wanted: the list of sessions
   // and their questions, which a phone opens on, need none.
@@ -708,8 +710,15 @@ export class Controller {
     this.#gone(id, termId);
   }
 
+  /** A notification about sessions that have all moved on says nothing true: it is taken back. */
+  #dealtWith(id: string): void {
+    this.#alerted.delete(id);
+    if (!this.#alerted.size) this.notifier.clear?.();
+  }
+
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
+    if (this.#alerted.has(id)) this.#dealtWith(id);
     this.#desk?.tabs.sessionGone(id);
     // A notice about it would open a session that is no longer there.
     if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
@@ -753,7 +762,14 @@ export class Controller {
       }
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       // One system notification for a burst: the text is the same each time.
-      if (notify.browser && away && !this.notifier.byApp && mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) this.#lastAlert = now;
+      if (notify.browser && away && !this.notifier.byApp) {
+        if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) {
+          this.#lastAlert = now;
+          this.#alerted = new Map([[s.id, s.state]]);
+        } else if (this.#alerted.size) this.#alerted.set(s.id, s.state);
+      }
+    } else if (this.#alerted.get(s.id) !== undefined && this.#alerted.get(s.id) !== s.state) {
+      this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
     if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) void this.#gitOf().then((g) => g.refreshStatusSoon());
