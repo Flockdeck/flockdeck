@@ -535,13 +535,18 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 }
 
 // endLaunch closes a claimed session's process, if it has one, and lets go
-// of the provider that launch held. Close returns once the process is gone.
+// of the provider that launch held. Close returns once the process is gone,
+// and so is what it was asking: watch skips a claimed session's end, and a
+// new launch that fails to start would otherwise leave those requests open.
 func (m *Manager) endLaunch(s *session, old Terminal) {
 	if old != nil {
 		_ = old.Close()
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if old != nil {
+		m.closeRequests(s.ID, proto.OutcomeExpired)
+	}
 	m.releaseHeld(s)
 }
 
