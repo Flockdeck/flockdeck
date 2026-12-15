@@ -26,6 +26,23 @@ Git repositories:
   error.
 - With nothing committed, a new session works in the project folder
   and says why.
+- A repository a stopped git left locked offers Unlock, for an Owner,
+  when no git is running (protocol minor 13).
+- A full disk gives a plain message.
+- Configuration edits are seen at once, not after a 2 s cache.
+
+Sessions:
+
+- New session's first message and Ask for changes survive a restart.
+- A session on screen that waits or finishes is told to screen
+  readers, with no notice.
+
+Performance:
+
+- Later pages of a long conversation in 30 ms instead of about 300.
+- Transcript search parses only lines that may match.
+- Windows share one worktree list read.
+- Repeat forecasts run 5 merge-trees instead of 50.
 
 ## v1.0.31 (15 December 2026)
 
