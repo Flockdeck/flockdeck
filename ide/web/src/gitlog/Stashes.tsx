@@ -9,6 +9,9 @@ import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
 import { visible } from "../app/text.ts";
 
+/** What Stashes says with none: what a stash is, and where one is made. */
+export const noStashesText = "No stashes. A stash sets changes aside without committing them. Stash files from Changes.";
+
 export function StashesTab({ checkout }: { checkout: string }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId");
@@ -52,7 +55,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
     <div class="diff">
       <div class="crumbs">Stashes of this folder, newest first</div>
       {action.error && <ErrorText>{action.error}</ErrorText>}
-      {list.value.stashes.length === 0 && <Placeholder>No stashes.</Placeholder>}
+      {list.value.stashes.length === 0 && <Placeholder action={{ label: "Open Changes", run: () => app.showTool("changes", false) }}>{noStashesText}</Placeholder>}
       <div class="diff-rows" role="list">
         {list.value.stashes.map((s) => (
           <div role="listitem" class="change" key={s.id}>

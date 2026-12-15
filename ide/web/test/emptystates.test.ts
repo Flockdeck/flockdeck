@@ -102,3 +102,49 @@ test("an audit log filtered to nothing offers Clear filters", { timeout: 20000 }
   await settled(() => button(view.root, "Clear filters").click());
   await until(() => view.root.textContent!.includes("Fix the form"));
 });
+
+test("Stashes with none says what a stash is and opens Changes, where one is made", { timeout: 20000 }, async (t) => {
+  const { StashesTab, noStashesText } = await import("../src/gitlog/Stashes.tsx");
+  const { app } = await desk(t);
+  const shown: string[] = [];
+  app.showTool = (tool) => void shown.push(tool);
+  const view = await mount(h(App.Provider, { value: app }, h(StashesTab, { checkout: "" })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes(noStashesText));
+  assert.equal(noStashesText, "No stashes. A stash sets changes aside without committing them. Stash files from Changes.");
+  await settled(() => button(view.root, "Open Changes").click());
+  assert.deepEqual(shown, ["changes"]);
+});
+
+test("a project's history with no versions kept says when one is kept", { timeout: 20000 }, async (t) => {
+  const { FolderHistory } = await import("../src/history/HistoryTab.tsx");
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FolderHistory, { tab: { kind: "folderHistory", path: "", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("kept yet"));
+  assert.equal(view.root.textContent, "No versions of files in the project are kept yet. One is kept each time a file is opened, saved or changed.");
+});
+
+test("the phone's Review in a folder without git says what still works", { timeout: 20000 }, async (t) => {
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  const host = new FakeHost();
+  host.notGit = true;
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("not a git repository"));
+  assert.ok(view.root.textContent!.includes("This folder is not a git repository. Review needs git; sessions and files still work."));
+});
+
+test("Review with no checks says what a check is and where checks are listed", { timeout: 20000 }, async (t) => {
+  const { ReviewTool, noChecksText } = await import("../src/review/Review.tsx");
+  const { app } = await desk(t);
+  await app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes(noChecksText));
+  assert.equal(noChecksText, "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.");
+});

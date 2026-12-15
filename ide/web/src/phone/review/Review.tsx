@@ -69,7 +69,7 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
   let body;
   if (!app.project) body = <NoProject />;
   else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
-  else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
+  else if (noGit) body = <Placeholder>This folder is not a git repository. Review needs git; sessions and files still work.</Placeholder>;
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={`${projectId}\n${p.show ?? ""}`} fresh={fresh} onOpen={p.onOpen} show={p.show} />;
   return (

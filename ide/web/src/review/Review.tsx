@@ -29,6 +29,9 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 
+/** What Checks says with none: what a check is, and where checks are listed. */
+export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.";
+
 export function ReviewTool() {
   const app = useApp();
   const { projectId } = useAppPick("reviewCheckout", "projectId", "projects", "repos", "repo", "checkout");
@@ -99,7 +102,7 @@ function Checks({ checkout }: { checkout: string }) {
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
       {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
-      {!checks.problem && checks.checks.length === 0 && <Placeholder>No checks for this project</Placeholder>}
+      {!checks.problem && checks.checks.length === 0 && <Placeholder>{noChecksText}</Placeholder>}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
         const s = status(r);
