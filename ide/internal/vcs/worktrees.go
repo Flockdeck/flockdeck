@@ -345,26 +345,32 @@ func protoMessage(err error) string {
 // any reason but its work. It gives the branch deleted, if the tree was on
 // one, and where it was, or for a tree on no branch its commit, which only
 // the audit log then remembers.
-func DiscardWorktree(ctx context.Context, root, path string, used InUse) (string, proto.BranchDeleted, error) {
-	var gone proto.BranchDeleted
+func DiscardWorktree(ctx context.Context, root, path string, used InUse) (Discarded, error) {
+	var gone Discarded
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
-		return "", gone, err
+		return gone, err
 	}
 	i := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Path == filepath.Clean(path) })
 	if i < 0 {
-		return "", gone, coded(proto.CodeNotFound, "that is not a working tree of the project")
+		return gone, coded(proto.CodeNotFound, "that is not a working tree of the project")
 	}
 	t := trees[i]
 	switch {
 	// One made by hand may be on a branch that lives on, such as a release's.
 	case !t.Made:
-		return "", gone, coded(proto.CodeConflict, "this working tree was not made by Flockdeck, so its work is not discarded; remove it with git")
+		return gone, coded(proto.CodeConflict, "this working tree was not made by Flockdeck, so its work is not discarded; remove it with git")
 	case t.Kept != "" && t.Kept != "uncommitted work" && t.Kept != "not merged":
-		return "", gone, coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
+		return gone, coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
 	// Listed as kept for its work, a tree in use says nothing of the session.
 	case used != nil && used(t.Path):
-		return "", gone, coded(proto.CodeConflict, "this working tree is kept: a session is running in it")
+		return gone, coded(proto.CodeConflict, "this working tree is kept: a session is running in it")
+	}
+	// What is not committed is kept as a commit first, whatever the list
+	// said a moment ago: a file may have been written since. Without it,
+	// nothing is removed.
+	if gone.Work, err = gitx.KeepWork(ctx, t.Path, "Work not committed in "+t.Path+", kept when it was discarded"); err != nil {
+		return gone, coded(proto.CodeConflict, "nothing was discarded: its uncommitted work could not be kept first: "+protoMessage(gitFailed(err)))
 	}
 	branch := gitx.CurrentBranch(t.Path)
 	if branch != "" && localBranch(ctx, root, branch) != nil {
@@ -373,15 +379,31 @@ func DiscardWorktree(ctx context.Context, root, path string, used InUse) (string
 	// A tree on no branch leaves only its commit, said in its place.
 	head, _ := gitx.ReadOnly(ctx, t.Path, "rev-parse", "--verify", "-q", "HEAD")
 	if err := gitx.Remove(root, t.Path, true); err != nil {
-		return "", gone, gitFailed(err)
+		return gone, gitFailed(err)
 	}
 	if branch == "" {
-		return "", proto.BranchDeleted{Commit: strings.TrimSpace(head)}, nil
+		gone.Commit = strings.TrimSpace(head)
+		return gone, nil
 	}
-	if gone, err = DeleteBranch(ctx, root, branch, true); err != nil {
-		return branch, gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+protoMessage(err))
+	gone.Branch = branch
+	deleted, err := DeleteBranch(ctx, root, branch, true)
+	gone.Commit = deleted.Commit
+	if err != nil {
+		return gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+protoMessage(err))
 	}
-	return branch, gone, nil
+	return gone, nil
+}
+
+// Discarded is what DiscardWorktree threw away, as the audit log names it
+// so that it can be found again.
+type Discarded struct {
+	// Branch is the branch deleted with the tree, or "" for a tree on none.
+	Branch string
+	// Commit is the last commit of the branch, or of the tree on none.
+	Commit string
+	// Work is a commit of what was not committed, on Commit, or "" when
+	// there was nothing.
+	Work string
 }
 
 // maxIgnoredWalk is proto.MaxIgnoredWalk, a variable so a test can lower it.
@@ -545,21 +567,27 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if top, err := root(proto.RepoParams{ProjectID: p.ProjectID}); err == nil {
 			set = SetHolding(top, p.Path)
 		}
-		remove, action := func() (string, proto.BranchDeleted, error) {
-			return RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
-		}, "delete branch"
+		var gone Discarded
 		if p.Discard {
-			remove, action = func() (string, proto.BranchDeleted, error) {
-				return DiscardWorktree(context.WithoutCancel(ctx), dir, p.Path, used)
-			}, "discard branch"
+			gone, err = DiscardWorktree(context.WithoutCancel(ctx), dir, p.Path, used)
+		} else {
+			var deleted proto.BranchDeleted
+			gone.Branch, deleted, err = RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
+			gone.Commit = deleted.Commit
 		}
-		branch, gone, err := remove()
+		branch := gone.Branch
 		if set != "" && (err == nil || branch != "") {
 			removeEmpty(set, filepath.Clean(p.Path))
 		}
+		// The work not committed, kept as a commit, is found by the id written here.
+		if gone.Work != "" {
+			record(ctx, "discard uncommitted work", filepath.Clean(p.Path)+" at "+gone.Work+" in "+dir)
+		}
 		switch {
+		case err == nil && branch != "" && p.Discard:
+			record(ctx, "discard branch", branch+" at "+gone.Commit+" in "+dir)
 		case err == nil && branch != "":
-			record(ctx, action, branch+" at "+gone.Commit+" in "+dir)
+			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
 		// A discarded tree on no branch: its commit is all there is to find its work by.
 		case err == nil && p.Discard && gone.Commit != "":
 			record(ctx, "discard detached tree", filepath.Clean(p.Path)+" at "+gone.Commit+" in "+dir)

@@ -331,7 +331,7 @@ var AuditGroups = []struct {
 	{"devices", []string{"pair_link", "pair", "email_pairing", "verify", "confirm", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off"}},
 	{"account", []string{"billing link", "join code", "remove desktop", "delete account"}},
 	{"flockdeck", []string{"update", "restart", "quit", "autostart_on", "autostart_off"}},
-	{"git", []string{"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree"}},
+	{"git", []string{"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree", "discard uncommitted work"}},
 	{"keys and providers", []string{"key_set", "key_remove", "provider_set", "provider_remove", "provider_pull"}},
 	{"roles and helpers", []string{"role_save", "role_delete", "spawn_ask", "spawn_unasked", "spawn_allow", "spawn_refuse"}},
 	{"runs and debugging", []string{"run save", "run delete", "run start", "tests start", "tests start with coverage", "debug start", "debug stop", "debug set variable", "debug breakpoints"}},
