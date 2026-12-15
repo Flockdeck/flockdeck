@@ -20,7 +20,7 @@ import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName, editedPath, stateLine, waitingCount } from "../../sessions/model.ts";
-import { versionText } from "../../devices/model.ts";
+import { versionText } from "../../devices/trouble.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";

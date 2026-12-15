@@ -3,7 +3,7 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
-import { forgetHelps, raiseText } from "./model.ts";
+import { forgetHelps, raiseText } from "./trouble.ts";
 import type { Trouble } from "../net/remote/connect.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
