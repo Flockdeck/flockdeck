@@ -6,6 +6,7 @@ import type { Controller } from "../app/controller.ts";
 import { focusPane } from "../app/dockfocus.ts";
 import { places, samePlace, type PaneId, type Place } from "./model.ts";
 import { startFloatKeys } from "./floatKeys.ts";
+import { panesOf } from "../desk/panes.ts";
 
 /** The pane a view is drawn in, for its head's Options button. */
 export const PaneContext = createContext<PaneId | undefined>(undefined);
@@ -18,7 +19,7 @@ export function moveAndFocus(app: Controller, pane: PaneId, place: Place): void 
 
 /** The items of a pane's Options menu. */
 export function paneMenu(app: Controller, pane: PaneId): MenuItem[] {
-  const here = app.state.panes.place[pane];
+  const here = panesOf(app.state).place[pane];
   return [
     ...places.map((x) => ({
       label: `Move to ${x.label}`,

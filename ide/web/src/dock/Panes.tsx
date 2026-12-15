@@ -23,6 +23,7 @@ import { moveAndFocus, PaneContext } from "./Options.tsx";
 import { floatKeys, floatSaid, keyedRect, stopFloatKeys } from "./floatKeys.ts";
 import { Status } from "../controls/index.ts";
 import "./panes.css";
+import { panesOf } from "../desk/panes.ts";
 
 // The search pane is the command box docked, loaded when it first shows.
 const SearchPane = lazy(() => import("../search/CommandBox.tsx").then((m) => m.SearchPane));
@@ -94,7 +95,9 @@ function ReplacePane() {
 
 /** The panes in sight now: in a dock area, floating, or the open tab of an editor group. */
 function usePanesInSight(): PaneId[] {
-  const { panes, layout, width } = useAppPick("panes", "layout", "width");
+  const picked = useAppPick("panes", "layout", "width");
+  const { layout, width } = picked;
+  const panes = panesOf(picked);
   return useMemo(() => {
     const inEditor = fitGroups(layout, groupsAllowed(width)).layout.groups.flatMap((g) => {
       const t = activeTab(g);
@@ -108,7 +111,7 @@ function usePanesInSight(): PaneId[] {
 /** Draws each pane in sight once, into its own element, wherever that element is. */
 export function PaneLayer() {
   const app = useApp();
-  const { panes } = useAppPick("panes");
+  const panes = panesOf(useAppPick("panes"));
   const inSight = usePanesInSight();
   // Keyed by pane, so that a change in their order, as a move makes, draws none again.
   return (
@@ -149,7 +152,9 @@ export function PaneSlot(p: { pane: PaneId; style?: Record<string, string | numb
 /** A dock area: the pane in each half that shows one, split with a divider when both do. */
 export function DockArea({ area }: { area: Area }) {
   const app = useApp();
-  const { panes, width } = useAppPick("panes", "width");
+  const picked = useAppPick("panes", "width");
+  const { width } = picked;
+  const panes = panesOf(picked);
   const box = useRef<HTMLElement>(null);
   const first = occupant(panes, area, 0);
   const second = occupant(panes, area, 1);
@@ -173,13 +178,13 @@ export function DockArea({ area }: { area: Area }) {
   const resize = (d: number) => {
     const sign = area === "right" || area === "bottom" ? -1 : 1;
     const max = side ? innerWidth : innerHeight * maxBottomShare;
-    app.setPaneSize(area, Math.max(minArea, Math.min((app.state.panes.size[area] ?? auto) + sign * d, max)));
+    app.setPaneSize(area, Math.max(minArea, Math.min((panesOf(app.state).size[area] ?? auto) + sign * d, max)));
   };
   const splitAt = (d: number) => {
     const el = box.current;
     if (!el) return;
     const length = side ? el.clientHeight : el.clientWidth;
-    if (length > 0) app.setPaneRatio(area, app.state.panes.ratio[area] + d / length);
+    if (length > 0) app.setPaneRatio(area, panesOf(app.state).ratio[area] + d / length);
   };
   const half = (pane: PaneId, share: number) => <PaneSlot pane={pane} style={{ flexGrow: share }} />;
   const Tag = side ? "aside" : "section";
@@ -221,7 +226,7 @@ export function DockArea({ area }: { area: Area }) {
 
 /** The floating panes, each a window over the app that its corner resizes and its head moves. */
 export function Floats() {
-  const { panes } = useAppPick("panes");
+  const panes = panesOf(useAppPick("panes"));
   return (
     <>
       {panes.shown
@@ -235,7 +240,7 @@ export function Floats() {
 
 function Float({ pane }: { pane: PaneId }) {
   const app = useApp();
-  const { panes } = useAppPick("panes");
+  const panes = panesOf(useAppPick("panes"));
   const saved = floatRect(panes, pane, { w: innerWidth, h: innerHeight });
   // The rect while it is dragged, saved once the drag ends.
   const [moving, setMoving] = useState<Rect>();
@@ -367,7 +372,7 @@ function startDrag(app: Controller, pane: PaneId, down: PointerEvent): void {
     removeEventListener("keydown", key, true);
     const place = drag.get().now?.place;
     drag.set({ now: undefined });
-    if (drop && started && place && !samePlace(place, app.state.panes.place[pane])) moveAndFocus(app, pane, place);
+    if (drop && started && place && !samePlace(place, panesOf(app.state).place[pane])) moveAndFocus(app, pane, place);
   };
   const up = () => end(true);
   const key = (e: KeyboardEvent) => {
