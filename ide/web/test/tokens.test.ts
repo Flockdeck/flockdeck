@@ -52,3 +52,14 @@ test("control edges and the focus ring reach 3 to 1", () => {
   // selected or under the pointer, and the added and removed lines of a diff.
   atLeast(3, [["bl", "bg"], ["bl", "ed"], ["bl", "pn"], ["bl", "itemon"], ["bl", "hov"], ["bl", "add"], ["bl", "del"]]);
 });
+
+test("secondary text in a row on the selected fill is --mu-sel, which reads at 4.5 to 1 there", () => {
+  const shell = readFileSync(join(process.cwd(), "src", "styles", "shell.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const colour = (selector: string) => {
+    const rule = [...shell.matchAll(/([^{}]+)\{([^}]*)\}/g)].find((m) => m[1]!.split(",").some((x) => x.trim() === selector));
+    return rule?.[2]!.match(/(?:^|;|\s)color:\s*var\(--([a-z-]+)\)/)?.[1];
+  };
+  // A picked commit of the git log or a picked change, and the debugger's current frame.
+  for (const selector of [".change.is-selected .list-line", ".change.is-selected .muted", ".debug-frames button.on .muted"]) assert.equal(colour(selector), "mu-sel", selector);
+  assert.ok(ratio(token("mu"), token("sel")) < 4.5, "--mu would not do");
+});
