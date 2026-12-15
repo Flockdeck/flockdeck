@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -122,9 +121,6 @@ func TestEndEndsTheParentAndItsChild(t *testing.T) {
 // as a debug session's adapter is when the session ends: the command and
 // what it started end, and the shell stays for its output to be read.
 func TestEndChildrenLeavesTheParent(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("a session's members cannot be listed on macOS")
-	}
 	s := startParent(t)
 	s.tree.EndChildren(s.cmd.Process, s.reaped, 3*time.Second)
 	waitGone(t, "EndChildren", s.child)

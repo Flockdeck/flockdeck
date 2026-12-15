@@ -35,9 +35,10 @@ func containTree(int) tree { return tree{} }
 // It is the session and not the process group because an interactive shell
 // puts each job in a group of its own: signalling the pane's group reached the
 // shell and left a job that ignores the hangup (nohup, a trap) running. On
-// Linux the session's members are found in /proc. Elsewhere (macOS) there is
-// no way to list them from the standard library alone, so only the pane's own
-// group is signalled, and such a job does outlive the pane there.
+// Linux the session's members are found in /proc. macOS cannot name a
+// process's session, so there they are the leader's descendants, from ps: a
+// job whose parent has ended is not found, and one that made a session of its
+// own while its parent runs is ended with the rest.
 //
 // A process that has made a session of its own on purpose (a daemon, an
 // editor's window started from a shell) has left the session, and is left
@@ -72,8 +73,7 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 
 // EndChildren ends everything else in the session the process leads, the
 // way End does, and leaves the process itself running. It does nothing once
-// the process has been reaped, and on macOS, where the session's members
-// cannot be listed.
+// the process has been reaped.
 func (t *Tree) EndChildren(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 	if reaped == nil || closedChan(reaped) {
 		return
