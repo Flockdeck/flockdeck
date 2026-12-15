@@ -48,8 +48,7 @@ func TestSessionsThatStartAndEndLeaveNothingRunning(t *testing.T) {
 	for range 5 {
 		session()
 	}
-	time.Sleep(3 * time.Second)
-	before := runtime.NumGoroutine()
+	before := settledHost(t, 0).goroutines
 	for range 20 {
 		session()
 	}
