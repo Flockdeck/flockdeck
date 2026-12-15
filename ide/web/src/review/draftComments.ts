@@ -142,6 +142,24 @@ export function reviewPrompt(comments: ReviewComment[], outdated: ReadonlySet<st
   return [`I reviewed the diff of this worktree and ${ask}`, ...parts].join("\n\n");
 }
 
+/**
+ * What became of the open comments sent to a session, from the session as it
+ * is now: it has them queued, works on them, waits for the person, or has
+ * ended the turn they were sent for and is to be read. "" when none is open
+ * or the session is gone.
+ */
+export function sentProgress(open: readonly ReviewComment[], sessions: readonly Session[]): string {
+  const last = open.reduce<ReviewComment | undefined>((a, c) => (!a || c.sentAt! > a.sentAt! ? c : a), undefined);
+  const s = last && sessions.find((x) => x.name === last.sentTo);
+  if (!s) return "";
+  const name = visible(s.name);
+  if (s.queued) return `${name} gets them once it is at its prompt`;
+  if (s.state === "working" || s.state === "starting") return `${name} is working on them`;
+  if (s.state === "waiting" || s.state === "limited") return `${name} is waiting for you`;
+  // A turn that ended after they were sent is the one they were sent for.
+  return s.stateSince > last!.sentAt! ? `${name} has finished: read its reply, then resolve each one it dealt with` : "";
+}
+
 /** The sessions that work in a checkout, running or not, oldest first. */
 export const sessionsIn = (sessions: Session[], at: { projectId: string; checkout: string }, root: string) =>
   sessions.filter((s) => s.projectId === at.projectId && s.state !== "exited" && sameCheckout(s.checkout, at.checkout, root));
