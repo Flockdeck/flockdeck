@@ -19,8 +19,9 @@ export interface FileNames {
 }
 
 /**
- * The names for query. paused asks for none; follow is when an older host's
- * whole list is read again.
+ * The names for query. For an older host's whole list, follow is when it is
+ * read again and paused holds that back, as useLoad does; a host that finds
+ * is asked for each query, the empty one included.
  */
 export function useFileNames(
   app: Controller,
@@ -38,7 +39,7 @@ export function useFileNames(
   const [found, setFound] = useState<FileNames>({});
   useEffect(() => setFound({}), [projectId, checkout]);
   useEffect(() => {
-    if (!finds || !projectId || load.paused) return;
+    if (!finds || !projectId) return;
     let find: { cancel(): void } | undefined;
     // The names of the last query stay until this one's come: the box ranks
     // them by this query, and a longer query matches fewer of them.
@@ -55,6 +56,6 @@ export function useFileNames(
       clearTimeout(t);
       find?.cancel();
     };
-  }, [finds, projectId, checkout, query, load.paused]);
+  }, [finds, projectId, checkout, query]);
   return finds ? found : all;
 }
