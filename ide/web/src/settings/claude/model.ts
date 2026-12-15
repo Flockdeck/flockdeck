@@ -5,7 +5,7 @@ export const usedBy = (k: Key, projects: Project[]): string => projects.find((p)
 export function statusText(s: ClaudeStatus): string {
   if (!s.installed) return "Not installed";
   const how = s.signedIn ? "signed in" : s.apiKey ? "an API key is set" : s.signedIn === undefined ? "sign-in unknown" : "signed out";
-  return [s.version, how].filter(Boolean).join(", ");
+  return [s.version, s.needs && `too old: needs ${s.needs}`, how].filter(Boolean).join(", ");
 }
 
 export function nameError(name: string): string | undefined {

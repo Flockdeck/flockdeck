@@ -278,3 +278,20 @@ test("the notice of a device added by email offers Remove, which asks to revoke 
   await settled(() => button(view.root, "Remove...").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
 });
+
+test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, enabled: false, connected: false };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Remote access is off"));
+  const pair = button(view.root, "Pair a device");
+  assert.equal(pair.getAttribute("aria-disabled"), "true");
+  assert.match(view.root.querySelector(`[id="${pair.getAttribute("aria-describedby")}"]`)!.textContent!, /Settings > Remote and account/);
+  await settled(() => button(view.root, "Remote and account").click());
+  assert.equal(app.state.settingsPage, "remote");
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
+});

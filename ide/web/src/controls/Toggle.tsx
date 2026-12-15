@@ -9,50 +9,52 @@ interface Props {
   onChange?: (checked: boolean) => void;
 }
 
+type BoxProps = Props & { hideLabel?: boolean; saving?: boolean; name?: string; hint?: string };
+
 /**
- * The box's state when it cannot be changed. One with a reason, or saving,
- * stays in the Tab order, marked aria-disabled, so the keyboard reaches it and
- * a screen reader reads why; a click or Space on it changes nothing. One
- * disabled with no reason is plainly disabled.
+ * A switch or checkbox. One that cannot be changed for a reason, or while it
+ * saves, stays in the Tab order, marked aria-disabled, so the keyboard reaches
+ * it and a screen reader reads why; a click or Space on it changes nothing.
+ * One disabled with no reason is plainly disabled. hintId: what describes it too.
  */
-function useOff(p: Props, saving = false) {
-  const why = useId();
-  const off = p.disabledReason !== undefined || saving;
-  return {
-    off,
-    input: {
-      disabled: p.disabled,
-      "aria-disabled": off ? ("true" as const) : undefined,
-      onClick: (e: Event) => off && e.preventDefault(),
-      onChange: (e: Event) => !off && p.onChange?.((e.currentTarget as HTMLInputElement).checked),
-    },
-    why: p.disabledReason !== undefined ? why : undefined,
-    reason: p.disabledReason !== undefined && (
-      <span id={why} hidden>
-        {p.disabledReason}
-      </span>
-    ),
-  };
+function Box(p: BoxProps & { kind: "switch" | "check"; hintId?: string }) {
+  const id = useId();
+  const why = p.disabledReason && id;
+  const off = !!why || p.saving;
+  return (
+    <>
+      <label class={p.kind} title={p.disabledReason}>
+        <input
+          type="checkbox"
+          role={p.kind === "switch" ? "switch" : undefined}
+          checked={p.checked}
+          disabled={p.disabled}
+          aria-disabled={off || undefined}
+          aria-label={p.name}
+          aria-describedby={[why, p.hintId].filter(Boolean).join(" ") || undefined}
+          // A prevented click is no change.
+          onClick={(e) => off && e.preventDefault()}
+          onChange={(e) => p.onChange?.(e.currentTarget.checked)}
+        />
+        <span class={p.hideLabel ? "sr" : undefined}>{p.saving ? "Saving..." : p.label}</span>
+      </label>
+      {why && (
+        <span id={id} hidden>
+          {p.disabledReason}
+        </span>
+      )}
+    </>
+  );
 }
 
 /** A setting that applies at once. Set saving until the change is stored. */
 /** hint, when set, is a line under it on what it does, read as its description. */
-export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean; hint?: string }) {
+export function Switch(p: BoxProps) {
   const id = useId();
-  const o = useOff(p, p.saving);
-  const box = (
-    <>
-      <label class={o.off ? "switch is-off" : "switch"} title={p.disabledReason}>
-        <input type="checkbox" role="switch" checked={p.checked} aria-describedby={[o.why, p.hint ? id : undefined].filter(Boolean).join(" ") || undefined} {...o.input} />
-        <span class={p.hideLabel ? "sr" : undefined}>{p.saving ? "Saving..." : p.label}</span>
-      </label>
-      {o.reason}
-    </>
-  );
-  if (!p.hint) return box;
+  if (!p.hint) return <Box {...p} kind="switch" />;
   return (
     <div class="switch-field">
-      {box}
+      <Box {...p} kind="switch" hintId={id} />
       <span class="muted hint" id={id}>
         {p.hint}
       </span>
@@ -61,17 +63,8 @@ export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean; hint?
 }
 
 /** name, when set, is what the box is called in place of its label, as one of many alike: "a.ts viewed". */
-export function Checkbox(p: Props & { hideLabel?: boolean; name?: string }) {
-  const o = useOff(p);
-  return (
-    <>
-      <label class={o.off ? "check is-off" : "check"} title={p.disabledReason}>
-        <input type="checkbox" checked={p.checked} aria-label={p.name} aria-describedby={o.why} {...o.input} />
-        <span class={p.hideLabel ? "sr" : undefined}>{p.label}</span>
-      </label>
-      {o.reason}
-    </>
-  );
+export function Checkbox(p: Omit<BoxProps, "hint" | "saving">) {
+  return <Box {...p} kind="check" />;
 }
 
 export function Segmented<T extends string>(p: {

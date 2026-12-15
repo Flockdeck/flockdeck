@@ -314,7 +314,7 @@ func (reachable) Release(Provider) {}
 // not answer as it should.
 func unreachable(p Provider, err error) error {
 	if errors.Is(err, ErrTokenRefused) {
-		return api.Errorf(proto.CodeUnavailable, "%s refused the token. Check it in Settings, Providers.", p.Name)
+		return api.Errorf(proto.CodeUnavailable, "%s refused the token. Check it in Settings > Providers.", p.Name)
 	}
 	return &proto.Error{
 		Code:    proto.CodeUnavailable,

@@ -184,7 +184,7 @@ test("a helper's ask says how many more wait, and where asking is turned off", {
   t.after(() => view.unmount());
   await until(() => /task q1/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /2 more helpers wait for an answer after this one\./);
-  assert.match(view.root.textContent!, /turn off Ask before a session starts a helper in Settings, This project/);
+  assert.match(view.root.textContent!, /turn off Ask before a session starts a helper in Settings > This project/);
 });
 
 /** A project with Lead and two helper sessions, and what the window shows of it. */

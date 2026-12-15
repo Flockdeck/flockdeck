@@ -28,10 +28,13 @@ type fake struct {
 	join     string
 	disabled chan struct{}
 	billing  error
+	// asksEmail makes Enable start a registration that waits on an email.
+	asksEmail bool
+	verify    *trust.Verify
 }
 
 func (f *fake) Status() trust.RemoteStatus {
-	return trust.RemoteStatus{Enabled: !f.off, Relay: "https://one", ClientOrigin: "https://app.example"}
+	return trust.RemoteStatus{Enabled: !f.off, Relay: "https://one", ClientOrigin: "https://app.example", Verify: f.verify}
 }
 
 // While remote access is on, the state carries the remote page's address as
@@ -50,7 +53,41 @@ func TestTheRemotePageIsAQRCodeWhileOn(t *testing.T) {
 }
 func (f *fake) Enable(_ context.Context, o trust.EnableOptions) (string, error) {
 	f.enabled, f.join = o.Relay, o.Join+"/"+o.Invite
+	if f.asksEmail && f.verify == nil {
+		f.verify = &trust.Verify{URL: "https://one/auth/verify#fdv_poll", MatchCode: "ABCD-1234"}
+	}
 	return "", nil
+}
+
+// Turning remote access on is done at this computer, so the relay's page for
+// the email opens in its browser then, rather than waiting for a click on
+// the link in the steps. It opens once, when the wait starts: turning it on
+// again while it waits, or on a relay that asks for no email, opens nothing.
+func TestTurningOnOpensTheRelaysPageForTheEmail(t *testing.T) {
+	var opened []string
+	f := &fake{off: true}
+	h := handlers(Options{
+		Tunnel: f, Local: func(context.Context) bool { return true },
+		Record:  func(context.Context, string, string) {},
+		OpenURL: func(url string) error { opened = append(opened, url); return nil },
+	})
+	on := func() {
+		if _, err := h.set(context.Background(), nil, proto.RemoteSetParams{Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	on()
+	if len(opened) != 0 {
+		t.Fatalf("a relay that asks for no email opened %v", opened)
+	}
+	f.asksEmail = true
+	on()
+	on()
+
+	if strings.Join(opened, ",") != "https://one/auth/verify#fdv_poll" {
+		t.Errorf("opened %v, want the relay's page once", opened)
+	}
 }
 func (f *fake) Disable(context.Context) error {
 	close(f.disabled)

@@ -1,5 +1,6 @@
 // What stops a session starting, and the way past it: install Claude Code,
-// sign in, or check again. ClaudeBlockerBanner shows it.
+// sign in, or check again. An update is a command in a terminal, so it has
+// only Check again. ClaudeBlockerBanner shows it.
 import { useApp } from "../app/ctx.ts";
 import { Banner, Button } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -19,6 +20,7 @@ export function BlockerBanner({ blocker: b, here }: { blocker: ClaudeBlocker; he
             Install Claude Code
           </a>
         ) : (
+          b.kind === "signin" &&
           here && (
             <Button small variant="primary" disabledReason={app.whyReadOnly} onClick={() => void app.signIn()}>
               Sign in

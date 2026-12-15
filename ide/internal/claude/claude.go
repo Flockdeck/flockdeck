@@ -462,19 +462,36 @@ func (m *Manager) List() []proto.Session {
 // it, or in a worktree set that holds it.
 func (m *Manager) RunningIn(dir string) bool {
 	return slices.ContainsFunc(m.List(), func(s proto.Session) bool {
-		if s.PID == 0 || s.State == proto.StateExited {
-			return false
-		}
-		if within(dir, s.Checkout) {
-			return true
-		}
-		// A session in a worktree set runs in each of its worktrees.
-		if !within(s.Checkout, dir) {
-			return false
-		}
-		root, err := m.home(s.ProjectID)
-		return err == nil && files.SetMembers(root, s.Checkout) != nil
+		return s.PID != 0 && s.State != proto.StateExited && m.in(dir, s)
 	})
+}
+
+// QuietIn says whether every session in a folder, as RunningIn finds them,
+// has ended its turn or ended: none is starting, working or waiting on an
+// answer that may set it working at once, and none is in a state not yet
+// known since a restart.
+func (m *Manager) QuietIn(dir string) bool {
+	return !slices.ContainsFunc(m.List(), func(s proto.Session) bool {
+		switch s.State {
+		case proto.StateIdle, proto.StateFinished, proto.StateLimited, proto.StateExited:
+			return false
+		}
+		return m.in(dir, s)
+	})
+}
+
+// in says whether session s runs in dir or under it, or in a worktree set
+// that holds it.
+func (m *Manager) in(dir string, s proto.Session) bool {
+	if within(dir, s.Checkout) {
+		return true
+	}
+	// A session in a worktree set runs in each of its worktrees.
+	if !within(s.Checkout, dir) {
+		return false
+	}
+	root, err := m.home(s.ProjectID)
+	return err == nil && files.SetMembers(root, s.Checkout) != nil
 }
 
 // within says whether path is dir or inside it.

@@ -1220,3 +1220,35 @@ func TestClaudeOnThePathWinsAndNoneIsTakenFromTheCurrentFolder(t *testing.T) {
 		t.Errorf("ran %q from the current folder", got)
 	}
 }
+
+// A Claude Code too old to run is refused with the way past it, as the
+// doctor gives it, not only the versions.
+func TestATooOldClaudeIsRefusedWithTheFix(t *testing.T) {
+	f := newFixture(t)
+	f.version.exe = ""
+	f.version.read = func(context.Context, string) (string, error) { return "2.1.100 (Claude Code)", nil }
+
+	_, err := f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}})
+
+	if err == nil || !strings.Contains(err.Error(), "2.1.100 is too old") || !strings.Contains(err.Error(), "Run claude update") {
+		t.Fatalf("err = %v, want the versions and claude update", err)
+	}
+}
+
+// The status names the version Flockdeck needs when the installed one is
+// older, so the first screen can say so before a session is refused.
+func TestTheStatusSaysWhenClaudeIsTooOld(t *testing.T) {
+	for _, tc := range []struct{ version, needs string }{
+		{"2.1.100", MinVersion},
+		{MinVersion, ""},
+		{"2.2.0", ""},
+		{"", ""},
+	} {
+		var st proto.ClaudeStatus
+		st.Version = tc.version
+		markTooOld(&st)
+		if st.Needs != tc.needs {
+			t.Errorf("version %q: needs %q, want %q", tc.version, st.Needs, tc.needs)
+		}
+	}
+}

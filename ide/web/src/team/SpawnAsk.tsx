@@ -131,7 +131,7 @@ export function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly Spa
         </div>
       )}
       {/* The phone has no project settings. */}
-      {app.state.width !== "phone" && <p class="muted">To start helpers without being asked, turn off Ask before a session starts a helper in Settings, This project.</p>}
+      {app.state.width !== "phone" && <p class="muted">To start helpers without being asked, turn off Ask before a session starts a helper in {"Settings > This project"}.</p>}
     </Dialog>
   );
 }
