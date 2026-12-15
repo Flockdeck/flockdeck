@@ -8,7 +8,7 @@ export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => 
 /**
  * A failed call as the person reads it, the same in a notification and under
  * a button. A Watch device's refusal and a fault on the host say what
- * happened, since their own messages are written for logs; any other error,
+ * happened and what to do, since their own messages are written for logs; any other error,
  * another refusal among them ("this can only be done on this computer"),
  * shows its message as a sentence.
  */
@@ -16,7 +16,9 @@ export function errorText(e: unknown, machine: string): string {
   const { code, message, detail } = e as Partial<HostError> & Error;
   // The host words every refusal of a Watch device's role with "watch".
   if (code === "forbidden" && /\bwatch/i.test(message ?? "")) return ownerOnly;
-  if (code === "internal") return `Something went wrong on ${machine}${detail ? ` (${detail})` : ""}`;
+  // The host logged what failed under the id in detail; the log is where to look.
+  if (code === "internal")
+    return `Something went wrong on ${machine}. Try again. If it happens again, the host log, under Settings, Help and logs, ${detail ? `has error ${detail}` : "says what failed"}`;
   // An error of the window's own is already worded for the person.
   return code ? hostSentence(message ?? "") : message;
 }

@@ -3,6 +3,8 @@ package claude
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -753,5 +755,15 @@ func TestSessionsThatEndTogetherStartAgainOneAtATime(t *testing.T) {
 	}
 	if n := f.terms.launches(); n != 4 {
 		t.Fatalf("%d launches with no memory for them, want the four before", n)
+	}
+}
+
+// A session left stopped says why in plain words: an error Go words for logs,
+// such as a folder it may not read, is said with what to do.
+func TestASessionLeftStoppedSaysWhyPlainly(t *testing.T) {
+	err := fmt.Errorf("starting the terminal: %w", &fs.PathError{Op: "open", Path: "/work/app", Err: fs.ErrPermission})
+	want := "Flockdeck did not start this session again: starting the terminal: Flockdeck is not allowed to read /work/app. Check its permissions, then try again."
+	if got := notStarted(reason(err)); got != want {
+		t.Errorf("notice =\n  %q\nwant\n  %q", got, want)
 	}
 }

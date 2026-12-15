@@ -142,7 +142,7 @@ func (r *Runner) Start(ctx context.Context, p proto.TestStartParams) (proto.Test
 	coverDir := ""
 	if p.Coverage {
 		if coverDir, err = newCoverDir(); err != nil {
-			return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not make a folder for the coverage report: %s", err.Error())
+			return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not make a folder for the coverage report: %s", err)
 		}
 	}
 	l, err := launchOf(rc.Command, dir, at, p.Only, parts, coverDir)
@@ -203,7 +203,7 @@ func (r *Runner) start(where proto.CheckoutParams, dir, at, title string, l laun
 		if l.cover != nil {
 			removeCoverDir(l.cover.dir)
 		}
-		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err.Error())
+		return proto.TestStarted{}, api.Errorf(proto.CodeUnavailable, "could not run %s: %s", l.name, err)
 	}
 	x := &run{
 		dir: dir, proc: proc, started: r.now(), reader: l.reader, cover: l.cover, done: make(chan struct{}), tree: newTree(l.sep), modules: modules(dir, at),

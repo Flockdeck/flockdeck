@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -187,7 +188,7 @@ func reason(err error) string {
 	if errors.As(err, &coded) {
 		return coded.Message
 	}
-	return err.Error()
+	return api.Plain(err)
 }
 
 func (m *Manager) projectOpen(id string) bool {
