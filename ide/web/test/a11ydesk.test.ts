@@ -266,6 +266,9 @@ test("the editor, where Tab indents, tells a screen reader and the shortcuts lis
   assert.ok(said, "the editor is described");
   assert.equal(document.getElementById(said)?.textContent, editorKeysText);
   assert.ok(shortcuts({}, false, false).some(([k]) => k === "Escape, then Tab"), "the shortcuts list has it");
+  // The keys that stand in for a right click and a tab's close button are listed too.
+  assert.ok(shortcuts({}, false, false).some(([k, v]) => k.startsWith("Shift+F10") && /menu/.test(v)));
+  assert.ok(shortcuts({}, false, false).some(([k, v]) => k === "Delete" && /Close the focused tab/.test(v) && /bookmark/.test(v)));
 });
 
 test("a terminal's input is named by what it is the terminal of", () => {
