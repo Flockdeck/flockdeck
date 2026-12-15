@@ -11,6 +11,7 @@ import { CommandBox } from "../src/search/CommandBox.tsx";
 import { BookmarksView } from "../src/nav/BookmarksView.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { press } from "./keys.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { jumped, markNamed, maxPlaces, movedTo, parsePlaces, step, toggled, withMnemonic, emptyTrail, type Place } from "../src/nav/places.ts";
@@ -87,7 +88,7 @@ test("a stored list keeps at most its size, only a place's fields, and sane line
 
 test("the keys are Alt and Ctrl ones the browser does not keep, and they can be rebound", () => {
   const key = (code: string, mods: { alt?: boolean; ctrl?: boolean; shift?: boolean }) =>
-    actionFor({ code, key: "", altKey: !!mods.alt, ctrlKey: !!mods.ctrl, metaKey: false, shiftKey: !!mods.shift }, "editor", false);
+    actionFor(press(code, mods), "editor", false);
   assert.deepEqual(key("Minus", { alt: true }), { type: "go", step: -1 });
   assert.deepEqual(key("Equal", { alt: true }), { type: "go", step: 1 });
   assert.deepEqual(key("KeyE", { ctrl: true }), { type: "commandBox", chip: "Recent files" });
@@ -214,10 +215,6 @@ test("the Bookmarks view lists the bookmarks by file and line, goes to one, and 
   assert.equal(document.activeElement, rows()[1]);
   await settled(() => rows()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
   assert.deepEqual(groups(), [["b.txt", ["line 1uno"]]]);
-});
-
-const press = (code: string, m: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }): Key => ({
-  code, key: "", altKey: !!m.alt, ctrlKey: !!m.ctrl, metaKey: !!m.meta, shiftKey: !!m.shift,
 });
 
 test("on a Mac, Back, Forward and Structure leave Option to type characters", () => {

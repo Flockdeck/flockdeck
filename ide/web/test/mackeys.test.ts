@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { press } from "./keys.ts";
 import { editorKeys } from "../src/editor/keys.ts";
 import { changedOn, comboOf, defaultOf, editorKeyList, editorKeyOf, refused, shortcutList, shortcutsPatch, type Shortcut } from "../src/settings/model.ts";
 import { h } from "preact";
@@ -13,10 +14,6 @@ import { App } from "../src/app/ctx.ts";
 import { KeysSettings } from "../src/settings/General.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-const press = (code: string, m: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }): Key => ({
-  code, key: "", altKey: !!m.alt, ctrlKey: !!m.ctrl, metaKey: !!m.meta, shiftKey: !!m.shift,
-});
 
 test("on a Mac no default is Option alone, and each is one the browser lets a page have", () => {
   for (const s of shortcutList) {

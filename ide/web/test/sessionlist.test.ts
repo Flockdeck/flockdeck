@@ -14,7 +14,8 @@ import { SessionsTool, NeedsYou, whereLine } from "../src/sessions/Sessions.tsx"
 import { sessionMenu, restartText } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
-import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { actionFor } from "../src/app/shortcuts.ts";
+import { press } from "./keys.ts";
 import { SessionBranch, SessionTab, SessionInfo } from "../src/sessions/SessionTab.tsx";
 import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -50,10 +51,6 @@ test("a pinned session is listed first on the desk and the phone, and every devi
   const unpin = sessionMenu(app, app.state.sessions!.find((s) => s.id === later.id)!).find((m) => m.label === "Unpin session")!;
   await settled(() => unpin.run());
   await until(() => desk()[1] === "Login");
-});
-
-const press = (code: string, m: { alt?: boolean; meta?: boolean; shift?: boolean }): Key => ({
-  code, key: "", altKey: !!m.alt, ctrlKey: false, metaKey: !!m.meta, shiftKey: !!m.shift,
 });
 
 test("Alt+Shift+J and K go through every session in the Sessions list's order, from a terminal too", async (t) => {
