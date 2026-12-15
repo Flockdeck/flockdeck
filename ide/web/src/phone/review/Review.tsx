@@ -6,6 +6,7 @@ import { undoLastCommit } from "../../gitlog/branchops.ts";
 import { Writers } from "../../changes/Writers.tsx";
 import { SubjectHint } from "../../changes/SubjectHint.tsx";
 import { Fragment } from "preact";
+import { foldFrom } from "../../review/later.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
@@ -19,7 +20,8 @@ import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { changeMark, counts, diffLines, diffsToRead, namesChange } from "./diffLines.ts";
 import { StaleBehind, behindText, landFirstText, orderOf, orderText, ownTrees, stateText, toMerge, toMergeText, treeName } from "../../trees/model.ts";
-import { useStore } from "../../app/store.ts";
+import { useCurrent, useStore } from "../../app/store.ts";
+import { memo } from "../../app/memo.ts";
 import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
@@ -213,6 +215,29 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
 // connection have in flight.
 const diffsAtOnce = 8;
 
+interface HeadHandlers {
+  check(path: string, on: boolean): void;
+  show(path: string): void;
+}
+
+/** A changed file's row, drawn again when what it says changes, not when another file is opened. */
+const ChangeHead = memo(function ChangeHead(p: { path: string; name: string; dir?: string | undefined; line?: string | undefined; tone: string; checked: boolean; checkable: boolean; open: boolean; on: { current: HeadHandlers } }) {
+  return (
+    <div class="phone-change">
+      {p.checkable && <Checkbox label={p.path} hideLabel checked={p.checked} onChange={(on) => p.on.current.check(p.path, on)} />}
+      <button type="button" aria-expanded={p.open} onClick={() => p.on.current.show(p.path)}>
+        <span class="phone-change-name">
+          <b>
+            {p.name}
+            {p.dir !== undefined && <span class="phone-change-dir"> {p.dir}</span>}
+          </b>
+          <span class={p.tone}>{p.line}</span>
+        </span>
+      </button>
+    </div>
+  );
+});
+
 function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const openTab = useOpen();
@@ -220,6 +245,9 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
   // In a project folder that holds repositories, the one picked.
   const checkout = app.gitCheckout();
   const [shown, setShown] = useState<string | undefined>(p.show);
+  // Large files whose lines were asked for: the others show their size until then.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const unfold = (path: string) => setUnfolded((was) => (was.has(path) ? was : new Set(was).add(path)));
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   // The file whose hunks are being staged, under its diff.
   const [staging, setStaging] = useState<string>();
@@ -285,7 +313,8 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
   const commenting = useCommenting(
     checkout,
     useMemo(() => Object.values(lines).flatMap((ls) => ls.flatMap((l) => (l.at ? [l.at] : []))), [lines]),
-    { reveal: setShown },
+    // A comment's line is drawn, in a large file too.
+    { reveal: (path) => (setShown(path), unfold(path)) },
   );
 
   if (!s) return null;
@@ -305,6 +334,8 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
     else next.add(path);
     app.store.set({ unchecked: next });
   };
+
+  const on = useCurrent<HeadHandlers>({ check: toggle, show: (path) => setShown(shown === path ? undefined : path) });
 
   const touchedBy = (c: Change) => {
     const names = sessions.filter((x) => x.projectId === projectId && x.checkout === s.checkout.path && x.filesTouched?.includes(c.path)).map((x) => x.name);
@@ -333,33 +364,41 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
         const open = shown === c.path;
         return (
           <div key={c.path}>
-            <div class="phone-change">
-              {!app.watchOnly && <Checkbox label={visible(c.path)} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
-              <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
-                <span class="phone-change-name">
-                  <b>
-                    {visible(baseOf(c.path))}
-                    {shared.has(visible(baseOf(c.path))) && <span class="phone-change-dir"> {visible(dirOf(c.path)) || "top folder"}</span>}
-                  </b>
-                  <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
-                </span>
-              </button>
-            </div>
+            <ChangeHead
+              path={c.path}
+              name={visible(baseOf(c.path))}
+              dir={shared.has(visible(baseOf(c.path))) ? visible(dirOf(c.path)) || "top folder" : undefined}
+              line={note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}
+              tone={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}
+              checked={!unchecked.has(c.path)}
+              checkable={!app.watchOnly}
+              open={open}
+              on={on}
+            />
             {open && (
               <>
-                <pre class="phone-diff">
-                  {fileLines?.map((l, i) => (
-                    <Fragment key={i}>
-                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined} {...(l.sign === "@" && { "data-hunk": "", tabIndex: -1 })}>
-                        {l.at && <LineNumber at={l.at} class="phone-diff-num" />}
-                        {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
-                      </div>
-                      {l.at && <LineComments at={l.at} />}
-                    </Fragment>
-                  ))}
-                  {fileLines?.length === 0 && "No differences to show."}
-                  {diff?.truncated && "\nDiff truncated."}
-                </pre>
+                {fileLines && fileLines.length > foldFrom && !unfolded.has(c.path) ? (
+                  <div class="review-cut">
+                    <span class="muted">A large file: {fileLines.length.toLocaleString("en")} lines.</span>
+                    <Button small variant="link" label={`Show the lines of ${visible(c.path)}`} onClick={() => unfold(c.path)}>
+                      Show its lines
+                    </Button>
+                  </div>
+                ) : (
+                  <pre class="phone-diff">
+                    {fileLines?.map((l, i) => (
+                      <Fragment key={i}>
+                        <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined} {...(l.sign === "@" && { "data-hunk": "", tabIndex: -1 })}>
+                          {l.at && <LineNumber at={l.at} class="phone-diff-num" />}
+                          {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
+                        </div>
+                        {l.at && <LineComments at={l.at} />}
+                      </Fragment>
+                    ))}
+                    {fileLines?.length === 0 && "No differences to show."}
+                    {diff?.truncated && "\nDiff truncated."}
+                  </pre>
+                )}
                 <DiffNav path={c.path} paths={s.changes.map((x) => x.path)} onFile={setShown} />
                 {!app.watchOnly && (hunkActions(c, "unstaged").length > 0 || hunkActions(c, "staged").length > 0) && (
                   <Button variant="link" pressed={staging === c.path} onClick={() => setStaging(staging === c.path ? undefined : c.path)}>
