@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -274,12 +276,47 @@ func compilePattern(q Query) (*regexp.Regexp, error) {
 		if !q.Regex {
 			return nil, api.Errorf(proto.CodeInvalid, "that text cannot be searched for")
 		}
-		return nil, api.Errorf(proto.CodeInvalid, "the pattern is not valid: %s", strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+		return nil, api.Errorf(proto.CodeInvalid, "the pattern is not valid: %s", patternProblem(q.Text, err))
 	}
 	if re.MatchString("") {
 		return nil, api.Errorf(proto.CodeInvalid, "the pattern matches empty text, so it would match every line")
 	}
 	return re, nil
+}
+
+// patternProblem says what is wrong with the pattern as it was typed. err is
+// the error of the pattern with the search's own wrapping around it, which
+// would show the person text they did not type.
+func patternProblem(text string, err error) string {
+	var se *syntax.Error
+	if _, perr := syntax.Parse(text, syntax.Perl); !errors.As(perr, &se) {
+		return strings.TrimPrefix(err.Error(), "error parsing regexp: ")
+	}
+	switch se.Code {
+	case syntax.ErrMissingParen:
+		return "a ( has no ) to close it"
+	case syntax.ErrUnexpectedParen:
+		return "a ) has no ( before it"
+	case syntax.ErrMissingBracket:
+		return "a [ has no ] to close it"
+	case syntax.ErrMissingRepeatArgument:
+		return fmt.Sprintf("%s has nothing before it to repeat; write \\%s to find the character itself", se.Expr, se.Expr)
+	case syntax.ErrInvalidRepeatOp:
+		return fmt.Sprintf("%s repeats a repeat", se.Expr)
+	case syntax.ErrInvalidRepeatSize:
+		return fmt.Sprintf("the count in %s is not one the search can use (at most 1000)", se.Expr)
+	case syntax.ErrInvalidEscape:
+		return fmt.Sprintf("%s is not an escape the search knows", se.Expr)
+	case syntax.ErrInvalidCharRange:
+		return fmt.Sprintf("the range %s runs backwards", se.Expr)
+	case syntax.ErrInvalidPerlOp:
+		return fmt.Sprintf("%s is not supported: the search has no lookahead, lookbehind or backreferences", se.Expr)
+	case syntax.ErrInvalidNamedCapture:
+		return fmt.Sprintf("%s is not a group name the search can use", se.Expr)
+	case syntax.ErrNestingDepth, syntax.ErrLarge:
+		return "the pattern is too large"
+	}
+	return fmt.Sprintf("%s: %s", se.Code, se.Expr)
 }
 
 // Search writes a SearchHit of JSON per matching line to w, up to

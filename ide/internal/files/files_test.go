@@ -552,8 +552,21 @@ func TestSearchByPatternAndWholeWord(t *testing.T) {
 			wantCode(t, err, proto.CodeInvalid)
 		}
 	}
-	if _, err := find(Query{Text: "f(", Regex: true}); !strings.Contains(err.Error(), "missing closing )") {
-		t.Errorf("the parser's reason is not given: %v", err)
+	// The reason is about the pattern as typed, in words, without the
+	// search's own wrapping, such as (?i)(?:, around it.
+	for text, want := range map[string]string{
+		"f(":      "the pattern is not valid: a ( has no ) to close it",
+		"f)":      "the pattern is not valid: a ) has no ( before it",
+		"[ab":     "the pattern is not valid: a [ has no ] to close it",
+		"*run":    `the pattern is not valid: * has nothing before it to repeat; write \* to find the character itself`,
+		`\k`:      `the pattern is not valid: \k is not an escape the search knows`,
+		"[z-a]":   "the pattern is not valid: the range z-a runs backwards",
+		"(?=run)": "the pattern is not valid: (?= is not supported: the search has no lookahead, lookbehind or backreferences",
+	} {
+		_, err := find(Query{Text: text, Regex: true})
+		if e := (*proto.Error)(nil); !errors.As(err, &e) || e.Message != want {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
 	}
 }
 
