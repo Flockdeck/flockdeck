@@ -14,6 +14,7 @@ import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfo
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { shortcutAction } from "../app/shortcuts.ts";
+import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -130,6 +131,8 @@ function actions(app: Controller): Row[] {
   if (tab?.kind === "file") for (const m of fileHistoryItems((t) => app.open(t), tab.checkout, tab.path)) add(m.label, m.run, tab.path);
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);
+  // What the menus of the views on screen offer for their rows in hand.
+  for (const { what, item } of viewMenuItems(app)) if (!item.disabled && !(item.owner && app.watchOnly)) add(item.label, item.run, what);
   return out;
 }
 

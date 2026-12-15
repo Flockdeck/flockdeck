@@ -6,6 +6,7 @@ import { isMac, useApp, useAppPick, useDelayed } from "./ctx.ts";
 import { menuKey } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
+import { addViewMenu, type ViewMenu } from "./viewmenus.ts";
 
 export function Loading(p: { text: string }) {
   // A status, so a screen reader says what is loading when it takes a while.
@@ -118,9 +119,22 @@ export function menuPlace(e: Event, anchor?: Element): { x: number; y: number } 
   return r.height > 64 ? { x: r.left + 8, y: r.top + 8 } : { x: r.left, y: r.bottom };
 }
 
-export function useMenu() {
+/**
+ * A view's menu. current gives its menu for the row it has in hand, which the
+ * command box then offers too, while the view is on screen.
+ */
+export function useMenu(current?: () => ViewMenu | undefined) {
   // A menu drawn outside the window, as in a test, has no controller.
   const app: { watchOnly: boolean } | null = useApp();
+  const latest = useRef(current);
+  latest.current = current;
+  // The row in hand: the one last focused, or last opened a menu on, by its data-menu-key.
+  const held = useRef<string | undefined>(undefined);
+  const hold = (e: Event) => {
+    const key = e.target instanceof Element ? e.target.closest("[data-menu-key]")?.getAttribute("data-menu-key") : undefined;
+    if (key != null) held.current = key;
+  };
+  useEffect(() => (app && current ? addViewMenu(app, () => latest.current?.()) : undefined), [app, !!current]);
   const [at, setAt] = useState<MenuAt>();
   const show = (place: { x: number; y: number }, items: MenuItem[], label?: string, filter?: string) =>
     setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened, label, ...(filter !== undefined && { filter }) });
@@ -131,6 +145,7 @@ export function useMenu() {
     open(e: Event, items: MenuItem[], place?: { x: number; y: number }, filter?: string) {
       // A text field gets its own menu, from ContextMenus.
       if (e.type === "contextmenu" && fieldOf(e.target)) return;
+      hold(e);
       e.preventDefault();
       e.stopPropagation();
       // A menu shown inside its surface is not the surface.
@@ -140,6 +155,10 @@ export function useMenu() {
     node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
     /** Whether the menu is open, for its button's aria-expanded. */
     isOpen: at !== undefined,
+    /** The data-menu-key of the row in hand, for current. */
+    inHand: () => held.current,
+    /** For the view's onFocusIn: a row focused is the row in hand. */
+    hold,
   };
 }
 

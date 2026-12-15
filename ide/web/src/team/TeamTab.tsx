@@ -156,8 +156,14 @@ function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
  */
 function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: ComponentChildren } {
   const app = useApp();
-  const menu = useMenu();
+  // The command box offers the menu of the node last opened.
+  const last = useRef<string | undefined>(undefined);
+  const menu = useMenu(() => {
+    const s = app.state.sessions?.find((x) => x.id === last.current);
+    return s && { what: s.name, items: sessionMenu(app, s) };
+  });
   const open = (e: MouseEvent, id: string) => {
+    last.current = id;
     const s = app.state.sessions?.find((x) => x.id === id);
     if (s) menu.open(e, sessionMenu(app, s));
   };
