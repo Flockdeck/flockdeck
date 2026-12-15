@@ -220,7 +220,13 @@ export function treeActions(app: Controller, c: TreeContext) {
       run: async () => {
         const r = await app.transport.call("vcs.integrate", { projectId, checkout: w.path, branch: to, rebase: true });
         await again();
-        app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(to)}.`);
+        const first = r.conflicts?.[0];
+        if (!first) return app.say(`Rebased ${name} onto ${visible(to)}.`);
+        // As a merge that conflicts does: the worktree's Changes, and its first conflict open.
+        app.setCheckout(w.path);
+        app.showTool("changes", false);
+        app.open({ kind: "conflict", path: first.path, checkout: w.path });
+        app.say(`The rebase of ${name} stopped on ${plural(r.conflicts!.length, "conflict")}. Resolve them in its Changes, then continue the rebase there.`);
       },
     });
   };

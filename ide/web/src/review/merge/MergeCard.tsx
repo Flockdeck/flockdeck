@@ -2,6 +2,7 @@
 // says whether the branch may be merged, and merges only the commits shown.
 import { Loading } from "../../app/bits.tsx";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import type { MergeState } from "../../../../proto/ts/proto.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Announce, Button, Card, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -29,6 +30,14 @@ import { errorText } from "../../app/errors.ts";
 /** What a merge card reads out of its state: why it is blocked, or that it would conflict. */
 export const mergeStateText = (blocked: string | undefined, warning: string | undefined): string =>
   [blocked && `Blocked: ${blocked}`, warning].filter(Boolean).join(". ");
+
+/**
+ * Whether what blocks the merge is in the project folder, where its branch is:
+ * uncommitted changes, a merge under way, or a file git does not track that
+ * the merge would replace. The rest (nothing to merge, a detached HEAD, the
+ * project's own checkout) are of the branch itself.
+ */
+export const blockedInFolder = (m: Pick<MergeState, "blocked" | "commits" | "branch" | "into">): boolean => !!m.blocked && m.commits > 0 && !!m.branch && !!m.into && m.branch !== m.into;
 
 /** Where a project keeps whether a merge removes its worktree after. */
 export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
@@ -237,6 +246,17 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
           <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
+          {/* What blocks it is in the project folder: its changes are where to deal with it. */}
+          {blockedInFolder(merge) && !done && (
+            <Button
+              onClick={() => {
+                app.setCheckout("");
+                app.showTool("changes", false);
+              }}
+            >
+              Show changes in {visible(merge.into)}
+            </Button>
+          )}
           {/* A merge that would conflict can be rebased first, so the conflicts are resolved in the worktree, not the project folder. */}
           {warning && !done && act && tree && act.rebases(tree) && (
             <OwnerButton hint="Resolve the conflicts in the worktree, so the project folder is not left mid-merge" disabledReason={act.rebaseBlocked(tree)} onClick={() => act.rebase(tree)}>
