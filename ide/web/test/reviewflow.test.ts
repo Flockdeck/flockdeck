@@ -543,3 +543,18 @@ test("the branch summary's files open the review diff at that file", { timeout: 
   await until(() => (diff.root.ownerDocument.activeElement as HTMLElement | null)?.dataset?.reviewFile === "y");
   assert.equal(app.state.focusReviewFile, undefined, "once");
 });
+
+test("each hunk of a review diff offers its own Undo, named by its lines", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/x b/x\nindex aaaa..bbbb 100644\n@@ -1 +1 @@\n-a\n+b\n@@ -10 +10 @@\n-c\n+d\n@@ -20,0 +21 @@\n+e\n" };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(() => view.unmount());
+  const undos = () => [...view.root.querySelectorAll("button")].filter((b) => b.textContent === "Undo this change...").map((b) => b.getAttribute("aria-label"));
+  await until(() => undos().length === 3);
+  assert.deepEqual(undos(), ["Undo this change to x, line 1...", "Undo this change to x, line 10...", "Undo this change to x, line 21..."]);
+});
