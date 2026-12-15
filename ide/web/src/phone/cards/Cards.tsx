@@ -5,11 +5,11 @@ import type { Decision, PendingRequest, Session } from "../../../../proto/ts/pro
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { whyHostCannot } from "../../app/hostcaps.ts";
-import { Button, ErrorText, TextArea } from "../../controls/index.ts";
+import { Button, Checkbox, ErrorText, TextArea } from "../../controls/index.ts";
 import type { AnswerExtra } from "../../sessions/requests.ts";
 import "./cards.css";
 import { openCount } from "./count.ts";
-import { card, cardPositions, layoutKey, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+import { card, cardPositions, layoutKey, multiSep, pieces, settled, shown, size, type Asked, type Card, type Line } from "./model.ts";
 import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
 import { useMoved } from "../app/hold.ts";
@@ -44,7 +44,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   // A tap meant for one card must not land on the Allow that moved under it.
   const moved = useMoved(layoutKey(list));
   // A question with no field for an answer of one's own is answered in the terminal.
-  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open" && !card(r).own);
+  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open" && !card(r).own && !(card(r).questions && !whyHostCannot(app, "answers")));
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
@@ -161,6 +161,14 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
               ))}
             </div>
           )}
+          {c.questions && (
+            <QuestionsForm
+              questions={c.questions}
+              held={held}
+              off={off ?? whyHostCannot(app, "answers")}
+              send={(answers) => void answer("choice", { answers })}
+            />
+          )}
           {c.own && (
             <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && !whyHostCannot(app, "typedAnswers") && void answer("choice", { choice: own.trim(), typed: true }))}>
               <TextArea label={c.question ? "Or your own answer" : "Your answer"} rows={2} value={own} onInput={setOwn} />
@@ -208,6 +216,50 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
         </ErrorText>
       )}
     </section>
+  );
+}
+
+/**
+ * Several questions, or one taking several choices, answered at once: a
+ * single-select takes one choice or your own words, a multi-select any of
+ * its choices. Send waits for every question.
+ */
+function QuestionsForm(p: { questions: Asked[]; held: string | undefined; off: string | undefined; send: (answers: Record<string, string>) => void }) {
+  const [picks, setPicks] = useState<Record<string, string[]>>({});
+  const [own, setOwn] = useState<Record<string, string>>({});
+  const answerOf = (q: Asked) => (q.multi ? q.choices.filter((c) => picks[q.key]?.includes(c.value)).map((c) => c.value).join(multiSep) : own[q.key]?.trim() || picks[q.key]?.[0] || "");
+  const left = p.questions.filter((q) => !answerOf(q)).length;
+  const pick = (q: Asked, value: string, on: boolean) =>
+    setPicks((x) => ({ ...x, [q.key]: q.multi ? (on ? [...(x[q.key] ?? []), value] : (x[q.key] ?? []).filter((v) => v !== value)) : [value] }));
+  return (
+    <form class="req-questions" onSubmit={(e) => (e.preventDefault(), !left && !p.off && p.send(Object.fromEntries(p.questions.map((q) => [q.key, answerOf(q)]))))}>
+      {p.questions.map((q, i) => (
+        <fieldset key={q.key} class="req-question">
+          <legend class="req-title">
+            {p.questions.length > 1 && <span class="muted">{`${i + 1} of ${p.questions.length}: `}</span>}
+            {q.text}
+            {q.multi && <span class="muted"> Pick any.</span>}
+          </legend>
+          {q.choices.map((c) => (
+            <div key={c.value}>
+              {q.multi ? (
+                <Checkbox label={c.label} checked={!!picks[q.key]?.includes(c.value)} onChange={(on) => pick(q, c.value, on)} />
+              ) : (
+                <label class="check">
+                  <input type="radio" name={`q${i}`} checked={!own[q.key]?.trim() && picks[q.key]?.[0] === c.value} onChange={() => (pick(q, c.value, true), setOwn((x) => ({ ...x, [q.key]: "" })))} />
+                  <span>{c.label}</span>
+                </label>
+              )}
+              {c.description && <p class="muted">{c.description}</p>}
+            </div>
+          ))}
+          {!q.multi && <TextArea label="Or your own answer" rows={1} value={own[q.key] ?? ""} onInput={(v) => setOwn((x) => ({ ...x, [q.key]: v }))} />}
+        </fieldset>
+      ))}
+      <Button submit variant="primary" busyLabel={p.held} disabledReason={p.off ?? (left ? (left === 1 && p.questions.length === 1 ? "Pick an answer" : `Answer ${left === p.questions.length ? "every question" : `the ${left} left`}`) : undefined)}>
+        Send answers
+      </Button>
+    </form>
   );
 }
 

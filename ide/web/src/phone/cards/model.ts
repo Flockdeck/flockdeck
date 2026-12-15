@@ -73,7 +73,23 @@ export interface Card {
   question?: { text: string; choices: Choice[] };
   /** One question, with one answer: the person may type their own, as its Other takes in the terminal. */
   own?: boolean;
+  /**
+   * Several questions, or one with several answers: each with its choices,
+   * all answered at once by a host that takes them (hostcaps' answers).
+   */
+  questions?: Asked[];
 }
+
+/** A question of several: its text, as Claude Code keys the answer by it, and whether it takes several choices. */
+export interface Asked {
+  key: string;
+  text: string;
+  multi: boolean;
+  choices: Choice[];
+}
+
+/** How a multi-select's labels are joined in its answer, as Claude Code joins them (multiSep on the host). */
+export const multiSep = ", ";
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
@@ -106,7 +122,18 @@ export function card(r: PendingRequest, checkout = ""): Card {
     const options = Array.isArray(q?.["options"]) ? (q["options"] as Record<string, unknown>[]) : [];
     const text = str(q?.["question"]);
     const own = !r.truncated && questions.length === 1 && q?.["multiSelect"] !== true && !!text;
-    // Only one single-select question can be answered from here.
+    const choicesOf = (x: Record<string, unknown>): Choice[] =>
+      (Array.isArray(x["options"]) ? (x["options"] as Record<string, unknown>[]) : []).map((o) => ({ value: str(o["label"]) ?? "", label: visible(str(o["label"]) ?? ""), description: visible(str(o["description"]) ?? "") }));
+    const whole = (x: Record<string, unknown>) => !!str(x["question"]) && choicesOf(x).length > 0 && choicesOf(x).every((c) => c.value);
+    // Several questions, or several answers, are one form.
+    if (!r.truncated && (questions.length > 1 || q?.["multiSelect"] === true) && questions.every(whole)) {
+      return {
+        title,
+        parts: [],
+        canAllow: true,
+        questions: questions.map((x) => ({ key: str(x["question"])!, text: visible(str(x["question"])!), multi: x["multiSelect"] === true, choices: choicesOf(x) })),
+      };
+    }
     if (r.truncated || questions.length !== 1 || q?.["multiSelect"] === true || !text || options.length === 0 || options.some((o) => !str(o["label"]))) {
       return {
         title,

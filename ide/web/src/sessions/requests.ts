@@ -6,7 +6,7 @@ import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
 
 /** What goes with a decision: a reason, or a question's choice or own answer. */
-export type AnswerExtra = Pick<RequestAnswerParams, "reason" | "choice" | "typed">;
+export type AnswerExtra = Pick<RequestAnswerParams, "reason" | "choice" | "typed" | "answers">;
 
 /** How many answered requests of one session are kept, newest first. */
 export const settledKept = 20;

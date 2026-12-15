@@ -1,11 +1,12 @@
 // What stops a session starting, and the way past it: install Claude Code,
-// sign in, or check again. An update is a command in a terminal, so it has
-// only Check again. ClaudeBlockerBanner shows it.
+// sign in, update it in a terminal opened here, or check again.
+// ClaudeBlockerBanner shows it.
 import { useApp } from "../app/ctx.ts";
 import { Banner, Button } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { setupURL } from "../sessions/model.ts";
 import type { ClaudeBlocker } from "./blocker.ts";
+import { runInTerminal, updateCommand } from "./terminal.ts";
 
 /** here: this window can run the sign-in, which the phone layout cannot. */
 export function BlockerBanner({ blocker: b, here }: { blocker: ClaudeBlocker; here: boolean }) {
@@ -19,11 +20,16 @@ export function BlockerBanner({ blocker: b, here }: { blocker: ClaudeBlocker; he
           <a class="btn btn-primary btn-small" href={setupURL} target="_blank" rel="noreferrer">
             Install Claude Code
           </a>
-        ) : (
-          b.kind === "signin" &&
+        ) : b.kind === "signin" ? (
           here && (
             <Button small variant="primary" disabledReason={app.whyReadOnly} onClick={() => void app.signIn()}>
               Sign in
+            </Button>
+          )
+        ) : (
+          here && (
+            <Button small variant="primary" disabledReason={app.whyReadOnly} onClick={() => void runInTerminal(app, updateCommand)}>
+              Update Claude Code
             </Button>
           )
         )}
