@@ -321,3 +321,26 @@ func TestAConversationsPagesFindItWithoutListingAgain(t *testing.T) {
 		t.Fatalf("a removed conversation: listed %d times, %v", listed, err)
 	}
 }
+
+// Lines are checked for the query before they are parsed. What the check
+// cannot see in the bytes is still found: a word whose K is the Kelvin sign,
+// which case folding matches, as it is or escaped, and a query that JSON
+// writes escaped.
+func TestSearchFindsWhatTheLineCheckCannotSee(t *testing.T) {
+	f := newFixture(t)
+	f.conversations(t,
+		[2]string{"aaaa", `{"type":"user","message":{"content":"Read it in \u212aelvin"}}` + "\n" + `{"type":"user","message":{"content":"Or in Kelvin"}}`},
+		[2]string{"bbbb", `{"type":"user","message":{"content":"Rename the \"quoted\" field"}}`},
+		[2]string{"cccc", `{"type":"user","message":{"content":"Retry the café upload"}}`},
+	)
+	for q, want := range map[string]string{"kelvin": "aaaa", `"quoted"`: "bbbb", "CAFÉ": "cccc", "retry": "cccc"} {
+		got, err := f.Search(context.Background(), "p", q)
+		if err != nil || len(got.Matches) != 1 || got.Matches[0].ConversationID != want {
+			t.Errorf("%q: %+v, %v", q, got.Matches, err)
+			continue
+		}
+		if q == "kelvin" && len(got.Matches[0].Snippets) != 2 {
+			t.Errorf("kelvin, as it is and escaped: %q", got.Matches[0].Snippets)
+		}
+	}
+}
