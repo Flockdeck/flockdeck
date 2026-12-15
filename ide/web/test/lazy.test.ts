@@ -6,7 +6,7 @@ import { h } from "preact";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { lazy } from "../src/app/lazy.tsx";
-import { entryOf, pageUpdated } from "../src/app/updated.ts";
+import { entryOf, offerReload, pageUpdated } from "../src/app/updated.ts";
 import { bootRemote } from "../src/pair/boot.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 import { readWebFile } from "./webfiles.ts";
@@ -139,4 +139,20 @@ test("no part of the phone carries the desktop window's models, which come with 
     for (const model of desk) assert.ok(!walk.has(model), `${start} does not load ${model}`);
   }
   assert.ok(staticImports("src/app/Shell.tsx").has("src/desk/desk.ts"), "the desktop window brings the desk");
+});
+
+test("a window shown again offers a reload once Flockdeck is updated, once, and reloads only when asked", async () => {
+  let out = false;
+  const said: { label: string; run: () => void }[] = [];
+  let reloads = 0;
+  const check = offerReload((_, action) => said.push(action), () => reloads++, async () => out);
+  await check();
+  assert.equal(said.length, 0, "no update yet");
+  out = true;
+  await Promise.all([check(), check()]);
+  await check();
+  assert.equal(said.length, 1, "one notice");
+  assert.equal(reloads, 0, "it does not reload by itself");
+  said[0].run();
+  assert.equal(reloads, 1);
 });
