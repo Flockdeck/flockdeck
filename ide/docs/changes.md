@@ -27,6 +27,15 @@ Phone:
 - Choosing a role that can start helpers on Start says it starts a team
   and turns New worktree off.
 
+Phone accessibility:
+
+- Notices that a session needs you are read reliably by VoiceOver and
+  TalkBack.
+- Under forced colours, chosen filters, tabs and rows use the system
+  highlight, and the state dots stay distinct.
+- Line heights grow with the text size; the landscape title has room.
+- Team helpers are read with who started them.
+
 Desktop app:
 
 - The window opens where and as it was, also after a restart, on a
