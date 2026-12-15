@@ -88,8 +88,9 @@ func writingIndex(dir, input string, env []string, args ...string) error {
 const lockPoll = 100 * time.Millisecond
 
 // afterLockedAttempt, when set, is called by writingIndex after each try that
-// met a lock, with the number of the try, so that a test can let go of the
-// lock at a chosen try and not at a chosen time.
+// met a lock, with the number of the try, and by waitForIndex once a command
+// met it, so that a test can let go of the lock at a chosen try and not at a
+// chosen time.
 var afterLockedAttempt func(attempt int)
 
 // indexLockOf is asked after a command that writes the index has failed with
@@ -134,6 +135,9 @@ func waitForIndex(dir string, failure error) (lock string, held bool) {
 	lock = strings.TrimSpace(out)
 	if !filepath.IsAbs(lock) {
 		lock = filepath.Join(dir, lock)
+	}
+	if afterLockedAttempt != nil {
+		afterLockedAttempt(1)
 	}
 	there := func() bool { _, serr := os.Lstat(lock); return serr == nil }
 	for deadline := time.Now().Add(lockWait); there() && time.Now().Before(deadline); {
