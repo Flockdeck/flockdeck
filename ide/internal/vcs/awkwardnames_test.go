@@ -31,25 +31,30 @@ func awkwardNames() []string {
 	return names
 }
 
-// Every file with an awkward name is listed, diffed, staged, unstaged,
-// committed, read at a commit, blamed, reverted and deleted under its own
-// name: never "file not found", and never another file.
-func TestAwkwardNamesWorkEverywhere(t *testing.T) {
+// awkwardRepo is a checkout where names were committed holding "one", and
+// then changed. Through Commit: a plain git add skips a long path on Windows.
+func awkwardRepo(t *testing.T, names ...string) string {
+	t.Helper()
 	work, _ := repos(t)
-	names := awkwardNames()
 	for _, n := range names {
 		write(t, work, n, "one\n")
 	}
-	// Through Commit: a plain git add skips a long path on Windows.
 	if _, err := Commit(ctx, work, names, "awkward names", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range names {
 		write(t, work, n, "one\nchanged "+n+"\n")
 	}
-	st := status(t, work)
+	return work
+}
+
+// Status lists every changed file with an awkward name under its own name.
+func TestAwkwardNamesAreListed(t *testing.T) {
+	t.Parallel()
+	names := awkwardNames()
+	work := awkwardRepo(t, names...)
 	var listed []string
-	for _, c := range st.Changes {
+	for _, c := range status(t, work).Changes {
 		listed = append(listed, c.Path)
 	}
 	for _, n := range names {
@@ -57,8 +62,18 @@ func TestAwkwardNamesWorkEverywhere(t *testing.T) {
 			t.Errorf("status lists %q, not %q", listed, n)
 		}
 	}
-	for _, n := range names {
+}
+
+// Every file with an awkward name is diffed, staged, unstaged, committed,
+// read at a commit, blamed, reverted and deleted under its own name: never
+// "file not found", and never another file. Each name has a checkout of its
+// own, so that one touching another would show.
+func TestAwkwardNamesWorkEverywhere(t *testing.T) {
+	t.Parallel()
+	for _, n := range awkwardNames() {
 		t.Run(n, func(t *testing.T) {
+			t.Parallel()
+			work := awkwardRepo(t, n)
 			if d, err := Diff(ctx, work, n, SinceCommit); err != nil || !strings.Contains(d.Diff, "+changed "+n) {
 				t.Fatalf("diff: %v %q", err, d.Diff)
 			}
@@ -106,12 +121,9 @@ func TestAwkwardNamesWorkEverywhere(t *testing.T) {
 			if got := read(t, work, n); got != "two\n" {
 				t.Fatalf("after reverting the deletion %q", got)
 			}
+			if left := status(t, work).Changes; len(left) != 0 {
+				t.Fatalf("left changed: %+v", left)
+			}
 		})
-	}
-	// Only the files changed on purpose were touched.
-	for _, c := range status(t, work).Changes {
-		if !slices.Contains(names, c.Path) {
-			t.Errorf("%q changed", c.Path)
-		}
 	}
 }
