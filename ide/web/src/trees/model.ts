@@ -1,33 +1,12 @@
-// Overlap between sessions that share a folder, from the files each one's hooks
-// reported. Overlap between working trees comes from the host, from git.
+// What the worktrees view says: of each tree, of the sessions that share a
+// folder (shared.ts), and of the overlap between trees, which comes from the
+// host, from git.
 import { MaxIgnoredPaths, type IgnoredFiles, type MergeOrder, type Overlap, type Session, type Worktree, type WorktreeList } from "../../../proto/ts/proto.ts";
 import { baseOf } from "../files/paths.ts";
 import { nameList, plural, sizeText, visible } from "../app/text.ts";
 import { folderKey } from "../repos/repos.ts";
 import { checkoutName } from "../sessions/model.ts";
-
-export interface Shared {
-  checkout: string;
-  files: string[];
-  sessions: Session[];
-}
-
-export function shared(sessions: Session[]): Shared[] {
-  const touched = new Map<string, Map<string, Session[]>>();
-  for (const s of sessions) {
-    if (s.state === "exited") continue;
-    const files = touched.get(s.checkout) ?? new Map<string, Session[]>();
-    touched.set(s.checkout, files);
-    for (const f of s.filesTouched ?? []) files.set(f, [...(files.get(f) ?? []), s]);
-  }
-  const out: Shared[] = [];
-  for (const [checkout, files] of touched) {
-    const both = [...files].filter(([, who]) => who.length > 1);
-    if (both.length === 0) continue;
-    out.push({ checkout, files: both.map(([f]) => f), sessions: [...new Set(both.flatMap(([, who]) => who))] });
-  }
-  return out;
-}
+import type { Shared } from "./shared.ts";
 
 export function sharedText(s: Shared): string {
   const names = s.sessions.map((x) => x.name);

@@ -16,7 +16,7 @@ import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
 import { recentByFirstLine, recentMessages } from "./messages.ts";
-import { shared } from "../trees/model.ts";
+import { shared } from "../trees/shared.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/paths.ts";
