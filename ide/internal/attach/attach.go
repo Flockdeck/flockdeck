@@ -161,9 +161,13 @@ func keepOutOfGit(up *os.Root) error {
 	if !fi.Mode().IsRegular() {
 		return notPlain(Folder + "/.gitignore")
 	}
-	have, err := up.ReadFile(".gitignore")
-	if err != nil {
-		return err
+	// Flockdeck's is ignoreAll and nothing more: one of another size is not
+	// read at all, however large.
+	var have []byte
+	if fi.Size() == int64(len(ignoreAll)) {
+		if have, err = up.ReadFile(".gitignore"); err != nil {
+			return err
+		}
 	}
 	if string(have) != ignoreAll {
 		return api.Errorf(proto.CodeForbidden, "%s/.gitignore is not Flockdeck's, so it may not keep uploads out of git", Folder)

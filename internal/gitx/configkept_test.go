@@ -147,3 +147,25 @@ func TestAFolderThatBecomesARepositoryIsAskedAgain(t *testing.T) {
 		t.Errorf("the new repository was refused: %v", err)
 	}
 }
+
+// A configuration file over maxKeptConfig is not kept, so it is not read
+// whole on every check; one at the limit is.
+func TestALargeConfigFileIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config")
+	if err := os.WriteFile(path, []byte(strings.Repeat("#", maxKeptConfig)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := readConfigFile(path); err != nil || len(f.data) != maxKeptConfig {
+		t.Fatalf("a file at the limit: %d bytes, %v", len(f.data), err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("#", maxKeptConfig+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readConfigFile(path); !errors.Is(err, errConfigTooLarge) {
+		t.Errorf("a file over the limit: %v", err)
+	}
+	if readAll([]string{path}) != nil {
+		t.Error("a list holding a file over the limit is kept")
+	}
+}
