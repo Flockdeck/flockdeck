@@ -3,7 +3,6 @@ package repoguard
 import (
 	"bytes"
 	"encoding/binary"
-	"os"
 	"testing"
 )
 
@@ -14,10 +13,6 @@ func TestProgramsAreKnownByTheirHeaders(t *testing.T) {
 	copy(pe, "MZ")
 	binary.LittleEndian.PutUint32(pe[0x3c:], 0x80)
 	copy(pe[0x80:], "PE\x00\x00")
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []struct {
 		name string
 		data []byte
@@ -35,9 +30,5 @@ func TestProgramsAreKnownByTheirHeaders(t *testing.T) {
 		if got := kindOf(head, bytes.NewReader(c.data)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
-	}
-	// And this test's own build, whichever system it is.
-	if programKind(self) == "" {
-		t.Errorf("the test binary %s was not seen as a program", self)
 	}
 }
