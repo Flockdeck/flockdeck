@@ -8,6 +8,97 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.35 (15 December 2026)
+
+Search:
+
+- Find in files and Replace in files say what they search, and that
+  ignored, binary and linked files are not searched; in a worktree
+  they say so.
+- A pattern that is not valid is described as typed, in plain words.
+- Find in files results are grouped by file with match counts, and the
+  arrow keys move across files.
+- The phone's text search in Files has the scope line, the grouping
+  and the cap message.
+
+Git:
+
+- Checking out with uncommitted changes asks first: Bring them, Stash
+  and check out, or Cancel.
+- A branch checked out in an agent's worktree gets a plain message
+  for switching and deleting.
+- Merges in the log read "Merge of 2 branches".
+- "Compare these two" on two commits picked in the git log, on the
+  desk and the phone, Watch devices included (protocol minor 16).
+- Discarding a worktree first keeps its uncommitted files as a commit,
+  named in the audit log and kept for 30 days; if that fails, nothing
+  is discarded.
+- Shelving reverts only files that did not change while it shelved,
+  and names any it left (protocol minor 17). It hashes files in
+  pieces, so a very large file no longer costs its size in memory.
+- Restore from local history has Undo, refused if the file was
+  written since.
+
+Terminal:
+
+- A large paste goes in pieces, one at a time, waiting for a slow
+  reader, and over 100,000 characters asks first.
+- Find past 1,000 matches says to narrow the search, and no match says
+  how many lines were searched.
+
+Review:
+
+- Scrolling down a long branch diff draws the files below.
+- Uncommitted changes are drawn as you scroll.
+- Files over 1,000 lines are folded, with Show its lines.
+
+Accessibility:
+
+- At 200% zoom or in a narrow window, the toolbar shortens names so
+  New session stays on screen.
+- In a contrast theme, lines picked for a comment, a chosen control's
+  focus ring, and the compare's changed lines and words stay visible.
+
+Fixes:
+
+- A second click or key before a button showed busy no longer runs
+  its action twice.
+- A busy button counts seconds after 5 s ("Merging... 7 s").
+- Team says "Loading the team..." while it reads, not "No helpers yet".
+- On Windows, renames, deletes, discards, dropping a shelf, removing
+  a worktree folder and git staging wait up to a second for a file
+  another program holds, then name the likely cause.
+- A panic in background work no longer ends the host: the watchers,
+  stuck detection, update checks, the relay and language servers
+  restart, and the doctor's Background work check names any that
+  stopped for good.
+- A session whose screen can no longer be followed says so.
+- Ending a session says a queued prompt is not sent.
+- A branch name check git did not answer no longer reads as "not a
+  branch name".
+- An ended session no longer stays listed when several end close
+  together.
+- An older answer arriving last no longer wins for a reloaded open
+  file, the git status (which could close diff tabs), usage, or the
+  phone Start's branch suggestion.
+- A JavaScript debug session whose program ends quickly ends with its
+  exit code.
+
+Performance:
+
+- The phone redraws far less while sessions stream (a session's
+  screen 9,000 to 900 renders in the test).
+- A key typed in a terminal no longer lays the page out again before
+  it is sent (50 keys: 52 measures before, 3 after).
+- With no window open, Flockdeck wakes 6 times a minute instead of
+  119: file, ref and relay watching wait for a window, and the
+  language-server sweep runs only while a server does.
+
+Protocol:
+
+- A refusal carries a reason (watch_only, at_machine, not_repo) at
+  minor 18, so the window no longer reads the machine's words.
+
 ## v1.0.34 (15 December 2026)
 
 Local models:
