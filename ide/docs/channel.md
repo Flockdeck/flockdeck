@@ -316,7 +316,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
 | `tests.history` | Owner | The project's runs that ended since the host started, newest first, at most 20: each run's summary, configuration, start time, how long it took in milliseconds, the tests that failed (at most 100, with `moreFailed`) and its 5 slowest tests |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
-| `sessions.list` | Watch | |
+| `sessions.list` | Watch | Each session, as `session.changed` events carry it too. From minor 10 a session has `writes`: the files it changed most recently, newest first, at most 20, each with its path, relative to the session's checkout when inside it, and `at`, when it last wrote it in RFC 3339. The commit box names a session that wrote a checked file in the last few minutes; with an older host it names one that is working in the checkout |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
 | `sessions.resume` | Owner | |
