@@ -1096,6 +1096,8 @@ export class FakeHost {
         if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");
         for (const k of under) {
           if (method === "files.rename") files.set(p.to + k.slice(p.path.length), files.get(k)!);
+          // As the host does, local history keeps what a delete takes.
+          else if (!k.endsWith("/") && !p.checkout) this.keep(p.projectId, k, files.get(k)!.text);
           files.delete(k);
         }
         return {};
