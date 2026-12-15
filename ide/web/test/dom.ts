@@ -3,6 +3,7 @@
 // puts happy-dom's window on the global object. Tests that do not import it
 // run without a DOM, as before.
 import { after } from "node:test";
+import { performance } from "node:perf_hooks";
 import { Window } from "happy-dom";
 import { h, render, type ComponentChildren } from "preact";
 import { act } from "preact/test-utils";
@@ -44,11 +45,46 @@ export async function mount(children: ComponentChildren): Promise<{ root: HTMLEl
   };
 }
 
-/** Runs f and then whatever renders and effects it caused. */
+// The timers the code under test has set, by when each falls due, so settled
+// waits for the ones due within its window and no longer. The clock and the
+// timers settled waits with are the real ones, which a test that mocks timers
+// or the date leaves alone.
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+const realSetImmediate = globalThis.setImmediate;
+const due = new Map<number, number>();
+globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+  const handle = realSetTimeout((...a: unknown[]) => {
+    due.delete(id);
+    fn(...a);
+  }, ms, ...args);
+  const id = Number(handle);
+  due.set(id, performance.now() + Math.max(1, Number(ms) || 0));
+  return handle;
+}) as typeof setTimeout;
+globalThis.clearTimeout = ((handle?: Parameters<typeof clearTimeout>[0]) => {
+  if (handle != null) due.delete(Number(handle));
+  realClearTimeout(handle);
+}) as typeof clearTimeout;
+
+/**
+ * Runs f and then whatever renders and effects it caused, with the timers
+ * and animation frames that fall due in the next 30 ms: a debounce, the fake
+ * host's latency. It returns once none of those is left, not after the 30 ms.
+ */
 export async function settled(f: () => unknown = () => {}): Promise<void> {
   await act(async () => {
     await f();
-    await new Promise((r) => setTimeout(r, 30));
+    const end = performance.now() + 30;
+    for (;;) {
+      await new Promise((r) => realSetImmediate(r));
+      let next = Infinity;
+      for (const at of due.values()) if (at <= end && at < next) next = at;
+      // An animation frame is an immediate here, and one may ask for the next.
+      if (next === Infinity && process.getActiveResourcesInfo().includes("Immediate") && performance.now() < end) continue;
+      if (next === Infinity) return;
+      await new Promise((r) => realSetTimeout(r, Math.max(0, next - performance.now())));
+    }
   });
 }
 
