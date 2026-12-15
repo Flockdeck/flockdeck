@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -280,6 +281,34 @@ func TestAListingResolvesOnlyTheCheckout(t *testing.T) {
 	// One for the checkout in refuse, one for its top folder in the shield.
 	if calls > 2 {
 		t.Errorf("resolved %d whole paths", calls)
+	}
+}
+
+// A folder's listing resolves the whole path of no plain folder in it: for
+// the 1,000 folders at the top of a large repository that took 4.7 s. The
+// state directory is still left out when it is one of them.
+func TestAFolderListingResolvesNoPlainFolder(t *testing.T) {
+	root := t.TempDir()
+	for d := range 20 {
+		if err := os.MkdirAll(filepath.Join(root, "pkg"+strconv.Itoa(d)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := filepath.Join(root, "pkg7")
+	Protect(state)
+	defer Protect(filepath.Join(root, "nothing"))
+	var resolved []string
+	isProtected = func(path string) bool { resolved = append(resolved, path); return Protected(path) }
+	defer func() { isProtected = Protected }()
+	tree, err := Tree(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Entries) != 19 || slices.ContainsFunc(tree.Entries, func(e proto.Entry) bool { return e.Name == "pkg7" }) {
+		t.Errorf("listed %d entries, the state directory among them: %v", len(tree.Entries), tree.Entries)
+	}
+	if slices.ContainsFunc(resolved, func(p string) bool { return p != root }) {
+		t.Errorf("resolved the whole paths of %q, want only the folder listed", resolved)
 	}
 }
 
