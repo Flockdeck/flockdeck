@@ -341,6 +341,14 @@ func (b *Book) Changed(dir string, rels []string) {
 	}
 }
 
+// GitBusy says whether a git command of the host's is running in dir, as
+// Git marks them, or has just ended.
+func (b *Book) GitBusy(dir string) bool {
+	b.lock()
+	defer b.mu.Unlock()
+	return b.gitBusyLocked(dir)
+}
+
 // gitBusyLocked says whether a git command is running in dir or has just
 // ended. The caller holds b.mu.
 func (b *Book) gitBusyLocked(dir string) bool {

@@ -23,6 +23,7 @@ func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
 		// UnsafeWriteConfig first, as for any command that writes files.
 		"apply.go":         {"update-index": 2, "ls-files": 3},
 		"changes.go":       {"status": 1, "diff": 1, "diff-index": 1, "ls-files": 1},
+		"ide.go":           {"update-index": 1}, // RefreshIndex checks UnsafeReadConfig first
 		"snapshot.go":      {"diff": 1},
 		"snapshotadd.go":   {"add": 2, "update-index": 1, "diff-index": 1, "ls-files": 3, "--modified": 1},
 		"snapshotindex.go": {"ls-files": 1},

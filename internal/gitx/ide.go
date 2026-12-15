@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,21 @@ import (
 // Only commit runs the repository's hooks (see configFor).
 func WriteIndex(dir, input string, args ...string) error {
 	return writingIndex(dir, input, nil, args...)
+}
+
+// RefreshIndex runs git update-index --refresh once, writing into the index
+// the stat data of files whose content has not changed, so that a status
+// need not read them again. Another git holding the index lock makes it fail
+// at once: it never waits, as WriteIndex does. It reads the content of
+// files whose stat data changed, which runs a clean filter, so a repository
+// whose own configuration names a program is not refreshed (see
+// UnsafeReadConfig).
+func RefreshIndex(ctx context.Context, dir string) error {
+	if err := UnsafeReadConfig(ctx, dir); err != nil {
+		return err
+	}
+	_, err := runUntil(ctx, dir, "update-index", "-q", "--refresh")
+	return err
 }
 
 // WriteIndexWithTodo is WriteIndex for git rebase --interactive: the todo list
