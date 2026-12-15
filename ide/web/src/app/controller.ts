@@ -16,7 +16,7 @@ import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
-import { defaults } from "../settings/model.ts";
+import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
@@ -28,7 +28,7 @@ import { Forecast, newClashes, newClashText, type ForecastState } from "../trees
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
-import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
+import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/state.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";

@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { FolderBrowser } from "./FolderBrowser.tsx";
 import { chooseNativeFolder } from "./folders.ts";
-import { desktopPost } from "../app/desktop.ts";
+import { desktopPost } from "../app/desktopPost.ts";
 import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";

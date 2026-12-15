@@ -11,12 +11,21 @@ import "./styles/shell.css";
 import { Controller } from "./app/controller.ts";
 import { viewportOf } from "./app/layout.ts";
 import { App } from "./app/ctx.ts";
-import { ContextMenus } from "./app/contextmenu.tsx";
+import { useEffect, useState } from "preact/hooks";
+import type { ContextMenus as Menus } from "./app/contextmenu.tsx";
 import { Adaptive } from "./phone/app/Adaptive.tsx";
 import { createClient, type Connect } from "./net/client.ts";
 import { retryOnReturn } from "./net/wake.ts";
 import { takeToken, webSocketConnect } from "./net/socket.ts";
 import { bootRemote } from "./pair/boot.ts";
+
+// The context menus load after the first screen: until then a long press or
+// right click gets the browser's menu.
+function ContextMenus(p: Parameters<typeof Menus>[0]) {
+  const [Loaded, setLoaded] = useState<typeof Menus>();
+  useEffect(() => void import("./app/contextmenu.tsx").then((m) => setLoaded(() => m.ContextMenus)), []);
+  return Loaded ? <Loaded {...p} /> : null;
+}
 
 async function connection(): Promise<Connect> {
   // The dev server can run the window against a host held in memory.

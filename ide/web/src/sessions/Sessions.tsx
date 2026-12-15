@@ -7,7 +7,8 @@ import { Announce, Button, Empty, ErrorText, Input, Placeholder, Segmented } fro
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
-import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { useKeys } from "../app/keyLabels.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
 import { MoveBackNotice } from "../limits/MoveBackNotice.tsx";
 import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
