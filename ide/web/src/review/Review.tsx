@@ -32,9 +32,14 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { errorText } from "../app/errors.ts";
+import { HostError } from "../net/transport.ts";
 
 /** What Checks says with none: what a check is, and where checks are listed. */
-export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.";
+export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.";
+
+/** Where a project lists its checks, and what Create checks.json starts it with: one check to name and fill in. */
+export const checksFile = ".flockdeck/checks.json";
+export const checksStarter = '{\n  "checks": [\n    { "name": "tests", "command": "" }\n  ]\n}\n';
 
 export function ReviewTool() {
   const app = useApp();
@@ -102,12 +107,26 @@ function Checks({ checkout }: { checkout: string }) {
     }
   };
 
+  // Its folder may be there already, for worktrees; the file opens either way, to fill in.
+  const createChecks = async () => {
+    setError(undefined);
+    try {
+      await app.transport.call("files.create", { ...at, path: ".flockdeck", kind: "dir" }).catch(() => undefined);
+      await app.transport.call("files.create", { ...at, path: checksFile, kind: "file", content: checksStarter });
+    } catch (e) {
+      if (!(e instanceof HostError && /exists/i.test(e.message))) return setError(errorText(e, app.machine));
+    }
+    app.open({ kind: "file", path: checksFile, checkout });
+  };
+
   const running = checks.runs.some((r) => r.running);
   return (
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
       {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
-      {!checks.problem && checks.checks.length === 0 && <Placeholder>{noChecksText}</Placeholder>}
+      {!checks.problem && checks.checks.length === 0 && (
+        <Placeholder action={app.watchOnly ? undefined : { label: "Create checks.json", run: () => void createChecks() }}>{noChecksText}</Placeholder>
+      )}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
         const s = status(r);
