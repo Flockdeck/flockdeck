@@ -8,6 +8,32 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.27 (15 December 2026)
+
+Files changed on disk:
+
+- "Changed on disk" has Merge: a three-way merge with the text as
+  opened, the merge view for clashing lines, and saving refused until
+  Done.
+- Use disk version has Undo.
+
+Files an agent moves:
+
+- An open file with nothing unsaved follows a rename to its new path.
+- One with unsaved edits says "Moved on disk" and where, with Follow it
+  there.
+- A delete and a new file with the same text within 3 s are paired as a
+  rename.
+
+Long-running hosts:
+
+- Forgotten projects' checks, test runs and debugger state are
+  forgotten too, so state files and memory stop growing.
+
+Performance:
+
+- First load: phone 55.6 to 52.6 KB, entry 44.4 to 41.6 KB.
+
 ## v1.0.26 (15 December 2026)
 
 Team:
