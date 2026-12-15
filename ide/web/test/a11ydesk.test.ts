@@ -27,6 +27,8 @@ import { SettingsTab, searchText } from "../src/settings/Settings.tsx";
 import { SessionsTool, foundText } from "../src/sessions/Sessions.tsx";
 import { shownText } from "../src/sessions/model.ts";
 import { inputName } from "../src/term/Terminal.tsx";
+import { editorKeysText } from "../src/editor/CodeEditor.tsx";
+import { shortcuts } from "../src/app/HelpDialog.tsx";
 import { MergeCard, mergeStateText } from "../src/review/merge/MergeCard.tsx";
 import { ruleOf } from "./webfiles.ts";
 import { Trees } from "../src/trees/Trees.tsx";
@@ -250,6 +252,22 @@ test("filtering the sessions says how many are left, and a conversation search w
   assert.equal(region().textContent, "No sessions match.");
 });
 
+test("the editor, where Tab indents, tells a screen reader and the shortcuts list how to move on from it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ layout: { groups: [{ tabs: [{ kind: "file", path: "a.ts", checkout: "" }], active: 0 }], focused: 0, ratios: [1] } });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-content"));
+  const said = view.root.querySelector(".cm-content")!.getAttribute("aria-describedby");
+  assert.ok(said, "the editor is described");
+  assert.equal(document.getElementById(said)?.textContent, editorKeysText);
+  assert.ok(shortcuts({}, false, false).some(([k]) => k === "Escape, then Tab"), "the shortcuts list has it");
+});
+
 test("a terminal's input is named by what it is the terminal of", () => {
   assert.equal(inputName("Fix login"), "Fix login, terminal input");
   assert.equal(inputName(undefined), "Terminal input");
@@ -278,6 +296,11 @@ test("a merge card reads out why it is blocked, or that it would conflict, from 
 test("the focus ring is white on every selected fill, where blue would not stand out", () => {
   for (const selector of [".tree-row.is-selected:focus-visible", ".change.is-selected:focus-visible", ".command-row.is-selected:focus-visible", ".debug-frames button.on:focus-visible", '.settings-nav button[aria-current="page"]:focus-visible', ".diff-num.is-picked:focus-visible"])
     assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
+});
+
+test("a picked diff line and the chosen accent, whose own outline would hide it, still show the focus ring", () => {
+  for (const selector of [".diff-pick.is-on:focus-visible", '.swatch[aria-pressed="true"]:focus-visible'])
+    assert.match(ruleOf("src/styles/base.css", selector), /outline: var\(--ring\);/, selector);
 });
 
 async function treesPage(t: { after: (f: () => unknown) => void }) {

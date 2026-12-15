@@ -1058,6 +1058,7 @@ test("the phone's Start offers Role with No role, as the desk does, even before 
   assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
   assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
   assert.ok(view.root.textContent!.includes(effortHint), "Effort says what it is");
+  assert.ok(view.root.textContent!.includes("Your setting (recommended)") && !!button(view.root, "More modes"), "one mode, the rest a step away");
 });
 
 test("on the phone a role that can start helpers says it starts a team, and the manager works in the project folder", { timeout: 20000 }, async (t) => {
