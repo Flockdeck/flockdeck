@@ -57,11 +57,30 @@ func (c *Client) Next() proto.Frame {
 			c.OnFrame(f)
 		}
 		return f
-	case <-time.After(30 * time.Second):
-		c.t.Fatal("the host sent nothing")
+	case <-c.giveUp():
+		c.t.Fatal("the host sent nothing before the test's deadline")
 		return proto.Frame{}
 	}
 }
+
+// giveUp is when a wait for the host ends without it: shortly before the
+// test binary's own deadline, so that the test fails with what it waited
+// for rather than in the timeout's panic, or never when there is none. A
+// host that answers late is still answering. A fixed wait failed tests whose
+// calls take tens of seconds on a busy machine, as a call that starts many
+// git processes does.
+func (c *Client) giveUp() <-chan time.Time {
+	if t, ok := c.t.(interface{ Deadline() (time.Time, bool) }); ok {
+		if at, ok := t.Deadline(); ok {
+			return time.After(time.Until(at) - deadlineMargin)
+		}
+	}
+	return nil
+}
+
+// deadlineMargin leaves the failure time to be reported before the test
+// binary stops.
+const deadlineMargin = 10 * time.Second
 
 // Call calls a method and returns its error. A result is decoded into result
 // when the call succeeds and result is not nil.
@@ -82,8 +101,8 @@ func (c *Client) Call(method string, params, result any) *proto.Error {
 	}
 	select {
 	case c.in <- frame:
-	case <-time.After(30 * time.Second):
-		c.t.Fatal("the host is not reading")
+	case <-c.giveUp():
+		c.t.Fatal("the host read nothing before the test's deadline")
 	}
 	for {
 		f := c.Next()

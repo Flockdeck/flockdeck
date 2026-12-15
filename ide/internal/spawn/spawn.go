@@ -317,19 +317,24 @@ func (t *Team) Event(s proto.Session, final string) {
 // finished stores a helper's answer with what it changed.
 func (t *Team) finished(c *child, finish int, final, checkout, base string, bases, dirty map[string]string) {
 	defer t.bg.Done()
+	ctx := context.Background()
 	var branch string
 	var commits, files, made []string
+	var err error
 	if len(bases) > 0 {
-		branch, commits, files, made = t.setChanges(checkout, bases)
+		branch, commits, files, made, err = t.setChanges(ctx, checkout, bases)
 	} else {
-		branch, commits, files = t.checkout.Changes(checkout, base)
+		branch, commits, files, err = t.checkout.Changes(ctx, checkout, base)
 		files = slices.DeleteFunc(files, func(name string) bool {
 			before, ok := dirty[name]
 			return ok && t.checkout.Hash(checkout, name) == before
 		})
 		if c.Own && base != "" {
-			made = t.checkout.Made(checkout, base)
+			made = t.checkout.Made(ctx, checkout, base)
 		}
+	}
+	if err != nil {
+		t.log.Printf("spawn: what %s changed could not all be read: %v", checkout, err)
 	}
 	if t.made == nil {
 		made = nil
@@ -445,7 +450,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	}
 	var dirty map[string]string
 	if a.Worktree == "" {
-		dirty = t.dirtyAt(parent.Checkout, base)
+		dirty = t.dirtyAt(ctx, parent.Checkout, base)
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: at,

@@ -115,13 +115,13 @@ func (c *fakeCheckout) Head(context.Context, string) string {
 	return c.head
 }
 
-func (c *fakeCheckout) Changes(string, string) (string, []string, []string) {
+func (c *fakeCheckout) Changes(context.Context, string, string) (string, []string, []string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return "", []string{}, slices.Sorted(maps.Keys(c.changed))
+	return "", []string{}, slices.Sorted(maps.Keys(c.changed)), nil
 }
 
-func (c *fakeCheckout) Made(string, string) []string {
+func (c *fakeCheckout) Made(context.Context, string, string) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.made
@@ -601,7 +601,7 @@ func TestGitReadsWhatChanged(t *testing.T) {
 	}
 	write("new.txt", "new\n")
 
-	branch, commits, files := g.Changes(root, base)
+	branch, commits, files := changesOf(t, g, root, base)
 	if branch != "main" || len(commits) != 1 || !strings.HasSuffix(commits[0], " second") {
 		t.Errorf("branch %q, commits %v", branch, commits)
 	}
@@ -632,7 +632,7 @@ func TestGitListsBothNamesOfAMove(t *testing.T) {
 	base := g.Head(context.Background(), root)
 	gittest.Run(t, root, "mv", "old.go", "new.go")
 	gittest.Run(t, root, "commit", "-qm", "move")
-	_, _, files := g.Changes(root, base)
+	_, _, files := changesOf(t, g, root, base)
 	if got, want := slices.Sorted(slices.Values(files)), []string{"new.go", "old.go"}; !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
 	}
@@ -652,7 +652,7 @@ func TestGitListsNamesOutsideASCIIAsTheyAre(t *testing.T) {
 	}
 	gittest.Run(t, root, "add", "naïve.go")
 	gittest.Run(t, root, "commit", "-qm", "two")
-	_, _, files := g.Changes(root, base)
+	_, _, files := changesOf(t, g, root, base)
 	if got, want := slices.Sorted(slices.Values(files)), []string{"café.txt", "naïve.go"}; !slices.Equal(got, want) {
 		t.Errorf("files %q, want %q", got, want)
 	}
@@ -828,7 +828,7 @@ func TestGitRunsNoFilterTheRepositoryNames(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _, files := g.Changes(root, base)
+	_, _, files := changesOf(t, g, root, base)
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("listing the changes ran the repository's clean filter")
 	}
@@ -916,7 +916,7 @@ func TestGitListsCommitsWithoutCheckingSignatures(t *testing.T) {
 	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
 	base := g.Head(context.Background(), root)
 	_, marker := gittest.SignedHead(t, root)
-	_, commits, _ := g.Changes(root, base)
+	_, commits, _ := changesOf(t, g, root, base)
 	if len(commits) != 1 || !strings.HasSuffix(commits[0], " signed") {
 		t.Fatalf("commits %q", commits)
 	}
@@ -944,7 +944,7 @@ func TestGitListsFilesWithoutWritingTheIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	unchanged := gitxtest.StaleStat(t, root, "a.txt", "b.txt")
-	_, _, files := g.Changes(root, base)
+	_, _, files := changesOf(t, g, root, base)
 	unchanged()
 	if !slices.Equal(files, []string{"a.txt"}) {
 		t.Errorf("files %q", files)
@@ -1049,14 +1049,14 @@ type byDir struct {
 }
 
 func (c byDir) Head(_ context.Context, dir string) string { return c.head[filepath.Base(dir)] }
-func (c byDir) Changes(dir, base string) (string, []string, []string) {
+func (c byDir) Changes(_ context.Context, dir, base string) (string, []string, []string, error) {
 	if base != c.head[filepath.Base(dir)] {
-		return "", nil, nil
+		return "", nil, nil, nil
 	}
-	return "login", c.log[filepath.Base(dir)], c.files[filepath.Base(dir)]
+	return "login", c.log[filepath.Base(dir)], c.files[filepath.Base(dir)], nil
 }
 func (byDir) Hash(string, string) string { return "" }
-func (c byDir) Made(dir, _ string) []string {
+func (c byDir) Made(_ context.Context, dir, _ string) []string {
 	return []string{"made-" + filepath.Base(dir)}
 }
 
@@ -1175,4 +1175,14 @@ func TestAHelperThatRanOutIsReportedWithItsLimit(t *testing.T) {
 	if out := team.Handover("lead"); !strings.Contains(out, "limited: Claude's credit has run out.") {
 		t.Errorf("handover said %q", out)
 	}
+}
+
+// changesOf is g.Changes, failing the test when git could not answer.
+func changesOf(t *testing.T, g Git, dir, base string) (branch string, commits, files []string) {
+	t.Helper()
+	branch, commits, files, err := g.Changes(context.Background(), dir, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return branch, commits, files
 }
