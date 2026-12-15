@@ -78,7 +78,7 @@ export function Resolver(p: ResolverProps) {
         {p.failed}
         {found.map((h, i) =>
           h.ambiguous ? (
-            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on the desktop.</Placeholder>
+            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on a larger screen.</Placeholder>
           ) : (
             <Fragment key={i}>
               <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} sides={sides} />
@@ -92,7 +92,7 @@ export function Resolver(p: ResolverProps) {
         )}
         <Announce text={said} />
         <div class="conflict-bar">
-          <span class="grow muted">To edit the result by hand, resolve it on the desktop.</span>
+          <span class="grow muted">To edit the result by hand, resolve it on a larger screen.</span>
           {p.apply}
         </div>
       </div>

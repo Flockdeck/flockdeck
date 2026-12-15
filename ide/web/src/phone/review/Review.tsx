@@ -50,8 +50,8 @@ import { folderKey } from "../../repos/repos.ts";
 /** What a conflicted file says on the phone: what the conflict is, and where it is resolved. */
 export const conflictRowText = (watchOnly: boolean): string =>
   watchOnly
-    ? "Both sides changed this file, so it has a conflict. An Owner device or the computer can resolve it."
-    : "Both sides changed this file, so it has a conflict. Resolve conflict keeps a side for each block; to edit by hand, use the computer."
+    ? "Both sides changed this file, so it has a conflict. An Owner device can resolve it, or you can at the machine."
+    : "Both sides changed this file, so it has a conflict. Resolve conflict keeps a side for each block; to edit by hand, open it on a larger screen."
 
 export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();

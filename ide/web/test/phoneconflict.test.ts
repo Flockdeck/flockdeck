@@ -35,7 +35,7 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 2);
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.ok(view.root.querySelector(".merge-pane") === null, "no merge editor at 320px");
-  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
+  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on a larger screen\./);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep main for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
@@ -60,7 +60,7 @@ test("a block whose sides git wrote unclearly sends the phone to a computer", { 
   const file = "<<<<<<< HEAD\na\n=======\n=======\nb\n>>>>>>> other\n";
   const { view } = await phoneReview(t, { "c.txt": file }, "c.txt");
   await until(() => view.root.textContent!.includes("Conflict 1"));
-  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on the desktop\./);
+  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on a larger screen\./);
 });
 
 test("a watching phone lists a conflicted file but offers no Resolve conflict", { timeout: 20000 }, async (t) => {
@@ -141,7 +141,7 @@ test("a conflicted file on the phone says what the conflict is and where to reso
       await settled(() => view.root.querySelector<HTMLButtonElement>(".phone-change button[aria-expanded]")!.click());
       await until(() => /so it has a conflict/.test(view.root.textContent!));
       assert.doesNotMatch(view.root.textContent!, /No differences to show/, role);
-      assert.match(view.root.textContent!, role === "owner" ? /Resolve conflict keeps a side for each block/ : /An Owner device or the computer can resolve it/);
+      assert.match(view.root.textContent!, role === "owner" ? /Resolve conflict keeps a side for each block/ : /An Owner device can resolve it, or you can at the machine/);
     } finally {
       await view.unmount();
       app.dispose();
