@@ -21,7 +21,7 @@ import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
-import { clashText, sessionClashes } from "../trees/forecast.ts";
+import { clashText, sessionClashes } from "../trees/clashes.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { lazy } from "../app/lazy.tsx";
 import { ownerOnly } from "../devices/model.ts";

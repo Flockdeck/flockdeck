@@ -14,7 +14,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
-import { clashCount, clashesOf, clashText, Forecast } from "../src/trees/forecast.ts";
+import { clashCount, Forecast } from "../src/trees/forecast.ts";
+import { clashesOf, clashText } from "../src/trees/clashes.ts";
 import { button, mount, settled, until } from "./dom.ts";
 
 const list: WorktreeList = {

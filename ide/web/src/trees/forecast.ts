@@ -2,28 +2,14 @@
 // another, or with the project folder's branch. It is read once for the window
 // and shown where sessions are watched: on a session's row, in the status bar
 // and on the Worktrees page.
-import type { Overlap, Session, WorktreeList } from "../../../proto/ts/proto.ts";
+import type { Overlap, WorktreeList } from "../../../proto/ts/proto.ts";
 import type { Transport } from "../net/transport.ts";
 import { createStore } from "../app/store.ts";
-import { plural, visible } from "../app/text.ts";
+import { visible } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
-import { coalesce, followGap, type Coalesced } from "../app/reads.ts";
 import { checkoutName } from "../sessions/order.ts";
+import { coalesce, followGap, type Coalesced } from "../app/reads.ts";
 import { folderKey } from "../repos/repos.ts";
-
-/** Another working tree that one is predicted to conflict with, and in which files. */
-export interface Clash {
-  other: string;
-  name: string;
-  files: string[];
-}
-
-/** The working tree a checkout is: the project folder's for "", when it is one repository's. */
-function treeOf(list: WorktreeList, checkout: string): string | undefined {
-  if (checkout !== "") return checkout;
-  const mains = list.worktrees.filter((w) => w.main);
-  return mains.length === 1 ? mains[0]!.path : undefined;
-}
 
 /** The lists of several repositories' trees as one: their paths are whole, so none is taken for another's. */
 export const joinLists = (lists: readonly WorktreeList[]): WorktreeList => ({
@@ -33,32 +19,7 @@ export const joinLists = (lists: readonly WorktreeList[]): WorktreeList => ({
 });
 
 /** A tree as the forecast names it: by its branch, or else its folder. */
-const treeName = (list: WorktreeList, path: string) => visible(list.worktrees.find((w) => w.path === path)?.branch || checkoutName({ checkout: path }));
-
-/** The trees the checkout's tree is predicted to conflict with. */
-export function clashesOf(list: WorktreeList | undefined, checkout: string): Clash[] {
-  const at = list && treeOf(list, checkout);
-  if (!list || !at) return [];
-  const name = (path: string) => treeName(list, path);
-  return list.overlaps
-    .filter((o) => o.conflicts?.length && (o.a === at || o.b === at))
-    .map((o) => {
-      const other = o.a === at ? o.b : o.a;
-      return { other, name: name(other), files: o.conflicts! };
-    });
-}
-
-/** What a session's mark says: which trees, and in how many files each. */
-export function clashText(clashes: readonly Clash[]): string {
-  const each = clashes.map((c) => `${c.name} in ${plural(c.files.length, "file")}`);
-  const all = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each.at(-1)}` : (each[0] ?? "");
-  return `Predicted to conflict with ${all}.`;
-}
-
-/** What a session's tree is predicted to conflict with, from the window's forecast; none for an ended session. */
-export function sessionClashes(f: ForecastState, s: Pick<Session, "projectId" | "checkout" | "state">): Clash[] {
-  return s.state === "exited" || f.projectId !== s.projectId ? [] : clashesOf(f.list, s.checkout);
-}
+export const treeName = (list: WorktreeList, path: string) => visible(list.worktrees.find((w) => w.path === path)?.branch || checkoutName({ checkout: path }));
 
 /** The pairs of trees predicted to conflict in after that were not in before; none for a first read. */
 export function newClashes(before: WorktreeList | undefined, after: WorktreeList): Overlap[] {
@@ -66,28 +27,6 @@ export function newClashes(before: WorktreeList | undefined, after: WorktreeList
   const pair = (o: Overlap) => [o.a, o.b].sort().join("\0");
   const known = new Set(before.overlaps.filter((o) => o.conflicts?.length).map(pair));
   return after.overlaps.filter((o) => o.conflicts?.length && !known.has(pair(o)));
-}
-
-/** The notice of new clashes: which trees, in which files, and what keeps them apart. */
-export function newClashText(list: WorktreeList, clashes: readonly Overlap[]): string {
-  const name = (path: string) => treeName(list, path);
-  const files = (o: Overlap) => {
-    const shown = o.conflicts!.slice(0, 3).map(visible).join(", ");
-    return o.conflicts!.length > 3 ? `${shown} and ${o.conflicts!.length - 3} more` : shown;
-  };
-  const each = clashes.map((o, i) => `${name(o.a)} and ${name(o.b)}${i === 0 ? " are now predicted to conflict" : ""} in ${files(o)}`);
-  const all = each.length > 1 ? `${each.slice(0, -1).join(", ")}, and ${each.at(-1)}` : (each[0] ?? "");
-  // With the project folder's branch, as once another worktree is merged into
-  // it, there is no merging that one first: the worktree is rebased onto it.
-  const main = (path: string) => !!list.worktrees.find((w) => w.path === path)?.main;
-  const onMain = clashes.every((o) => main(o.a) !== main(o.b));
-  if (onMain) {
-    const behind = [...new Set(clashes.map((o) => name(main(o.a) ? o.b : o.a)))];
-    const base = [...new Set(clashes.map((o) => name(main(o.a) ? o.a : o.b)))];
-    const who = behind.length === 1 ? behind[0]! : "each worktree";
-    return `${all}. Rebase ${who} onto ${base.length === 1 ? base[0] : "its project branch"} to resolve them in ${behind.length === 1 ? "its" : "its own"} worktree, before it merges.`;
-  }
-  return `${all}. Merging one first and rebasing the other keeps them apart.`;
 }
 
 /** How many pairs of trees are predicted to conflict. */

@@ -4,8 +4,20 @@ import { useContext } from "preact/hooks";
 import { Banner } from "../controls/Banner.tsx";
 import { Button } from "../controls/Button.tsx";
 import { RemoteContext } from "../devices/Remote.tsx";
+import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
 import { visible } from "./text.ts";
+
+/** Puts a state notice away for good: no window shows it again. */
+async function dismiss(app: Controller, path: string): Promise<void> {
+  await app.attempt(async () => {
+    await app.transport.call("state.dismiss", { path });
+    app.store.set((s) => ({ stateNotices: s.stateNotices.filter((n) => n.path !== path) }));
+  });
+}
+
+/** Shows a file the host moved aside in this computer's file manager. */
+const reveal = (app: Controller, path: string) => app.attempt(() => app.transport.call("state.reveal", { path }));
 
 export function StateNotices() {
   const app = useApp();
@@ -21,11 +33,11 @@ export function StateNotices() {
           </span>
           <div class="actions">
             {!remote && (
-              <Button small onClick={() => void app.revealStateNotice(n.path)}>
+              <Button small onClick={() => void reveal(app, n.path)}>
                 Show in folder
               </Button>
             )}
-            <Button small onClick={() => void app.dismissStateNotice(n.path)}>
+            <Button small onClick={() => void dismiss(app, n.path)}>
               Dismiss
             </Button>
           </div>

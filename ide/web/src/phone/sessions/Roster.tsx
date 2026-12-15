@@ -12,7 +12,7 @@ import { cardLine, roster, usageLine } from "./groups.ts";
 import { useCurrent, useStore } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import type { Session } from "../../../../proto/ts/proto.ts";
-import { clashText, sessionClashes } from "../../trees/forecast.ts";
+import { clashText, sessionClashes } from "../../trees/clashes.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
 import { useMoved } from "../app/hold.ts";

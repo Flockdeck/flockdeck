@@ -26,12 +26,14 @@ function reached(start: string): Set<string> {
   return seen;
 }
 
-test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, nor the scratch languages", () => {
+test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, the scratch languages, nor what the controller does rarely", () => {
   const entry = reached("main.tsx");
-  assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx"), "the walk reaches the entry's own modules");
-  for (const kept of ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts", "scratch/languages.ts"]) {
-    assert.ok(!entry.has(kept), `${kept} is in the entry`);
-  }
+  assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx") && entry.has("trees/forecast.ts"), "the walk reaches the entry's own modules");
+  const kept = ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts", "scratch/languages.ts"];
+  // The controller loads these when first used: git in every repository at
+  // once, closing a project, following renames on disk, the clashes' words.
+  const rare = ["changes/allrepos.ts", "changes/messages.ts", "projects/close.ts", "files/renames.ts", "trees/clashes.ts", "trees/clashnotice.ts"];
+  for (const k of [...kept, ...rare]) assert.ok(!entry.has(k), `${k} is in the entry`);
 });
 
 // PhoneShell is loaded with import() once the page is a phone's: what it
