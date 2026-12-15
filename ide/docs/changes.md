@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 ## v1.0.22 (15 December 2026)
 
+Security:
+
+- Built with Go 1.27.5, which fixes known problems in the HTTP,
+  TLS, certificate, JSON and HTML template code Flockdeck uses.
+
 Phone:
 
 - More has the project's provider and model for new sessions and a row
@@ -50,6 +55,12 @@ macOS:
 
 - A session's processes are listed from the kernel, so End reaches jobs
   a closed pane's shell left behind.
+
+Accessibility:
+
+- Secondary text on a selected row has enough contrast to read.
+- A screen reader hears a session's state once, not every tool it
+  runs.
 
 Fixes:
 
