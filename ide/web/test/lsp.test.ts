@@ -98,6 +98,35 @@ test("a file too large for its server is measured once, not again as other files
   lsp.dispose();
 });
 
+test("a file longer than its server's limit in characters is not encoded to be measured, as each pause in typing it would", async () => {
+  const host = new FakeHost();
+  const big = "x".repeat(MaxLSPText + 1);
+  const p = host.addProject("orchard", "/o", { "big.ts": big });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "big.ts" };
+  await buffers.open(ref);
+  const encode = TextEncoder.prototype.encode;
+  let measured = 0;
+  TextEncoder.prototype.encode = function (this: TextEncoder, s?: string) {
+    if ((s?.length ?? 0) > MaxLSPText) measured++;
+    return encode.call(this, s);
+  };
+  measured = 0;
+  try {
+    // Typed in: a new text, which a pause sends.
+    buffers.edit(fileKey(ref), big + "y");
+    assert.equal(await lsp.flush(fileKey(ref)), false, "too large to send");
+  } finally {
+    TextEncoder.prototype.encode = encode;
+  }
+  assert.equal(measured, 0);
+  lsp.dispose();
+});
+
 test("buffers reach the server, errors come back, and a quick fix is left unsaved", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "let x = oops;\n", "notes.txt": "oops" });
