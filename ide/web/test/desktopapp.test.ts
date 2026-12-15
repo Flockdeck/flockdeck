@@ -79,6 +79,7 @@ test("the app's commands open a session, Pair a device, Quit's question and a sh
   send({ kind: "session", id: s.id });
   assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), "the session was not opened");
   send({ kind: "pair" });
+  await settle();
   assert.equal(app.state.settingsPage, "devices", "Pair a device opens Devices");
   send({ kind: "quit" });
   assert.equal(app.state.settingsPage, "updates");
@@ -93,6 +94,18 @@ test("the app's commands open a session, Pair a device, Quit's question and a sh
   stop();
   send({ kind: "pair" });
   assert.equal(app.state.settingsPage, "updates", "a command after it stopped did something");
+});
+
+test("Pair a device opens Remote and account while remote access is off, since a device cannot pair until it is on", async (t) => {
+  const { host, app, send } = await desktop(t);
+  host.remote = { ...host.remote, enabled: false, connected: false };
+  send({ kind: "pair" });
+  await settle();
+  assert.equal(app.state.settingsPage, "remote");
+  host.remote = { ...host.remote, enabled: true, connected: true };
+  send({ kind: "pair" });
+  await settle();
+  assert.equal(app.state.settingsPage, "devices");
 });
 
 test("in the desktop app the page leaves notifications to the app, and Send test asks the app for one", async (t) => {

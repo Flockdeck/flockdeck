@@ -134,11 +134,11 @@ export function Remote() {
           <p>This relay makes an account only for a verified email address.</p>
           <ol>
             <li>
-              Open{" "}
+              Enter your email address on{" "}
               <a href={state.verify.url} target="_blank" rel="noreferrer">
                 the relay's page
-              </a>{" "}
-              and enter your email address.
+              </a>
+              . Turning remote access on here opens it in your browser.
             </li>
             <li>Open the link the relay emails you.</li>
             <li>
