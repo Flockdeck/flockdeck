@@ -91,7 +91,7 @@ export interface UnderWay {
 /**
  * The sides of a git conflict, from what is under way. In a merge, yours is
  * the branch checked out and theirs the one merged in, from git's message or
- * else the marker. In a rebase git turns them round: "ours" is the new base
+ * else the marker. A shelf or stash put back is named from git's labels. In a rebase git turns them round: "ours" is the new base
  * being built on and "theirs" your commit being replayed, which note says.
  */
 export function sidesOf(w: UnderWay, h: Hunk | undefined): Sides {
@@ -103,6 +103,11 @@ export function sidesOf(w: UnderWay, h: Hunk | undefined): Sides {
       theirs: commit ? `your commit ${commit}` : "your commit",
       note: "A rebase replays your commits one at a time onto the new base: one side is the new base, the other the commit being replayed.",
     };
+  // With nothing under way, git's labels say what was put back: a shelf, which git applies three ways, or a stash.
+  if (!w.operation && !w.mergeMessage) {
+    if (h?.oursName === "ours" && h.theirsName === "theirs") return { ours: "your files", theirs: "the shelf" };
+    if (h?.oursName === "Updated upstream" && h.theirsName === "Stashed changes") return { ours: "your files", theirs: "the stash" };
+  }
   const ours = w.branch ? visible(w.branch) : (marked(h?.oursName) ?? "your side");
   if (w.operation === "cherry-pick") return { ours, theirs: commit ? `commit ${commit}` : "the picked commit" };
   if (w.operation === "revert") return { ours, theirs: commit ? `the revert of ${commit}` : "the revert" };
