@@ -112,7 +112,9 @@ func TestARepositorysFolderIsResolvedWithoutGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got string
-	runs := gittest.Runs(t, func() { got, err = p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: filepath.Join(root, "libs", "shared")}) })
+	runs := gittest.Runs(t, func() {
+		got, err = p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: filepath.Join(root, "libs", "shared")})
+	})
 	if err != nil || !SameDir(got, filepath.Join(root, "libs", "shared")) {
 		t.Fatalf("got %q, %v", got, err)
 	}
