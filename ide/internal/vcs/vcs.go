@@ -174,6 +174,11 @@ func checkPath(path string) error {
 	if files.NotUTF8(path) {
 		return coded(proto.CodeInvalid, files.NotUTF8Message)
 	}
+	// Paths have / between folders on every system, and Windows reads a
+	// backslash as one, so a name with one in it means two things.
+	if strings.Contains(path, "\\") {
+		return coded(proto.CodeInvalid, "Flockdeck cannot work on a file whose name has a backslash in it: "+path)
+	}
 	ok := path != "" && !strings.ContainsAny(path, "\x00\\") && filepath.IsLocal(filepath.FromSlash(path)) && filepath.ToSlash(filepath.Clean(path)) == strings.TrimSuffix(path, "/") && path != "."
 	for part := range strings.SplitSeq(path, "/") {
 		// Windows reads ".git. " as ".git".

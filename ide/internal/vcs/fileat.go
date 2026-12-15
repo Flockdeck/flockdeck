@@ -83,7 +83,7 @@ func blobAt(ctx context.Context, dir, id, path string, top bool) (string, int64,
 	if top {
 		args = append(args, "--full-tree")
 	}
-	out, err := gitx.ReadOnly(ctx, dir, append(args, "--end-of-options", id, "--", path)...)
+	out, err := gitx.ReadOnly(ctx, dir, append(args, "--end-of-options", id, "--", literal(path))...)
 	if err != nil {
 		return "", 0, gitFailed(err)
 	}
