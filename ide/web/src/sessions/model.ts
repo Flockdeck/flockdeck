@@ -179,3 +179,35 @@ export function stateCounts(sessions: readonly (Pick<Session, "state"> & Partial
 
 /** The sessions End finished... ends: those whose turn ended, not those still at work or never prompted. */
 export const endable = (list: readonly Session[]): Session[] => list.filter((s) => s.state === "finished");
+
+// What only a session's own row shows, and changes while it works: the tool,
+// the files it writes and when its state began. The list around the rows
+// reads them only to search, through stateLine.
+const rowOnly = new Set<string>(["tool", "filesTouched", "writes", "stateSince", "background"]);
+const keys = new WeakMap<readonly Session[], { query: boolean; key: string }>();
+
+/**
+ * What a session list draws around its rows, in a string: it changes when a
+ * session comes or goes, moves group or state, or is renamed, and not when a
+ * session only changes its tool or writes. With a search typed, what the
+ * search reads counts too. Kept for each list, as it is asked on every change
+ * to the window's state.
+ */
+export function listKey(sessions: readonly Session[] | undefined, searched: boolean): string | undefined {
+  if (!sessions) return undefined;
+  const kept = keys.get(sessions);
+  if (kept?.query === searched) return kept.key;
+  const key = sessions.map((s) => JSON.stringify(Object.entries(s).filter(([k]) => !rowOnly.has(k))) + (searched ? stateLine(s) : "")).join("\n");
+  keys.set(sessions, { query: searched, key });
+  return key;
+}
+
+const indexes = new WeakMap<readonly Session[], Map<string, Session>>();
+
+/** The sessions by id, kept for each list. */
+export function sessionsById(sessions: readonly Session[] | undefined): ReadonlyMap<string, Session> {
+  if (!sessions) return new Map();
+  let index = indexes.get(sessions);
+  if (!index) indexes.set(sessions, (index = new Map(sessions.map((s) => [s.id, s]))));
+  return index;
+}

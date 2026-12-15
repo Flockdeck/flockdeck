@@ -13,7 +13,7 @@ import { Shell } from "../src/app/Shell.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Helper, Session } from "../../proto/ts/proto.ts";
-import { mount, settled, until } from "./dom.ts";
+import { mount, settled, until, window } from "./dom.ts";
 import { measureAsync } from "./renders.ts";
 
 const tools = ["Read", "Edit", "Bash", "Grep"];
@@ -48,8 +48,33 @@ async function streaming(t: { after(f: () => unknown): void }) {
     measureAsync(`${rounds} rounds of 10 sessions changing their tool and writing`, async () => {
       for (let r = 1; r <= rounds; r++) await round(r);
     });
-  return { host, p, app, round, stream };
+  return { host, p, app, view, sessions, tool, round, stream };
 }
+
+test("sessions at work redraw their own rows of the Sessions list, not the list", { timeout: 120000 }, async (t) => {
+  const { app, view, sessions, tool, round, stream } = await streaming(t);
+  await settled(() => app.showTool("sessions", false));
+  await settled(() => app.open({ kind: "session", sessionId: sessions[0]!.id }));
+  await round(0);
+  const streamed = await stream();
+  assert.equal(streamed.get("SessionsTool") ?? 0, 0, "no tool change redraws the list around the rows");
+  assert.equal(streamed.get("SessionRow"), rounds * sessions.length, "each change redraws its session's row once");
+  // Each row still shows its session's latest tool.
+  const line = (s: Session) => view.root.querySelector(`.session-row[data-key="${s.id}"]`)?.textContent ?? "";
+  for (const s of sessions) assert.match(line(s), new RegExp(`working: ${tool(s, rounds)}`));
+  // A search reads the tool, so the list follows it while one is typed.
+  const field = view.root.querySelector<HTMLInputElement>(".session-filter input")!;
+  await settled(() => {
+    field.value = tool(sessions[0]!, rounds);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  const listed = () => [...view.root.querySelectorAll<HTMLElement>(".session-row")].map((r) => r.dataset.key).sort();
+  const using = (r: number) => sessions.filter((s) => tool(s, r) === field.value).map((s) => s.id).sort();
+  assert.deepEqual(listed(), using(rounds));
+  await round(rounds + 1);
+  assert.notDeepEqual(using(rounds + 1), using(rounds));
+  assert.deepEqual(listed(), using(rounds + 1), "the sessions now using the tool searched for are listed");
+});
 
 test("the Team views redraw when a node changes, and not for other events", { timeout: 120000 }, async (t) => {
   const { app, host, p, round, stream } = await streaming(t);
