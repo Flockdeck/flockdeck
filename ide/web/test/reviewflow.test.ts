@@ -2,7 +2,7 @@
 // away, a long diff painted only where it is seen, the keyboard from change to
 // change, whitespace hidden, the merge card's conflicts, discarding a
 // session's work, and merging a worktree set at once.
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -450,6 +450,7 @@ test("a merge left in conflict offers its way out, and once aborted the session 
   await until(() => !!view.root.querySelector(".merge-conflicts"));
   // Its worktree is no place to resolve a merge stopped in the project folder.
   assert.equal(has(view.root, "Ask fix login to resolve them"), false);
+  assert.ok(isOff(button(view.root, "Merge...")), "a second merge is refused, as the host refuses it");
   await settled(() => button(view.root, "Abort merge...").click());
   await settled(() => button(view.root, "Abort merge").click());
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));

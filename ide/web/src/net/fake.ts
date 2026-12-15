@@ -512,6 +512,12 @@ export class FakeHost {
   }
 
   /** Stops an operation on stopOn: those files become the project's conflicts. */
+  /** A merge into the project folder is blocked while one is under way there, as the host blocks it. */
+  #underWay(merge: MergeState): MergeState {
+    if (merge.blocked || this.merging === undefined) return merge;
+    return { ...merge, blocked: `A merge is already under way in ${merge.into}; commit it or abort it first.` };
+  }
+
   #stop(projectId: string) {
     const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
     this.changes.set(projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
@@ -1686,7 +1692,7 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview": {
-        const merge = this.merges[p.checkout] ?? this.merge;
+        const merge = this.#underWay(this.merges[p.checkout] ?? this.merge);
         if (p.summary) return { ...merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
@@ -1723,7 +1729,7 @@ export class FakeHost {
         return { comments: this.comments.filter((x) => x.checkout === checkout).map(({ checkout: _, ...c }) => c) };
       }
       case "vcs.merge": {
-        const merge = this.merges[p.checkout] ?? this.merge;
+        const merge = this.#underWay(this.merges[p.checkout] ?? this.merge);
         if (p.commit !== merge.commit || p.intoCommit !== merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (merge.blocked) throw new HostError("conflict", merge.blocked);
         if (this.stopOn.length > 0) {
