@@ -11,7 +11,9 @@ import { raiseText } from "../../devices/trouble.ts";
 import { cardLine, roster, usageLine } from "./groups.ts";
 import { useCurrent, useStore } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
-import type { Session } from "../../../../proto/ts/proto.ts";
+import type { Session, StatusResult } from "../../../../proto/ts/proto.ts";
+import { operationText, underWay } from "../../gitlog/ops.ts";
+import { plural, visible } from "../../app/text.ts";
 import { clashText, sessionClashes } from "../../trees/clashes.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
@@ -20,6 +22,19 @@ import { RemoteContext } from "../../devices/Remote.tsx";
 import { offerPutOff } from "./offer.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { MoveBackNotice } from "../../limits/MoveBackNotice.tsx";
+
+/**
+ * The merge, rebase or other operation stopped in the folder shown, said
+ * above the sessions with where it is resolved; undefined when none is.
+ */
+export function underWayText(s: StatusResult | undefined, watchOnly: boolean): { title: string; line: string } | undefined {
+  const op = s && underWay(s);
+  if (!s || !op || op === "bisect") return undefined;
+  const title = `${operationText(op, "").title} on ${visible(s.checkout.branch) || "a detached HEAD"}`;
+  const left = s.changes.filter((c) => c.conflict).length;
+  if (watchOnly) return { title, line: `${left ? `${plural(left, "file")} in conflict. ` : ""}An Owner device can resolve it, or you can at the machine.` };
+  return { title, line: left ? `${plural(left, "file")} in conflict: resolve or abort in Review.` : "No conflicts are left: finish it in Review." };
+}
 
 interface RowHandlers {
   open(e: MouseEvent, id: string): void;
@@ -62,9 +77,10 @@ function useOffer(load: boolean): Offer | undefined {
   return offer;
 }
 
-export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void }) {
+export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[]) => void; onStart: () => void; onTeam: () => void; onReview?: () => void }) {
   const app = useApp();
-  const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
+  const { sessions, projects = [], usage, requests, status } = useAppPick("sessions", "projects", "usage", "requests", "conn", "status");
+  const stopped = underWayText(typeof status === "object" ? status : undefined, app.watchOnly);
   const [only, setOnly] = useState<string>();
   const [query, setQuery] = useState("");
   const forecast = useStore(app.forecast.store);
@@ -107,6 +123,15 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
     <>
       {PushOffer && machine && <PushOffer machine={machine} />}
       <MoveBackNotice sessions={sessions} />
+      {stopped && (
+        <button type="button" class="phone-row" onClick={p.onReview}>
+          <span class="phone-row-text">
+            <b>{stopped.title}</b>
+            <span class="muted">{stopped.line}</span>
+          </span>
+          <span aria-hidden="true">›</span>
+        </button>
+      )}
       {projects.length > 1 && (
         <div class="phone-filter" role="group" aria-label="Project">
           {[{ id: undefined, name: "All" }, ...projects].map((x) => (
