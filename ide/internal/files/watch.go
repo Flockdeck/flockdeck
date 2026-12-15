@@ -81,6 +81,9 @@ type Watcher struct {
 	polling sync.Mutex
 	mu      sync.Mutex
 	trees   map[proto.CheckoutParams]*watched
+	// held wakes Run when a client holds a checkout. With none held there is
+	// nothing to poll, and Run sleeps until then rather than every second.
+	held chan struct{}
 
 	// now and after are Run's clock; a test gives it its own.
 	now   func() time.Time
@@ -89,7 +92,7 @@ type Watcher struct {
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, now: time.Now, after: time.After}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, held: make(chan struct{}, 1), now: time.Now, after: time.After}
 }
 
 // Watch starts watching a checkout's top folder for a client, until held
@@ -104,6 +107,10 @@ func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context
 	}
 	t.holders++
 	w.mu.Unlock()
+	select {
+	case w.held <- struct{}{}:
+	default:
+	}
 	context.AfterFunc(held, func() {
 		w.mu.Lock()
 		t.holders--
@@ -394,6 +401,13 @@ func (w *Watcher) Run(ctx context.Context) {
 	var p pace
 	wait := pollEvery
 	for {
+		if !w.anyHeld() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-w.held:
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -403,6 +417,18 @@ func (w *Watcher) Run(ctx context.Context) {
 		w.Poll()
 		wait = p.next(w.now().Sub(start))
 	}
+}
+
+// anyHeld says whether a client holds a checkout.
+func (w *Watcher) anyHeld() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, t := range w.trees {
+		if t.holders > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // maxPollWait is the longest a poll waits for the one before it to be slow.

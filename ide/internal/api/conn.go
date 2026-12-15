@@ -144,6 +144,9 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 		streams: map[uint32]*Stream{},
 	}
 	s.mu.Lock()
+	if len(s.conns) == 0 {
+		close(s.present)
+	}
 	s.conns[c] = struct{}{}
 	s.mu.Unlock()
 
@@ -184,6 +187,9 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 	_ = t.Close()
 	s.mu.Lock()
 	delete(s.conns, c)
+	if len(s.conns) == 0 {
+		s.present = make(chan struct{})
+	}
 	s.mu.Unlock()
 	c.mu.Lock()
 	streams := make([]*Stream, 0, len(c.streams))
