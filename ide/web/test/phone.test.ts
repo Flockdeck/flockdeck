@@ -237,7 +237,8 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   assert.equal(said(), "2 of 2");
   assert.deepEqual(term.finds, [["orchard", true], ["orchard", true], ["orchard", false]]);
   await typeInto(field, "quince");
-  assert.equal(said(), "No matches");
+  // It says how far back it looked: the lines the terminal keeps.
+  assert.equal(said(), "No matches in the last 10,000 lines");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
   assert.equal(root.querySelector(".phone-find"), null);
@@ -1264,4 +1265,12 @@ test("the phone's text search says when the host stopped at its most results, as
   await until(() => view.root.querySelectorAll(".phone-hits .phone-result").length === 500);
   assert.equal(capText, "More than 500 results. Narrow the search.");
   assert.ok(view.root.textContent!.includes(capText));
+});
+
+test("a find in a terminal past the search's limit says there are more, not an index of 0", async () => {
+  const { matchText } = await import("../src/term/held.ts");
+  assert.equal(matchText("a", [-1, 1000], 10000), "More than 1,000 matches. Narrow the search.");
+  assert.equal(matchText("a", [4, 9], 10000), "5 of 9");
+  assert.equal(matchText("a", [-1, 0], 5000), "No matches in the last 5,000 lines");
+  assert.equal(matchText("", [0, 3], 10000), "");
 });
