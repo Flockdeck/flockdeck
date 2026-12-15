@@ -27,6 +27,7 @@ import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, typ
 import { useMask, useModes } from "./mask.ts";
 import { useFileNames } from "./names.ts";
 import { goToLine } from "./open.ts";
+import { scopeText } from "./scope.ts";
 import { MaskField } from "./MaskField.tsx";
 import { ModeBoxes } from "./ModeBoxes.tsx";
 import { useStore } from "../app/store.ts";
@@ -238,7 +239,7 @@ export function SearchPane() {
 
 function Search({ docked }: { docked: boolean }) {
   const app = useApp();
-  const picked = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "panes", "dockActive");
+  const picked = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "panes", "dockActive", "repos", "projects");
   const { projectId, checkout, sessions = [], conn } = picked;
   // The pane is not opened with a search: the popup's request is the popup's.
   const command = docked ? undefined : picked.command;
@@ -474,6 +475,7 @@ function Search({ docked }: { docked: boolean }) {
           </>
         )}
       </div>
+      {text && <p class="muted command-scope">{scopeText(app.project, checkout, sessions, app.state.repos)}</p>}
       {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
       <Announce text={note ?? `${found ?? plural(list.length, "result")}.`} />
       {note && <Placeholder>{note}</Placeholder>}

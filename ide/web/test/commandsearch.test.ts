@@ -50,6 +50,8 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
       box.click();
     });
 
+  // It says where it looks, and what it leaves out.
+  assert.equal(root.querySelector(".command-scope")?.textContent, "In orchard. Files git ignores, binary files and links are not searched.");
   await type("run");
   await until(() => rows().length === 2);
   assert.deepEqual([...root.querySelectorAll(".command-match")].map((m) => m.textContent), ["run", "run"], "each row marks what matched");

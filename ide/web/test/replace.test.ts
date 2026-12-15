@@ -150,3 +150,25 @@ test("a replace writes where its preview was made, though the window moved to an
   await until(() => /Put back 1 file\./.test(view.root.textContent!));
   assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old\n");
 });
+
+test("Replace in files says where it looks: the project, or a session's worktree, and what it leaves out", { timeout: 20000 }, async (t) => {
+  const { scopeText, leftOut } = await import("../src/search/scope.ts");
+  const project = { name: "orchard" };
+  assert.equal(scopeText(project, "", [], undefined), `In orchard. ${leftOut}`);
+  const repos = [{ path: "api" }, { path: "web" }] as unknown as Parameters<typeof scopeText>[3];
+  assert.equal(scopeText(project, "", [], repos), `In orchard, all 2 repositories. ${leftOut}`);
+  assert.equal(scopeText(project, "/work/orchard-moves", [{ name: "Moves", checkout: "/work/orchard-moves" }], undefined), `In the worktree orchard-moves, where Moves works, not the project folder. ${leftOut}`);
+
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
+  host.addSession(p.id, "Moves", { checkout: "/work/orchard-moves" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  await until(() => (app.state.sessions?.length ?? 0) > 0);
+  app.setCheckout("/work/orchard-moves");
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelector(".replace-scope")?.textContent === `In the worktree orchard-moves, where Moves works, not the project folder. ${leftOut}`);
+});
