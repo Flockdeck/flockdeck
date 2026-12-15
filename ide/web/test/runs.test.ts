@@ -114,6 +114,24 @@ test("a configuration's env file and variables are edited in its dialog and show
   await until(() => view.root.textContent!.includes("env file .env, 2 variables"));
 });
 
+test("an edited configuration can be saved as a new one, leaving the one edited as it was", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.desk.runs.save({ id: "", name: "Serve", command: "go run .", env: [{ name: "PORT", value: "8080" }] });
+  const view = await mount(h(App.Provider, { value: app }, [h(RunsTab, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Edit").click());
+  const d = dialog(view.root);
+  await settled(() => typeIn(field(d, "Command"), "go run . -verbose"));
+  await settled(() => button(d, "Save as new").click());
+  await until(() => host.runs.get(p.id)!.length === 2);
+  const [old, made] = host.runs.get(p.id)!;
+  assert.deepEqual([old!.name, old!.command], ["Serve", "go run ."]);
+  // Not renamed, it is named a copy; its variables come with it.
+  assert.deepEqual([made!.name, made!.command, made!.env], ["Serve copy", "go run . -verbose", [{ name: "PORT", value: "8080" }]]);
+  assert.notEqual(made!.id, old!.id);
+});
+
 test("a watching device sees the names, and neither the commands nor a way to run them", async (t) => {
   const { host, p, t: transport, done } = await fakeDesk();
   t.after(done);
