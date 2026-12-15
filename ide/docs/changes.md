@@ -24,6 +24,15 @@ Views:
   empty filters offer Clear filter or Show all sessions.
 - "Retry" is now "Try again" everywhere.
 
+Undo:
+
+- Deleting a file offers Undo from local history; the question no
+  longer says only committed files can be restored.
+- Deleting a branch offers Undo, and a merged branch no longer asks.
+- A reset offers Undo, which moves the branch back.
+- Dropping a stash, deleting a shelf and revoking a device say plainly
+  that they cannot be undone.
+
 Accessibility:
 
 - Closing a tab with Delete leaves the focus on the next tab.
