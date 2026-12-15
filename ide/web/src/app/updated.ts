@@ -29,3 +29,22 @@ export async function pageUpdated(page: () => Promise<string> = servedPage, runn
     return false;
   }
 }
+
+/**
+ * A check, to run when the window is shown again, that offers a reload once a
+ * new version is out: say shows the notice, whose button runs reload. It
+ * never reloads by itself, as someone may be typing. It offers once a page.
+ */
+export function offerReload(
+  say: (text: string, action: { label: string; run: () => void }) => void,
+  reload: () => void = () => location.reload(),
+  updated: () => Promise<boolean> = pageUpdated,
+): () => Promise<void> {
+  let offered = false;
+  return async () => {
+    if (offered) return;
+    offered = true;
+    if (await updated()) say("Flockdeck was updated since this page opened. Reload to use the new version.", { label: "Reload", run: reload });
+    else offered = false;
+  };
+}
