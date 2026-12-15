@@ -4,6 +4,7 @@ package proctree
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -24,7 +25,10 @@ func alive(pid int) bool {
 	}
 	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
-		return true
+		// macOS has no /proc. A child ended while its parent runs is a zombie
+		// until the parent waits, which the test's parent never does.
+		out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		return err != nil || !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 	}
 	stat := string(raw)
 	state := strings.TrimSpace(stat[strings.LastIndexByte(stat, ')')+1:])
