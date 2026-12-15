@@ -14,7 +14,7 @@ import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
-import { cleanPastes, inputChunks } from "./paste.ts";
+import { cleanPastes, inputSender } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
 import { reducedMotion } from "../app/motion.ts";
@@ -201,12 +201,15 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     tellElsewhere();
   });
 
+  const input = inputSender(
+    (data) => app.transport.call("term.input", { id, data }),
+    (e) => fail(errorText(e, app.machine)),
+  );
   term.onData((data) => {
     // xterm answers the queries in the replayed output; those are old.
     if (replay.replaying || app.readOnly) return;
     takeSize();
-    // A large paste goes in pieces, sent in order now: the host takes them in the order sent.
-    for (const part of inputChunks(data)) void app.transport.call("term.input", { id, data: part }).catch((e: unknown) => fail(errorText(e, app.machine)));
+    input(data);
   });
 
   let settings = app.state.settings;

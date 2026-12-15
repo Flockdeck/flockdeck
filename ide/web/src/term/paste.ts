@@ -2,6 +2,7 @@
 // characters through, so copied text holding ESC[201~ would end the paste
 // early and what followed would reach the program as keys.
 import type { Terminal as Xterm } from "@xterm/xterm";
+import { HostError } from "../net/transport.ts";
 
 /**
  * Text as a paste carries it: each line break is Enter, and every other
@@ -34,6 +35,60 @@ export function inputChunks(data: string, size = inputChunk): string[] {
     at = end;
   }
   return out;
+}
+
+/** How often a piece the host refused as too much is sent again, and for how long. */
+export const inputRetry = { every: 100, for: 30_000 };
+
+/**
+ * A terminal's sender of input. Input of one piece goes at once, as typing
+ * does. Larger input goes a piece at a time, each once the host has taken the
+ * one before, and input after it waits behind it. The host holds at most
+ * 1 MB that the program has not read and refuses more: pieces sent all at
+ * once could be refused in the middle and taken again after, and the program
+ * would read the paste with a hole in it. A piece refused as too much is sent
+ * again once the program may have read some; any other refusal drops what is
+ * left, so that nothing reaches the program out of its place.
+ */
+export function inputSender(
+  send: (data: string) => Promise<unknown>,
+  fail: (e: unknown) => void,
+  wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+): (data: string) => void {
+  const queue: string[] = [];
+  let sending = false;
+  const taken = async (part: string) => {
+    for (const until = Date.now() + inputRetry.for; ; ) {
+      try {
+        return await send(part);
+      } catch (e) {
+        if (!(e instanceof HostError && e.code === "too_large") || Date.now() >= until) throw e;
+        await wait(inputRetry.every);
+      }
+    }
+  };
+  const run = async () => {
+    sending = true;
+    while (queue.length > 0) {
+      try {
+        await taken(queue[0]!);
+        queue.shift();
+      } catch (e) {
+        queue.length = 0;
+        fail(e);
+      }
+    }
+    sending = false;
+  };
+  return (data) => {
+    const parts = inputChunks(data);
+    if (!sending && parts.length <= 1) {
+      send(data).catch(fail);
+      return;
+    }
+    queue.push(...parts);
+    if (!sending) void run();
+  };
 }
 
 /**
