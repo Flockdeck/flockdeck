@@ -142,6 +142,18 @@ interface TextSearch {
 /** error: why it failed, as thrown; a view says it with errorText. */
 export type SearchState = "running" | "done" | { error: unknown };
 
+/** What a text search says once the host stopped at its most results. */
+export const capText = `More than ${MaxSearchResults} results. Narrow the search.`;
+/** Whether a text search's hits reached the host's cap. */
+export const capped = (hits: readonly SearchHit[]) => hits.length >= MaxSearchResults;
+
+/** A text search's hits by file, each file once in the order first found, its hits by line. */
+export function byFile(hits: readonly SearchHit[]): { path: string; hits: SearchHit[] }[] {
+  const files = new Map<string, SearchHit[]>();
+  for (const h of hits) files.set(h.path, [...(files.get(h.path) ?? []), h]);
+  return [...files].map(([path, list]) => ({ path, hits: list.sort((a, b) => a.line - b.line || a.col - b.col) }));
+}
+
 /** Searches the text of a checkout's files. */
 export const textSearch = (transport: Transport, params: SearchParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
   jsonLines(transport, () => transport.call("files.search", params), MaxSearchResults, update);

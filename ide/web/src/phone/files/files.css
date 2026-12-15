@@ -74,3 +74,16 @@
 .phone-histories .change-path {
   min-height: var(--target-phone);
 }
+.phone-search-scope {
+  margin: 0;
+  font-size: var(--fs-label);
+}
+.phone-hits-file {
+  margin: 0;
+  padding: var(--s-8) var(--s-12) var(--s-4);
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.phone-hits .phone-result {
+  padding-left: var(--s-24);
+}

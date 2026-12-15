@@ -1229,3 +1229,39 @@ test("the phone reads git's status again after a change only while Review is ope
   await settled(() => button(view.root, "Sessions").click());
   assert.equal(await write(3), 0, "back on the list");
 });
+
+test("the phone's text search says where it looks, lists each file once with its match count, and a match opens its file at its line", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "run\nx\nrun again\n", "b.ts": "and run\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const opened: [string, number | undefined][] = [];
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "run", onQuery: () => {}, onOpen: (path, line) => opened.push([path, line]) })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-hits").length === 2);
+  assert.equal(view.root.querySelector(".phone-search-scope")?.textContent, "In orchard. Files git ignores, binary files and links are not searched.");
+  const files = [...view.root.querySelectorAll(".phone-hits")].map((s) => [s.querySelector("h3")!.textContent, [...s.querySelectorAll(".phone-result")].map((b) => b.getAttribute("aria-label"))]);
+  assert.deepEqual(files, [
+    ["a.ts 2 matches", ["Line 1: run", "Line 3: run again"]],
+    ["b.ts 1 match", ["Line 1: and run"]],
+  ]);
+  await settled(() => view.root.querySelectorAll<HTMLButtonElement>(".phone-hits .phone-result")[1]!.click());
+  assert.deepEqual(opened, [["a.ts", 3]]);
+});
+
+test("the phone's text search says when the host stopped at its most results, as the desk does", { timeout: 20000 }, async (t) => {
+  const { capText } = await import("../src/search/search.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "run\n".repeat(600) });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "run", onQuery: () => {}, onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-hits .phone-result").length === 500);
+  assert.equal(capText, "More than 500 results. Narrow the search.");
+  assert.ok(view.root.textContent!.includes(capText));
+});
