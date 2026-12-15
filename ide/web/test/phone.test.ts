@@ -547,6 +547,13 @@ test("on the phone every row, tab, key and button is 44 px to the finger", () =>
   assert.match(readWebFile("src/phone/app/phone.css"), /--phone-tab-height: (4[4-9]|[5-9]\d)px/);
 });
 
+test("a session's cards sit at the bottom of the screen, where a thumb reaches Allow on a tall phone", () => {
+  const rule = ruleOf("src/phone/cards/cards.css", ".phone-body > .cards");
+  assert.match(rule, /flex: 1 0 auto/, "it fills the screen's height when it is short");
+  assert.match(rule, /justify-content: flex-end/, "and its cards go to the bottom of it");
+  assert.match(ruleOf("src/phone/app/phone.css", ".phone-body"), /flex-direction: column/, "the screen it grows in is a column");
+});
+
 test("on a touch screen the full IDE's targets are 44 px, and the bars that hold them grow to fit", () => {
   // The rules for a finger, in each file: what the pointer: coarse block holds.
   const coarse = (path: string) => {

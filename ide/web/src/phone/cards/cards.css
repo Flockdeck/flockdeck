@@ -1,3 +1,9 @@
+/* The cards sit at the bottom of the screen, in reach of the thumb that
+   answers them; more than a screen of them scrolls as before. */
+.phone-body > .cards {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+}
 .cards .req {
   display: flex;
   flex-direction: column;
