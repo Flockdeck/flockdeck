@@ -87,7 +87,7 @@ test("lines added above a breakpoint move it, and the host is told", { timeout: 
 test("a watching window has no breakpoints and offers no debugging", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t, "watch");
   const { view } = await openFile(t, app);
-  assert.equal(view.root.querySelector(".cm-breakpoints"), null);
+  assert.ok(view.root.querySelector(".cm-breakpoints") === null);
   assert.equal(app.desk.debug.store.get().status, undefined);
 });
 
@@ -189,7 +189,7 @@ test("a variable of the stopped program is set from its pencil or F2, and a call
     await settled(() => [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Set")!.click());
   };
   // A scope is not set; a variable in it is.
-  assert.equal(view.root.querySelector('[aria-label="Set Locals"]'), null);
+  assert.ok(view.root.querySelector('[aria-label="Set Locals"]') === null);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Set n"]')!.click());
   assert.match(dialog()!.textContent!, /Set n/);
   await answer("call f()");
@@ -426,7 +426,7 @@ test("Evaluate reads an expression in the frame shown, and Alt+F8 fills it", { t
   await until(() => !!box());
   await settled(() => app.desk.debug.askEvaluate(" items "));
   assert.equal(box()!.value, "items");
-  assert.equal(document.activeElement, box());
+  assert.ok(document.activeElement === box());
   await settled(() => box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const result = () => view.root.querySelector('[aria-label="Result"]')?.textContent ?? "";
   await until(() => result().includes("[]int len: 250"));

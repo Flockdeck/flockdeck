@@ -36,8 +36,8 @@ test("the fold markers and the sticky lines follow their settings", { timeout: 2
   assert.ok(view.root.querySelector(".cm-foldGutter"), "no fold markers by default");
   assert.ok(view.root.querySelector(".cm-sticky"), "no sticky lines by default");
   await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false, stickyLines: false } }));
-  assert.equal(view.root.querySelector(".cm-foldGutter"), null, "the fold markers stayed after they were turned off");
-  assert.equal(view.root.querySelector(".cm-sticky"), null, "the sticky lines stayed after they were turned off");
+  assert.ok(view.root.querySelector(".cm-foldGutter") === null, "the fold markers stayed after they were turned off");
+  assert.ok(view.root.querySelector(".cm-sticky") === null, "the sticky lines stayed after they were turned off");
 });
 
 test("Reformat code makes the server's edits in the buffer and leaves it unsaved", { timeout: 20000 }, async (t) => {
@@ -152,7 +152,7 @@ test("a rename where there is nothing to rename says so and asks nothing", { tim
   await settled(() => editor.dispatch({ selection: { anchor: 15 } }));
   await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "F6", code: "F6", shiftKey: true })));
   await settled();
-  assert.equal(view.root.querySelector("[role=dialog]"), null);
+  assert.ok(view.root.querySelector("[role=dialog]") === null);
   assert.equal(app.state.dialog, undefined);
   assert.match(app.state.toast?.text ?? "", /nothing here to rename/);
 });

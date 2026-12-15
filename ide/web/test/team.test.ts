@@ -357,7 +357,7 @@ test("a helper is written to from Team without opening its session, and an ended
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
   assert.equal(app.activeTab(), undefined, "no session was opened");
   await pick("gone");
-  assert.equal(view.root.querySelector(".team-message"), null);
+  assert.ok(view.root.querySelector(".team-message") === null);
 });
 
 test("on the phone a helper's row opens to a message box and End session, and a Watch device has neither", { timeout: 20000 }, async (t) => {
@@ -396,7 +396,7 @@ test("a Watch device's phone team has no message box and no End", { timeout: 200
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".phone-row").length === 2);
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
-  assert.equal(view.root.querySelector(".team-message"), null);
+  assert.ok(view.root.querySelector(".team-message") === null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "End session..."));
 });
 
@@ -414,7 +414,7 @@ test("on the phone a screen reader hears who started each helper, which the eye 
   const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === name);
   await until(() => !!row("api"));
   assert.equal(row("api")!.querySelector(".sr")?.textContent, "started by Lead");
-  assert.equal(row("Lead")!.querySelector(".sr"), null, "the session at the top was started by no one");
+  assert.ok(row("Lead")!.querySelector(".sr") === null, "the session at the top was started by no one");
 });
 
 test("a session at its limit of helpers says which finished ones to end to start another", () => {

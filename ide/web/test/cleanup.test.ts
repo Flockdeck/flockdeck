@@ -170,5 +170,5 @@ test("when the worktree cannot be removed after a merge, the card says both, and
   host.failing.add("vcs.worktrees.remove");
   await settled(() => button(view.root, "Merge").click());
   await until(() => /Merged as \w+\. The worktree was not removed\. The machine is busy\./.test(view.root.textContent!));
-  assert.equal(view.root.querySelector(".dialog"), null, "the merge is done, so its dialog goes");
+  assert.ok(view.root.querySelector(".dialog") === null, "the merge is done, so its dialog goes");
 });

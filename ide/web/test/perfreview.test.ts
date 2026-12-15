@@ -170,7 +170,7 @@ test("Alt+Shift+Down steps through a long review's comments, drawing a file not 
   const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout }), h(Announcer, {})]));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector('[data-comment="near"]'), 60000);
-  assert.equal(view.root.querySelector('[data-comment="far"]'), null, "its file is not drawn yet");
+  assert.ok(view.root.querySelector('[data-comment="far"]') === null, "its file is not drawn yet");
   assert.match(view.root.querySelector(".comments-bar")!.textContent!, /2 comments/);
   const rows = view.root.querySelector<HTMLElement>(".diff-rows")!;
   const press = () => rows.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, shiftKey: true, bubbles: true }));

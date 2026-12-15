@@ -421,7 +421,7 @@ test("Ctrl+Alt+Q shows the documentation at the caret until it moves", { timeout
   await until(() => !!view.root.querySelector(".cm-tooltip.lsp-card"));
   assert.equal(view.root.querySelector(".cm-tooltip.lsp-card pre")!.textContent, "const oops: never");
   await settled(() => editor.dispatch({ selection: { anchor: 0 } }));
-  assert.equal(view.root.querySelector(".cm-tooltip.lsp-card"), null);
+  assert.ok(view.root.querySelector(".cm-tooltip.lsp-card") === null);
 });
 
 test("typing in a long plain file places the caret without reading every line again, and a stray line ending typed is still counted", () => {

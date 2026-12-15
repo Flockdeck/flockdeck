@@ -212,7 +212,7 @@ test("the Bookmarks view lists the bookmarks by file and line, goes to one, and 
   assert.deepEqual(rows().map((r) => r.tabIndex), [0, -1]);
   rows()[0]!.focus();
   await settled(() => rows()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
-  assert.equal(document.activeElement, rows()[1]);
+  assert.ok(document.activeElement === rows()[1]);
   await settled(() => rows()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
   assert.deepEqual(groups(), [["b.txt", ["line 1uno"]]]);
 });

@@ -70,7 +70,7 @@ test("a branch picked in the popup is checked out, and a remote one as a trackin
   assert.equal(button(dialog(view.root), "idea").getAttribute("aria-pressed"), "true");
   await settled(() => button(dialog(view.root), "Check out").click());
   assert.deepEqual(sent(host, "vcs.switch").map((p) => [p.branch, p.remote]), [["idea", undefined]]);
-  assert.equal(view.root.querySelector(".branch-list"), null, "the popup closed");
+  assert.ok(view.root.querySelector(".branch-list") === null, "the popup closed");
 
   await openBranches(view);
   await settled(() => button(dialog(view.root), "origin/feature").click());
@@ -135,9 +135,9 @@ test("in Compare branches, the second picker takes the focus once the first bran
   t.after(() => pane.unmount());
   await until(() => pane.root.querySelectorAll("select").length === 2);
   const selects = () => [...pane.root.querySelectorAll("select")];
-  assert.equal(document.activeElement, selects()[0]);
+  assert.ok(document.activeElement === selects()[0]);
   await settled(() => render(h("div", null, draw({ kind: "compareBranches", checkout: "", a: "main" })), pane.root));
-  assert.equal(document.activeElement, selects()[1]);
+  assert.ok(document.activeElement === selects()[1]);
 });
 
 test("a branch is made from a commit in the git log, and a cherry-pick that stops opens its conflict", { timeout: 20000 }, async (t) => {
@@ -432,7 +432,7 @@ test("a pull that cannot fast-forward asks merge or rebase, keeps it for the pro
   assert.deepEqual(sent(host, "projects.setPullMode").map((p) => p.mode), ["rebase"], "kept on the host, not in this browser");
   await settled(() => button(view.root, "Pull").click());
   assert.equal(sent(host, "vcs.pull").at(-1)!.mode, undefined, "the host uses the kept mode");
-  assert.equal(view.root.querySelector('[role="dialog"]'), null, "asked once, then kept");
+  assert.ok(view.root.querySelector('[role="dialog"]') === null, "asked once, then kept");
 
   await settled(() => button(view.root, "Ask again").click());
   assert.ok(!view.root.textContent!.includes("Pull rebases here."));
@@ -530,7 +530,7 @@ test("changes are stashed with a message and brought back from the Stashes tab",
 
 test("a Watch device is offered no branch, stash or cherry-pick actions", { timeout: 20000 }, async (t) => {
   const { app, view } = await setup(t, "watch");
-  assert.equal(view.root.querySelector('[aria-label^="Branches"]'), null);
+  assert.ok(view.root.querySelector('[aria-label^="Branches"]') === null);
   assert.ok(!view.root.textContent!.includes("Stash"));
   const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
   t.after(() => log.unmount());

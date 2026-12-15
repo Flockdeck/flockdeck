@@ -191,7 +191,7 @@ test("a local model is downloaded only on a click, and the page follows the down
   assert.equal(region.textContent, "Downloading the model");
   await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 3 * 2 ** 30, total: 8 * 2 ** 30 }));
   await until(() => view.root.textContent!.includes("3.0 GB of 8.0 GB"));
-  assert.equal(view.root.querySelector(".provider-status [role=status]"), region);
+  assert.ok(view.root.querySelector(".provider-status [role=status]") === region);
   assert.equal(region.textContent, "Downloading the model");
   // A download that fails leaves Download model the next step, as before it.
   await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "pull_failed", reason: "The download of qwen3:30b failed: disk full." }));

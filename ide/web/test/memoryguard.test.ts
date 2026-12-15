@@ -36,7 +36,7 @@ for (const where of ["desk", "phone"] as const) {
     await until(() => !!view.root.querySelector(".confirm-text"));
     assert.equal(view.root.querySelector(".confirm-text")!.textContent, said);
     await settled(() => button(view.root, "Cancel").click());
-    assert.equal(view.root.querySelector(".confirm-text"), null);
+    assert.ok(view.root.querySelector(".confirm-text") === null);
     assert.equal(host.sessions.length, 0, "Cancel starts nothing");
 
     await settled(() => start().click());

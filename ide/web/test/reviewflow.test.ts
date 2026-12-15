@@ -439,7 +439,7 @@ test("a merge left in conflict offers its way out and the session that can redo 
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));
   assert.deepEqual(host.calls.find((c) => c.method === "vcs.abort")!.params, { projectId: p.id, checkout: "" });
   await until(() => view.root.textContent!.includes("The merge was aborted."));
-  assert.equal(view.root.querySelector(".merge-conflicts"), null, "nothing is left in conflict");
+  assert.ok(view.root.querySelector(".merge-conflicts") === null, "nothing is left in conflict");
 });
 
 test("the review diff can hide whitespace changes: the host leaves them out, undo goes, and the choice is kept", { timeout: 20000 }, async (t) => {

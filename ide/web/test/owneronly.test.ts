@@ -65,5 +65,5 @@ test("the Projects tab offers a Watch device no Open, Rename or Close", { timeou
   const watch = await screen(t, "watch", () => h(ProjectsTab, {}));
   await until(() => /orchard/.test(watch.root.textContent!));
   for (const label of ["Open", "Rename", "Close"]) assert.ok(!watch.labels().includes(label), `a Watch device is offered ${label}`);
-  assert.equal(watch.root.querySelector("input"), null);
+  assert.ok(watch.root.querySelector("input") === null);
 });

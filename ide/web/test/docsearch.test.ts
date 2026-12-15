@@ -57,13 +57,13 @@ test("the docs search shows itself, and / goes to it except where text is being 
   const p = await page();
   assert.equal(p.box.hidden, false, "the script shows the box it can work");
   const slash = p.key(p.document.querySelector("p")!, "/");
-  assert.equal(p.document.activeElement, p.input);
+  assert.ok(p.document.activeElement === p.input);
   assert.ok(slash.defaultPrevented, "the / is not typed into the box");
   p.input.blur();
   const area = p.document.querySelector("textarea")!;
   area.focus();
   const typed = p.key(area, "/");
-  assert.equal(p.document.activeElement, area, "a / typed in a text box stays there");
+  assert.ok(p.document.activeElement === area, "a / typed in a text box stays there");
   assert.ok(!typed.defaultPrevented);
 });
 
@@ -127,7 +127,7 @@ test("the docs search moves through its results with the arrows, opens one with 
   p.key(p.input, "Escape");
   assert.equal(p.input.value, "", "the second empties the box");
   p.key(p.input, "Escape");
-  assert.notEqual(p.document.activeElement, p.input, "the third leaves it");
+  assert.ok(p.document.activeElement !== p.input, "the third leaves it");
 });
 
 test("the docs search tries the index again after a failed fetch", async () => {

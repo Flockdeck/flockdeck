@@ -18,14 +18,18 @@ const web = fileURLToPath(new URL("..", import.meta.url));
 const out = join(web, ".test-out");
 const require = createRequire(import.meta.url);
 const tsc = join(dirname(require.resolve("typescript/package.json")), "bin", "tsc");
-const run = (args) => execFileSync(process.execPath, args, { cwd: web, stdio: "inherit" });
+const run = (args, env = process.env) => execFileSync(process.execPath, args, { cwd: web, stdio: "inherit", env });
+// Each test process may use at most this much heap, so one that runs away
+// fails instead of taking the machine's memory: a failed assert.equal on a
+// DOM node once grew one past 20 GB. The test runner's children inherit it.
+const capped = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=2048`.trim() };
 const cores = Number(process.env.TEST_CONCURRENCY) || availableParallelism();
 // Both groups run even if the first fails, so one run shows every failure.
 let failed = false;
 const test = (files, concurrency) => {
   try {
     // Stylesheets that components import load as empty modules (css-stub.mjs).
-    run(["--import", "./scripts/css-stub.mjs", "--test", `--test-concurrency=${concurrency}`, ...process.argv.slice(2), ...files]);
+    run(["--import", "./scripts/css-stub.mjs", "--test", `--test-concurrency=${concurrency}`, ...process.argv.slice(2), ...files], capped);
   } catch (error) {
     if (error.status === undefined) throw error;
     failed = true;

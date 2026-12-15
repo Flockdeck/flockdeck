@@ -136,7 +136,7 @@ test("History lists the earlier runs, each with what failed newly, what was fixe
   assert.match(newest!, /Slowest: TestSlow 1\.20 s/);
   assert.doesNotMatch(before!, /Newly failing|Fixed/);
   await settled(() => history.click());
-  assert.equal(dock.root.querySelector(".tests-history"), null);
+  assert.ok(dock.root.querySelector(".tests-history") === null);
 });
 
 test("a run of the history is compared with the run before it of the same configuration only", () => {
@@ -230,7 +230,7 @@ test("a watching window has no run marks and no test runner", { timeout: 20000 }
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector(".cm-editor"));
-  assert.equal(view.root.querySelector(".cm-tests"), null);
+  assert.ok(view.root.querySelector(".cm-tests") === null);
   assert.equal(app.desk.tests.store.get().tree, undefined);
 });
 
