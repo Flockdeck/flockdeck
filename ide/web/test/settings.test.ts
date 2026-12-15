@@ -8,7 +8,7 @@ import { Help } from "../src/settings/Help.tsx";
 import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { isOff, mount, settled, until, window } from "./dom.ts";
 import { deskController } from "./deskapp.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
@@ -282,14 +282,14 @@ test("Start Flockdeck when you sign in is on by default, and only the host's com
   host.local = false;
   await settled(() => toggle()!.click());
   await until(() => !host.autostart && toggle()?.checked === false);
-  assert.equal(toggle()!.disabled, true);
+  assert.ok(isOff(toggle()!));
   assert.equal(toggle()!.parentElement!.title, turnOnAtComputer);
 
   host.local = true;
   const again = await mount(h(App.Provider, { value: app }, h(General, null)));
   t.after(() => again.unmount());
   const there = () => signIn(again.root);
-  await until(() => there()?.disabled === false);
+  await until(() => !!there() && !isOff(there()!));
   await settled(() => there()!.click());
   await until(() => host.autostart);
 });

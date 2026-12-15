@@ -185,7 +185,7 @@ test("the message box names the key that commits, and Amend says why it is off w
   assert.equal(box.getAttribute("aria-keyshortcuts"), "Control+Enter");
   const amend = [...view.root.querySelectorAll<HTMLLabelElement>("label.check")].find((l) => l.textContent === "Amend last commit")!;
   assert.equal(amend.title, "Nothing is committed yet");
-  assert.ok(amend.querySelector("input")!.disabled);
+  assert.ok(isOff(amend.querySelector("input")!));
 });
 
 test("Recent messages has a filter that narrows the messages, and Enter in it takes the first left", { timeout: 20000 }, async (t) => {

@@ -60,3 +60,20 @@ test("a select lists choices that share a group under its name, and the others o
   );
   assert.match(html, /<select[^>]*><option value>All<\/option><optgroup label="First"><option value="a">A<\/option><option value="b" selected>B<\/option><\/optgroup><optgroup label="Second"><option value="c">C<\/option><\/optgroup><\/select>/);
 });
+
+test("a switch or box that cannot be changed for a reason stays in the Tab order and reads why, and a click changes nothing", async (t) => {
+  const { mount, settled } = await import("./dom.ts");
+  const { Switch, Checkbox } = await import("../src/controls/Toggle.tsx");
+  for (const control of [Switch, Checkbox]) {
+    const changed: boolean[] = [];
+    const view = await mount(h(control, { label: "Allow pairing by email", checked: false, disabledReason: "Turn it on at the computer", onChange: (v: boolean) => changed.push(v) }));
+    t.after(() => view.unmount());
+    const input = view.root.querySelector<HTMLInputElement>("input")!;
+    assert.equal(input.disabled, false, "Tab reaches it");
+    assert.equal(input.getAttribute("aria-disabled"), "true");
+    assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Turn it on at the computer");
+    await settled(() => input.click());
+    assert.deepEqual(changed, []);
+    assert.equal(input.checked, false);
+  }
+});

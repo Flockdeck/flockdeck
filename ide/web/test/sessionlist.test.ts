@@ -702,12 +702,17 @@ test("Start session waits for an attached image to upload, so the session starts
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector("textarea"));
   const start = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start session")!;
+  // On the page before there is anything to say, so that its words are read out when they come.
+  const status = [...view.root.querySelectorAll('[role="status"]')].find((e) => e.textContent === "");
+  assert.ok(status, "an empty status region waits on the page");
   host.holding.add("sessions.attachImage");
   const picker = view.root.querySelector<HTMLInputElement>("input[type=file]")!;
   Object.defineProperty(picker, "files", { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" })] });
   await settled(() => picker.dispatchEvent(new Event("change", { bubbles: true })));
   await until(() => start().getAttribute("aria-disabled") === "true");
   assert.match(view.root.textContent!, /Waiting for the image to upload/);
+  assert.equal(status!.textContent, "Uploading...", "and the same region says so");
+  assert.ok(status!.isConnected);
   await settled(() => host.release());
   await until(() => start().getAttribute("aria-disabled") !== "true");
   await settled(() => start().click());

@@ -2,7 +2,7 @@
 import { Loading } from "../app/bits.tsx";
 import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
-import { Button, ErrorText } from "../controls/index.ts";
+import { Announce, Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -29,8 +29,9 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
         </Button>
       </Row>
       {making.error && <ErrorText as="p">{sentence(making.error)}</ErrorText>}
+      <Announce text={code && !reason ? `Join code made. It works once, until ${new Date(code.expiresAt).toLocaleTimeString()}.` : ""} />
       {code && !reason && (
-        <div class="settings-rows" role="status">
+        <div class="settings-rows">
           <p>
             Join code <code>{code.code}</code>, which works once. Expires at {new Date(code.expiresAt).toLocaleTimeString()}.
           </p>

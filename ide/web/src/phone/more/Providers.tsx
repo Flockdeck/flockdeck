@@ -3,7 +3,7 @@
 // preset, and the project's default. The same calls as the desk's settings.
 import { useState } from "preact/hooks";
 import type { Provider } from "../../../../proto/ts/proto.ts";
-import { Button, Dialog, ErrorText } from "../../controls/index.ts";
+import { Button, Dialog, ErrorText, Status } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { OwnerButton } from "../../app/owner.tsx";
@@ -77,7 +77,7 @@ export function Providers() {
         <Dialog key="provider" title={open.name} onCancel={() => setPicked(undefined)} actions={<Button onClick={() => setPicked(undefined)}>Close</Button>}>
           <p class="muted">{providerLine(open)}</p>
           <ProviderStatusLine provider={open} />
-          {tests.tested[open.id] && <p role="status">{tests.tested[open.id]}</p>}
+          <Status text={tests.tested[open.id]} />
           <div class="more-actions">
             <OwnerButton busyLabel={tests.busy === open.id ? "Testing..." : undefined} onClick={() => void tests.test(open)} label={`Test ${open.name}`}>
               Test

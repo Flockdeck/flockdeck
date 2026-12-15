@@ -5,7 +5,7 @@ import { Loading } from "../app/bits.tsx";
 import { useEffect, useState } from "preact/hooks";
 import { pollWhileShown } from "../app/reads.ts";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Input, Switch, ErrorText } from "../controls/index.ts";
+import { Banner, Button, Input, Switch, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
@@ -35,11 +35,7 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
         </Button>
       </Row>
       {opening.error && <ErrorText as="p">{sentence(opening.error)}</ErrorText>}
-      {note && (
-        <p class="muted" role="status">
-          {note}
-        </p>
-      )}
+      <Status class="muted" text={note} />
     </>
   );
 }
