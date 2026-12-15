@@ -7,7 +7,7 @@ import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { copyItem, useMenu } from "../app/bits.tsx";
+import { copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 import { raiseText } from "../devices/model.ts";
@@ -137,7 +137,17 @@ export function ProjectsTab() {
   const app = useApp();
   const { projects = [], sessions = [], projectId } = useAppPick("projects", "sessions", "projectId", "conn");
   const why = app.whyReadOnly;
-  const menu = useMenu();
+  const items = (x: (typeof projects)[number]): MenuItem[] => [
+    { label: "Open", run: () => app.switchProject(x.id) },
+    { label: "Rename...", owner: true, disabled: !!why, run: () => rename(x.id, x.name) },
+    { label: "Close", owner: true, disabled: !!why, run: () => void app.closeProject(x.id) },
+    copyItem("Copy path", x.root, (t) => app.say(t)),
+  ];
+  // The command box offers the menu of the project in hand.
+  const menu = useMenu(() => {
+    const x = projects.find((y) => y.id === menu.inHand());
+    return x && { what: x.name, items: items(x) };
+  });
   const rename = (id: string, name: string) =>
     app.store.set({ dialog: { kind: "rename", title: "Rename project", value: name, run: (n) => app.renameProject(id, n) } });
   return (
@@ -155,19 +165,13 @@ export function ProjectsTab() {
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody onFocusIn={menu.hold}>
           {projects.map((x) => (
             <tr
               key={x.id}
               class={x.id === projectId ? "is-current" : undefined}
-              onContextMenu={(e) =>
-                menu.open(e, [
-                  { label: "Open", run: () => app.switchProject(x.id) },
-                  { label: "Rename...", owner: true, disabled: !!why, run: () => rename(x.id, x.name) },
-                  { label: "Close", owner: true, disabled: !!why, run: () => void app.closeProject(x.id) },
-                  copyItem("Copy path", x.root, (t) => app.say(t)),
-                ])
-              }
+              data-menu-key={x.id}
+              onContextMenu={(e) => menu.open(e, items(x))}
             >
               <td>
                 <Button variant="link" onClick={() => app.switchProject(x.id)}>

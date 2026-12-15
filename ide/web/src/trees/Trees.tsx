@@ -2,6 +2,7 @@
 import type { Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
+import type { ViewMenu } from "../app/viewmenus.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
@@ -19,7 +20,9 @@ export function Trees() {
   const sessions = useSelect(app.store, (st) => (st.sessions ?? []).filter((s) => s.projectId === st.projectId));
   const action = useAction();
   const why = app.whyReadOnly;
-  const menu = useMenu();
+  // The command box offers the menu of the worktree in hand, once they are read.
+  let inHand: (() => ViewMenu | undefined) | undefined;
+  const menu = useMenu(() => inHand?.());
 
   // The worktrees and their forecast are the window's, read as they change.
   const trees = useTrees(app, projectId, sessions, (m) => action.setError(m));
@@ -36,6 +39,10 @@ export function Trees() {
   const openSession = (w: Worktree) => app.open({ kind: "newSession", checkout: checkoutOf(w) });
   const review = (w: Worktree) => (app.setCheckout(w.path), app.showReview(w.path));
   const changes = (w: Worktree) => (app.setCheckout(w.path), app.showTool("changes"));
+  inHand = () => {
+    const w = list.worktrees.find((x) => x.path === menu.inHand());
+    return w && { what: treeName(w), items: rowItems(w) };
+  };
   const rowItems = (w: Worktree): MenuItem[] => [
     ...(opensSession(w) ? [{ label: "Open session", owner: true, disabled: !!why, run: () => openSession(w) }] : []),
     ...(isBranch(w)
@@ -83,13 +90,13 @@ export function Trees() {
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody onFocusIn={menu.hold}>
           {list.worktrees.map((w) => {
             const mine = list.overlaps.filter((o) => o.a === w.path || o.b === w.path);
             const order = orderOf(list, w.path);
             const sharedFiles = sharedFilesText(overlaps, w.path);
             return (
-              <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
+              <tr key={w.path} data-menu-key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
                 <td title={visible(w.path)}>{treeName(w)}</td>
                 <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>

@@ -100,7 +100,12 @@ export function FileTree() {
   // What "Select for compare" picked, to compare the next file or folder with.
   const [comparing, setComparing] = useState<{ root: string; path: string; dir: boolean }>();
   const [dropAt, setDropAt] = useState<string>();
-  const menu = useMenu();
+  // The command box offers the menu of the row in hand, else the folder's.
+  const menu = useMenu(() => {
+    const key = menu.inHand();
+    const line = lines.find((l) => l.kind === "entry" && l.path === key);
+    return line?.kind === "entry" ? { what: visible(line.path), items: items(line.path, line.entry) } : { what: "Files", items: items("", undefined) };
+  });
   // Away from the machine a file can be taken as a download.
   const remote = useContext(RemoteContext);
   const project = app.project;
@@ -552,7 +557,7 @@ export function FileTree() {
           Projects
         </Button>
       </ToolHeader>
-      <div class="tool-body" role="tree" aria-label="Files" ref={tree} onContextMenu={(e) => menu.open(e, items("", undefined))}>
+      <div class="tool-body" role="tree" aria-label="Files" ref={tree} onFocusIn={menu.hold} onContextMenu={(e) => menu.open(e, items("", undefined))}>
         <div
           role="none"
           class={dropAt === "" ? "tree-drop" : undefined}
@@ -634,6 +639,7 @@ const FileLine = memo(function FileLine(p: {
     <div
       role="none"
       class={p.dropping ? "tree-drop" : undefined}
+      data-menu-key={p.path}
       draggable
       onContextMenu={(e) => p.on.current.menu(e, p.path, p.entry)}
       onDragStart={(e) => p.on.current.dragStart(e, p.path)}
