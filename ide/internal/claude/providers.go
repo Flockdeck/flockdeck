@@ -48,9 +48,17 @@ func (m *Manager) findProvider(id string) (provider.Provider, error) {
 
 var errNoProviders = &proto.Error{Code: proto.CodeInvalid, Message: "this Flockdeck has no providers"}
 
+// What a refusal the user can fix says to do once it is fixed, by what the
+// launch was for.
+const (
+	againStart = "start the session again"
+	againMove  = "move the session again"
+)
+
 // readyProvider makes the server of the provider with id ready for a launch.
-// A server that cannot be made ready refuses the launch with its reason.
-func (m *Manager) readyProvider(ctx context.Context, id string) (onProvider, error) {
+// A server that cannot be made ready refuses the launch with its reason, and
+// one the user can fix ends with again: what to do once it is fixed.
+func (m *Manager) readyProvider(ctx context.Context, id, again string) (onProvider, error) {
 	p, err := m.findProvider(id)
 	if err != nil {
 		return onProvider{}, err
@@ -60,6 +68,10 @@ func (m *Manager) readyProvider(ctx context.Context, id string) (onProvider, err
 	}
 	base, err := m.o.Providers.Prepare(ctx, p)
 	if err != nil {
+		var refused *provider.Refusal
+		if errors.As(err, &refused) {
+			return onProvider{}, refused.Message(again)
+		}
 		var coded *proto.Error
 		if errors.As(err, &coded) {
 			return onProvider{}, err

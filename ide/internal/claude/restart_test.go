@@ -508,7 +508,7 @@ func TestAHookBeforeStartAgainLooksDoesNotHoldItUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := again.restart(context.Background(), x, old, 0, 0); err != nil {
+	if _, err := again.restart(context.Background(), x, old, 0, 0, againStart); err != nil {
 		t.Fatal(err)
 	}
 	started(t, again, s.ID)

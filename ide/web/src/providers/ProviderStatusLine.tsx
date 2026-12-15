@@ -3,6 +3,7 @@
 import type { Provider } from "../../../proto/ts/proto.ts";
 import { statusParts } from "./setup.ts";
 import { useProviderStatus } from "./status.ts";
+import { SiteLinks } from "../app/sitelinks.tsx";
 
 export function ProviderStatusLine(p: { provider: Pick<Provider, "id" | "kind" | "name"> | undefined; named?: boolean }) {
   const st = useProviderStatus(p.provider).value;
@@ -10,7 +11,9 @@ export function ProviderStatusLine(p: { provider: Pick<Provider, "id" | "kind" |
   if (!text) return null;
   return (
     <span class={"provider-status provider-" + st!.state}>
-      <span role="status">{p.named ? `${p.provider!.name}: ${text}` : text}</span>
+      <span role="status">
+        <SiteLinks text={p.named ? `${p.provider!.name}: ${text}` : text} />
+      </span>
       {progress}
       {st!.warning && <span class="provider-warning">{st!.warning}</span>}
     </span>

@@ -126,7 +126,7 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 	case !m.projectOpen(s.ProjectID):
 		why = "its project is closed"
 	default:
-		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
+		if _, err := m.restart(ctx, s, nil, 0, 0, againStart); err != nil {
 			if ctx.Err() != nil {
 				return nil, nil, false // the host is stopping; the next one tries
 			}
@@ -278,7 +278,7 @@ func (m *Manager) startAfterEnd(s *session, t Terminal, code int) (begun, ended 
 	// says that instead.
 	s.launchNotice = fmt.Sprintf("Claude Code ended unexpectedly, with exit code %d, so Flockdeck started it again, resuming its conversation.", code)
 	m.mu.Unlock()
-	if _, err := m.restart(context.Background(), s, nil, 0, 0); err != nil {
+	if _, err := m.restart(context.Background(), s, nil, 0, 0, againStart); err != nil {
 		m.mu.Lock()
 		s.launchNotice = ""
 		// The host stopped meanwhile, as at a quit or sign-out: the session
