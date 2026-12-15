@@ -302,19 +302,32 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 // with paths takes them from the working tree, and without takes the whole
 // index, so it commits a copy of the index from which what else is staged
 // is taken out, and the checkout's index keeps it staged.
-func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, changes []proto.Change, file string, amend bool) error {
+//
+// A file with nothing staged goes whole: it is staged in the checkout's own
+// index first, and the copy made after, so that the index already holds
+// what the commit does. A host stopped (killed, a power cut) once git has
+// committed then leaves an index that agrees with the new commit; staged
+// after the commit, the file would read as staged back to what it was, and
+// committing that would undo it. Stopped before, the file is left staged,
+// which is what was asked. A commit that fails puts its entry back.
+func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, changes []proto.Change, file string, amend bool) (err error) {
+	whole := slices.DeleteFunc(slices.Clone(changes), staged)
+	if spec := specs(whole, addable); spec != "" {
+		if err := gitx.WriteIndex(dir, spec, onStdin("add", "--all")...); err != nil {
+			return gitFailed(err)
+		}
+		defer func() {
+			if err != nil {
+				_ = unstage(dir, st.Head, specs(whole, func(proto.Change, string) bool { return true }))
+			}
+		}()
+	}
+	stopAt("staged")
 	index, done, err := gitx.CopiedIndex(ctx, dir)
 	if err != nil {
 		return gitFailed(err)
 	}
 	defer done()
-	// What is staged goes as it is; a file with nothing staged goes whole.
-	whole := slices.DeleteFunc(slices.Clone(changes), staged)
-	if spec := specs(whole, addable); spec != "" {
-		if err := gitx.WriteIndexIn(dir, index, spec, onStdin("add", "--all")...); err != nil {
-			return gitFailed(err)
-		}
-	}
 	chosen := map[string]bool{}
 	for _, c := range changes {
 		chosen[c.Path], chosen[c.From] = true, c.From != ""
@@ -326,11 +339,7 @@ func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, chang
 		}
 	}
 	if spec := specs(others, func(_ proto.Change, p string) bool { return !chosen[p] }); spec != "" {
-		args := []string{"restore", "--source=HEAD", "--staged"}
-		if st.Head == "" {
-			args = []string{"rm", "--cached", "--force", "--quiet"}
-		}
-		if err := gitx.WriteIndexIn(dir, index, spec, onStdin(args...)...); err != nil {
+		if err := gitx.WriteIndexIn(dir, index, spec, onStdin(unstageArgs(st.Head)...)...); err != nil {
 			return err
 		}
 	}
@@ -341,13 +350,28 @@ func commitOfIndex(ctx context.Context, dir string, st proto.StatusResult, chang
 	if err := gitx.WriteIndexIn(dir, index, "", args...); err != nil {
 		return err
 	}
-	// The files taken whole are in the checkout's index as committed, as git
-	// commit --only leaves them: from the new commit, so a write since stays
-	// unstaged.
-	if spec := specs(whole, func(proto.Change, string) bool { return true }); spec != "" {
-		return gitFailed(gitx.WriteIndex(dir, spec, onStdin("restore", "--source=HEAD", "--staged")...))
-	}
+	stopAt("committed")
 	return nil
+}
+
+// stopAt runs at each step of commitOfIndex, "staged" once the files taken
+// whole are staged and "committed" once git has committed: a test stops
+// there, as a crash would.
+var stopAt = func(step string) {}
+
+// unstageArgs is the git command that takes the paths it reads back to the
+// last commit, head, in an index: removed from it on a branch with none.
+func unstageArgs(head string) []string {
+	if head == "" {
+		return []string{"rm", "--cached", "--force", "--quiet"}
+	}
+	return []string{"restore", "--source=HEAD", "--staged"}
+}
+
+// unstage takes the paths of spec in the checkout's index back to the last
+// commit, head.
+func unstage(dir, head, spec string) error {
+	return gitx.WriteIndex(dir, spec, onStdin(unstageArgs(head)...)...)
 }
 
 // unresolved refuses a commit of changes that hold a merge conflict.

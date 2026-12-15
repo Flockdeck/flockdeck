@@ -76,6 +76,11 @@ func main() {
 	// What an update moved aside, the program this one replaced among it,
 	// can go once nothing runs it.
 	selfupdate.Sweep(self)
+	// The host's program is replaced by the host's own update; a crash in
+	// the middle of it leaves it to this one to finish.
+	if err := selfupdate.Finish(desk.HostProgram(self)); err != nil {
+		log.Printf("finishing the host's update: %v", err)
+	}
 	dir, err := state.Dir()
 	url := ""
 	if err == nil {

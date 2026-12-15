@@ -1210,3 +1210,72 @@ func TestApplyNeverLeavesTheProgramsNameEmpty(t *testing.T) {
 		t.Errorf("Sweep left %v", left)
 	}
 }
+
+// An update stopped by a crash between moving the old program aside and the
+// new one in, as only Windows does it, leaves nothing under the program's
+// name. The next start of the other program, the host for the app or the
+// app for the host, puts the new one in place rather than sweeping it away.
+func TestAReplaceStoppedBetweenItsRenamesIsFinished(t *testing.T) {
+	oldRenames, oldCompanion, oldBetween := renamesOverRunning, Companion, betweenRenames
+	renamesOverRunning, Companion = false, "flockdeck-app"
+	t.Cleanup(func() { renamesOverRunning, Companion, betweenRenames = oldRenames, oldCompanion, oldBetween })
+	type crash struct{}
+	for _, c := range []struct {
+		name string
+		gone func(dir string) string // the program the crash leaves missing
+		fix  func(dir string)        // the next start, which finishes it
+	}{
+		{"the companion, which the host's next start finishes", func(dir string) string { return filepath.Join(dir, "flockdeck-app") },
+			func(dir string) { Sweep(filepath.Join(dir, binaryName)) }},
+		{"the host, which the app's next start finishes", func(dir string) string { return filepath.Join(dir, binaryName) },
+			func(dir string) {
+				if err := Finish(filepath.Join(dir, binaryName)); err != nil {
+					t.Fatal(err)
+				}
+			}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := c.gone(dir)
+			if err := os.WriteFile(target, []byte("old"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			src := filepath.Join(t.TempDir(), "new")
+			if err := os.WriteFile(src, []byte("new"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			betweenRenames = func() { panic(crash{}) }
+			func() {
+				defer func() {
+					if _, ok := recover().(crash); !ok {
+						t.Fatal("the replace did not reach the point between its renames")
+					}
+				}()
+				_, _ = replace(src, target)
+			}()
+			betweenRenames = func() {}
+			if _, err := os.Lstat(target); err == nil {
+				t.Fatal("the crash left the program in place: nothing to finish")
+			}
+			c.fix(dir)
+			if got, err := os.ReadFile(target); err != nil || string(got) != "new" {
+				t.Errorf("after the next start the program holds %q, %v", got, err)
+			}
+			if _, err := os.Lstat(target + ".new"); err == nil {
+				t.Error("the new program is still beside the name, not in it")
+			}
+		})
+	}
+	// With no new one beside it, the old one goes back.
+	dir := t.TempDir()
+	target := filepath.Join(dir, binaryName)
+	if err := os.WriteFile(target+".old", []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Finish(target); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "old" {
+		t.Errorf("with only the old one beside it, the program holds %q", got)
+	}
+}
