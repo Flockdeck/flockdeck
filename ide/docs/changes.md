@@ -93,6 +93,11 @@ Performance:
   119: file, ref and relay watching wait for a window, and the
   language-server sweep runs only while a server does.
 
+Protocol:
+
+- A refusal carries a reason (watch_only, at_machine, not_repo) at
+  minor 18, so the window no longer reads the machine's words.
+
 ## v1.0.34 (15 December 2026)
 
 Local models:
