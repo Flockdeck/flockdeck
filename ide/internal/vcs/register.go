@@ -417,6 +417,9 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		})
 	handle(srv, resolve, h, "vcs.commit", byName[proto.CommitParams], target[proto.CommitParams],
 		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
+			if p.Staged {
+				return CommitStaged(ctx, dir, p.Paths, p.Message, p.ExpectedHead, p.Amend)
+			}
 			if p.Amend {
 				return Amend(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
 			}

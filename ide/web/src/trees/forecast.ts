@@ -8,7 +8,7 @@ import { createStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
 import { coalesce, followGap, type Coalesced } from "../app/reads.ts";
-import { checkoutName } from "../sessions/model.ts";
+import { checkoutName } from "../sessions/order.ts";
 import { folderKey } from "../repos/repos.ts";
 
 /** Another working tree that one is predicted to conflict with, and in which files. */

@@ -8,6 +8,43 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.31 (15 December 2026)
+
+Commits:
+
+- A partly staged checked file commits only its staged parts:
+  "Commit staged parts", with "Commit whole files" beside it (protocol
+  minor 11). Against an older host a note says the file goes whole.
+- The commit message being written is kept per checkout until
+  committed or cleared.
+- A first line over 72 characters is pointed out.
+- The commit box names a session working in that checkout.
+- It also names a session that wrote a checked file in the last
+  5 minutes, even once idle (protocol minor 10).
+
+Merges:
+
+- A merge blocked by the project folder offers "Show changes in
+  <branch>".
+- A rebase stopped on conflicts opens the worktree's Changes at its
+  first conflict.
+
+Phone:
+
+- "Stage hunks" in Review.
+- Undo last commit... in Review.
+- Over the relay, terminals not on screen take no output; on show the
+  latest comes after "[Skipped ahead to the latest output]" (3 MB to
+  768 KB in the test).
+- A network change or wake sends one connection check, not three.
+
+Performance:
+
+- The phone reads git status only in Review.
+- The desk reads git status at most every 2 s while changes keep
+  coming: 99 git runs a minute instead of 270 with three agents.
+- Entry 35.1 to 33.2 KB, phone first load 50.7 to 49.5 KB.
+
 ## v1.0.30 (15 December 2026)
 
 Phone:

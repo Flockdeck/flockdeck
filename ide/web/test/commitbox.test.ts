@@ -8,9 +8,14 @@ import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { commitBlocked, noChangesText } from "../src/changes/git.ts";
-import type { StatusResult } from "../../proto/ts/proto.ts";
+import type { Session, StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, window, isOff } from "./dom.ts";
+import { deskController } from "./deskapp.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { subjectFits, subjectHint } from "../src/changes/SubjectHint.tsx";
+import { recentWrite, writersText } from "../src/changes/Writers.tsx";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
 
 const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
@@ -243,4 +248,115 @@ test("Ctrl+Enter from the changed files goes to the commit message, past each ro
   await settled(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })));
   assert.equal(document.activeElement?.getAttribute("aria-label"), "Commit message");
   assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 0, "it does not commit from the list");
+});
+
+test("a first line longer than tools show is said under the commit box, as it is typed", async (t) => {
+  assert.equal(subjectHint("Fix the orchard gate\n\n" + "x".repeat(200)), undefined, "the body is any length");
+  assert.equal(subjectHint("x".repeat(subjectFits)), undefined);
+  assert.equal(subjectHint("é".repeat(subjectFits + 1)), `The first line is ${subjectFits + 1} characters. Git log and most tools show about ${subjectFits}; the rest can go below a blank line.`);
+  const x = await fakeDesk();
+  t.after(x.done);
+  await x.app.switchProject(x.p.id);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const hint = () => view.root.querySelector(".commit [aria-live]")!.textContent;
+  assert.equal(hint(), "");
+  await settled(() => x.app.store.set({ commitMessage: "y".repeat(80) }));
+  assert.match(hint()!, /^The first line is 80 characters\./);
+});
+
+test("the commit box says when a session is working in the same checkout, and not one working elsewhere", async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  const here = x.host.addSession(x.p.id, "Fix login");
+  const docs = x.host.addSession(x.p.id, "Docs", { checkout: "/o-docs" });
+  // Added after the page connected, they reach it as changes.
+  x.host.setSession(here.id, { state: "idle" });
+  x.host.setSession(docs.id, { state: "working" });
+  await x.app.switchProject(x.p.id);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const said = () => view.root.querySelector(".commit .is-waiting")?.textContent;
+  await until(() => x.app.state.sessions?.length === 2);
+  await settled();
+  assert.equal(said(), undefined, "an idle session in this checkout and one working in another say nothing");
+  await settled(() => x.host.setSession(here.id, { state: "working" }));
+  await until(() => !!said());
+  assert.equal(said(), "Fix login is working in this checkout. A file being written now would be committed half done: check the diff, or commit once it stops.");
+  await settled(() => x.host.setSession(here.id, { state: "waiting" }));
+  await until(() => !said());
+  // Waiting, it wrote a.txt a moment ago, which is checked.
+  x.host.changes.set(x.p.id, [{ path: "a.txt", index: " ", worktree: "M", conflict: false }]);
+  await settled(() => x.app.refreshStatus());
+  await settled(() => x.host.setSession(here.id, { writes: [{ path: "a.txt", at: new Date(Date.now() - 5000).toISOString() }] }));
+  await until(() => !!said());
+  assert.match(said()!, /^Fix login wrote a\.txt \d+ s ago\. Check the diff to see that it is finished\.$/);
+  await settled(() => x.app.store.set({ unchecked: new Set(["a.txt"]) }));
+  await until(() => !said());
+});
+
+test("the commit box names a session that wrote a checked file in the last few minutes, even once it stops", () => {
+  const now = Date.parse("2026-12-15T10:05:00Z");
+  const at = (s: number) => new Date(now - s * 1000).toISOString();
+  const session = (name: string, more: Partial<Session>): Session =>
+    ({ id: name, conversationId: "", projectId: "p", checkout: "", name, state: "idle", stateSince: "", background: 0, startedBy: "user", launchId: "l", ...more }) as Session;
+  const place = { projectId: "p", folder: "", root: "/o", checked: ["src/a.ts", "src/b.ts"] };
+  // Newest first, as the host sends them.
+  const api = session("api", { writes: [{ path: "src/c.ts", at: at(10) }, { path: "src/a.ts", at: at(40) }] });
+  assert.equal(writersText([api], place, now), "api wrote src/a.ts 40 s ago. Check the diff to see that it is finished.");
+  assert.equal(writersText([api], { ...place, checked: ["src/c.ts", "src/a.ts"] }, now), "api wrote src/c.ts and 1 other checked file 10 s ago. Check the diff to see that it is finished.");
+  assert.equal(writersText([api], { ...place, checked: ["src/b.ts"] }, now), undefined, "a file not checked is not named");
+  assert.equal(writersText([api], place, now + recentWrite), undefined, "a write five minutes old is not named");
+  assert.equal(writersText([{ ...api, checkout: "/o-tree" }], place, now), undefined, "a session in another worktree");
+  assert.equal(writersText([{ ...api, projectId: "q" }], place, now), undefined);
+  assert.equal(
+    writersText([{ ...api, state: "working" }], place, now),
+    "api is working in this checkout, and wrote src/a.ts 40 s ago. A file being written now would be committed half done: check the diff, or commit once it stops.",
+  );
+  // A repository in a project folder that holds several: the session names paths in the folder.
+  const multi = session("web", { writes: [{ path: "web/src/a.ts", at: at(90) }] });
+  assert.equal(writersText([multi], { ...place, folder: "/o/web", checked: ["src/a.ts"] }, now), "web wrote src/a.ts 2 min ago. Check the diff to see that it is finished.");
+  // An older host sends no writes: a working session is still named.
+  assert.match(writersText([session("old", { state: "working" })], place, now)!, /^old is working in this checkout\. /);
+});
+
+test("a partly staged file is committed as staged by default, whole by choice, and an older host's whole commit is said", async (t) => {
+  const open = async (minor?: number) => {
+    const host = new FakeHost();
+    if (minor !== undefined) host.minor = minor;
+    const p = host.addProject("orchard", "/o", { "a.txt": "one\n", "b.txt": "two\n" });
+    host.changes.set(p.id, [
+      { path: "a.txt", index: "M", worktree: "M", conflict: false },
+      { path: "b.txt", index: ".", worktree: "M", conflict: false },
+    ]);
+    const c = createClient(host.connect, { backoff: [0.01] });
+    const app = deskController(c);
+    t.after(() => (app.dispose(), c.close()));
+    await until(() => typeof app.state.status === "object");
+    await app.switchProject(p.id);
+    await until(() => typeof app.state.status === "object");
+    const view = await mount(h(App.Provider, { value: app }, h(ChangesTool, {})));
+    t.after(() => view.unmount());
+    await settled(() => app.store.set({ commitMessage: "Fix" }));
+    const sent = () => host.calls.filter((x) => x.method === "vcs.commit").map((x) => x.params.staged);
+    return { host, app, view, sent };
+  };
+  const now = await open();
+  assert.ok(button(now.view.root, "Commit staged parts"), "the default takes what is staged");
+  await settled(() => button(now.view.root, "Commit staged parts").click());
+  await until(() => now.sent().length === 1);
+  assert.deepEqual(now.sent(), [true]);
+
+  const whole = await open();
+  await settled(() => button(whole.view.root, "Commit whole files").click());
+  await until(() => whole.sent().length === 1);
+  assert.deepEqual(whole.sent(), [undefined]);
+
+  const older = await open(10);
+  assert.ok(button(older.view.root, "Commit 2"));
+  assert.ok(![...older.view.root.querySelectorAll("button")].some((b) => b.textContent === "Commit whole files"));
+  assert.ok(older.view.root.textContent!.includes("a.txt is partly staged, and Commit takes it whole. To commit only the staged parts, update Flockdeck on"));
+  await settled(() => button(older.view.root, "Commit 2").click());
+  await until(() => older.sent().length === 1);
+  assert.deepEqual(older.sent(), [undefined]);
 });

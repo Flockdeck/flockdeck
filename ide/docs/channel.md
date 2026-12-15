@@ -316,7 +316,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
 | `tests.history` | Owner | The project's runs that ended since the host started, newest first, at most 20: each run's summary, configuration, start time, how long it took in milliseconds, the tests that failed (at most 100, with `moreFailed`) and its 5 slowest tests |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
-| `sessions.list` | Watch | |
+| `sessions.list` | Watch | Each session, as `session.changed` events carry it too. From minor 10 a session has `writes`: the files it changed most recently, newest first, at most 20, each with its path, relative to the session's checkout when inside it, and `at`, when it last wrote it in RFC 3339. The commit box names a session that wrote a checked file in the last few minutes; with an older host it names one that is working in the checkout |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
 | `sessions.resume` | Owner | |
@@ -353,7 +353,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
 | `vcs.undoHunk` | Owner | Takes hunk `hunk` of `path`'s diff `into...commit`, both full commit ids, with `path` named from the top of the repository as that diff names it, back out of the file in the checkout, as an uncommitted change; the file's version before is kept in local history. Refused with `conflict` when HEAD is not `commit`, the hunk's body is not `lines`, the file has uncommitted changes, or the hunk does not come out cleanly (`git apply --reverse --check`) |
 | `vcs.revert` | Owner | |
-| `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
+| `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused. Without `staged` each path goes as it is in the working tree. From minor 11, with `staged` a path with something staged goes as it is in the index, its unstaged changes left in the working tree, and a path with nothing staged goes whole; whatever else is staged stays staged and out of the commit. A stopped merge, cherry-pick or revert is committed whole either way |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
 | `vcs.pull` | Owner | Fast-forwards only, unless `mode`, or with none the project's kept pull mode, is `merge` or `rebase`. Every mode passes the write check; a branch that has moved on too is refused with `conflict` and detail `diverged`. A merge or rebase that stops returns `conflicts` and stays under way |

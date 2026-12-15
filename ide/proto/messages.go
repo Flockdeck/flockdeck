@@ -1099,6 +1099,10 @@ type CommitParams struct {
 	// Amend replaces the last commit, which must be ExpectedHead, with one
 	// that has the message and also the paths, which may be none.
 	Amend bool `json:"amend,omitempty"`
+	// Staged commits what is staged of each path, leaving its unstaged
+	// changes in the working tree; a path with nothing staged goes whole.
+	// Without it each path goes as it is in the working tree. Since minor 11.
+	Staged bool `json:"staged,omitempty"`
 }
 
 // LastCommit is the commit an amend would replace. Pushed names the

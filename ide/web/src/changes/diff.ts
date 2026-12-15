@@ -115,7 +115,7 @@ const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 export const changeWord = (c: Change) => (c.conflict ? "conflict" : "changed");
 
 /** Whether the index holds something of the change that the last commit does not. */
-const hasStaged = (c: Change) => c.index !== "" && c.index !== " " && c.index !== "." && c.index !== "?";
+export const hasStaged = (c: Change) => c.index !== "" && c.index !== " " && c.index !== "." && c.index !== "?";
 
 /** Whether the change has something staged that Unstage would take out of the
  * index, leaving the file as it is. Where Revert already only unstages (a file

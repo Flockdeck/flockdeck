@@ -65,11 +65,14 @@ function useShortcuts() {
       perform(app, action);
     };
     const onPointer = () => twice.click();
+    const onFocus = () => app.statusNow();
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 }

@@ -1,0 +1,131 @@
+package vcs
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// A commit of what is staged takes the staged hunk of a partly staged file
+// and leaves its unstaged change in the working tree, unstaged.
+func TestACommitOfWhatIsStagedTakesOnlyTheStagedHunk(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	twoHunks(t, work, "f.txt")
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitStaged(ctx, work, []string{"f.txt"}, "first line", "", false); err != nil {
+		t.Fatal(err)
+	}
+	committed := git(t, work, "show", "HEAD:f.txt")
+	if !strings.HasPrefix(committed, "FIRST\n") || strings.Contains(committed, "LAST") {
+		t.Errorf("committed:\n%s", committed)
+	}
+	disk, _ := os.ReadFile(filepath.Join(work, "f.txt"))
+	if !strings.HasPrefix(string(disk), "FIRST\n") || !strings.Contains(string(disk), "LAST") {
+		t.Errorf("the working tree is:\n%s", disk)
+	}
+	if staged, unstaged := diffOf(t, work, "f.txt", Staged).Diff, diffOf(t, work, "f.txt", Unstaged).Diff; staged != "" || !strings.Contains(unstaged, "+LAST") || strings.Contains(unstaged, "FIRST") {
+		t.Errorf("after the commit, staged:\n%s\nunstaged:\n%s", staged, unstaged)
+	}
+	// Commit, as before, takes the file whole.
+	if _, err := Commit(ctx, work, []string{"f.txt"}, "the rest", ""); err != nil {
+		t.Fatal(err)
+	}
+	if committed := git(t, work, "show", "HEAD:f.txt"); !strings.Contains(committed, "LAST") {
+		t.Errorf("a plain commit left out:\n%s", committed)
+	}
+}
+
+// What else is staged stays staged and out of the commit, and a chosen file
+// with nothing staged goes whole.
+func TestACommitOfWhatIsStagedLeavesOtherStagedFilesStaged(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	write(t, work, "other.txt", "one\n")
+	write(t, work, "whole.txt", "one\n")
+	commitAll(t, work, "files")
+	twoHunks(t, work, "f.txt")
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 1); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "other.txt", "two\n")
+	git(t, work, "add", "other.txt")
+	write(t, work, "whole.txt", "two\n")
+	if _, err := CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "chosen", "", false); err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Fields(git(t, work, "show", "--name-only", "--format=", "HEAD"))
+	if strings.Join(changed, " ") != "f.txt whole.txt" {
+		t.Errorf("the commit changed %v", changed)
+	}
+	if committed := git(t, work, "show", "HEAD:f.txt"); strings.Contains(committed, "FIRST") || !strings.Contains(committed, "LAST") {
+		t.Errorf("committed:\n%s", committed)
+	}
+	if got := git(t, work, "show", "HEAD:whole.txt"); got != "two" {
+		t.Errorf("whole.txt committed as %q", got)
+	}
+	if staged := git(t, work, "diff", "--cached", "--name-only"); staged != "other.txt" {
+		t.Errorf("staged after the commit: %q", staged)
+	}
+	// The file taken whole is clean after: the checkout's index has what was
+	// committed, and git status shows neither a staged undo nor a change.
+	if st := git(t, work, "status", "--porcelain", "--", "whole.txt"); st != "" {
+		t.Errorf("whole.txt after the commit: %q", st)
+	}
+	// Only other.txt is staged (above), and only f.txt's unstaged hunk is left.
+	if unstaged := git(t, work, "diff", "--name-only"); unstaged != "f.txt" {
+		t.Errorf("unstaged after the commit: %q", unstaged)
+	}
+}
+
+// An amend of what is staged replaces the last commit with its files and the
+// staged hunk.
+func TestAnAmendOfWhatIsStagedKeepsTheUnstagedChange(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	twoHunks(t, work, "f.txt")
+	head := git(t, work, "rev-parse", "HEAD")
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitStaged(ctx, work, []string{"f.txt"}, "twenty lines, first changed", head, true); err != nil {
+		t.Fatal(err)
+	}
+	if parent := git(t, work, "rev-parse", "HEAD^"); parent != git(t, work, "rev-parse", head+"^") {
+		t.Error("the amend did not replace the last commit")
+	}
+	if committed := git(t, work, "show", "HEAD:f.txt"); !strings.HasPrefix(committed, "FIRST\n") || strings.Contains(committed, "LAST") {
+		t.Errorf("committed:\n%s", committed)
+	}
+}
+
+// A commit of what is staged that git refuses leaves the checkout's index as
+// it was: a chosen file with nothing staged is not left staged.
+func TestARefusedCommitOfWhatIsStagedLeavesTheIndexAsItWas(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	write(t, work, "whole.txt", "one\n")
+	commitAll(t, work, "file")
+	twoHunks(t, work, "f.txt")
+	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "whole.txt", "two\n")
+	write(t, work, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n")
+	// git runs a hook only if it is executable, except on Windows.
+	if err := os.Chmod(filepath.Join(work, ".git", "hooks", "pre-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := git(t, work, "diff", "--cached")
+	if _, err := CommitStaged(ctx, work, []string{"f.txt", "whole.txt"}, "refused", "", false); err == nil {
+		t.Fatal("the hook's refusal was not reported")
+	}
+	if after := git(t, work, "diff", "--cached"); after != before {
+		t.Errorf("staged before:\n%s\nafter:\n%s", before, after)
+	}
+}

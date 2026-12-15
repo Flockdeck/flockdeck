@@ -9,6 +9,7 @@ import { find, tabId } from "../src/app/layout.ts";
 import { canUnstage, revertManyText, revertText } from "../src/changes/diff.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { confirmDialog, fakeDesk, settle } from "./fakedesk.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 
 test("Unstage is offered for a staged change that Revert would discard", () => {
   const change = (index: string, worktree: string, conflict = false) => ({ path: "a", index, worktree, conflict });
@@ -75,6 +76,35 @@ test("the commit being written does not follow to another checkout or project", 
   x.app.switchProject(other.id);
   clean();
   x.done();
+});
+
+test("the commit message being written waits in its own checkout, and in a page loaded again, until it is committed", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
+  const storage = memoryStorage();
+  const open = async () => {
+    const c = createClient(host.connect, { backoff: [0.01] });
+    const app = deskController(c, storage);
+    t.after(() => (app.dispose(), c.close()));
+    await settle();
+    await app.switchProject(p.id);
+    return app;
+  };
+  const app = await open();
+  app.store.set({ commitMessage: "Fix the orchard" });
+  app.setCheckout("/o-tree");
+  assert.equal(app.state.commitMessage, "", "another checkout has its own");
+  app.store.set({ commitMessage: "Tree work" });
+  app.setCheckout("/o");
+  assert.equal(app.state.commitMessage, "Fix the orchard");
+  // A phone reloads a page it put in the background.
+  const again = await open();
+  assert.equal(again.state.commitMessage, "Fix the orchard");
+  // An amend's message is the last commit's, and amending is not kept.
+  again.store.set({ amending: { message: "Old", subject: "Old", pushed: [] } as never, commitMessage: "Old" });
+  assert.equal((await open()).state.commitMessage, "Fix the orchard");
+  again.store.set({ amending: undefined, commitMessage: "" });
+  assert.equal((await open()).state.commitMessage, "", "committed or cleared, it is gone");
 });
 
 test("diff tabs close once their change is committed, compare tabs once chosen", async () => {

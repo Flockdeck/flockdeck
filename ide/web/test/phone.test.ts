@@ -31,6 +31,7 @@ import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { Search } from "../src/phone/files/Search.tsx";
 import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
@@ -363,6 +364,59 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   assert.match(app.state.pushRejected!, /fetch first/);
   app.dispose();
   app.transport.close();
+});
+
+test("the phone can undo the last commit as the desk does, with its changes and message kept", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  host.headMessage = "Fix the parser";
+  host.headParents = ["b".repeat(40)];
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!button(view.root, "Undo last commit..."));
+  await settled(() => button(view.root, "Undo last commit...").click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await until(() => !!view.root.querySelector('[role="dialog"]'));
+  assert.match(dialog().textContent!, /Undo "Fix the parser"\?/);
+  await settled(() => button(dialog(), "Undo commit").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.reset"));
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.reset").map((c) => c.params.mode), ["soft"]);
+  await until(() => app.state.commitMessage === "Fix the parser");
+});
+
+test("the phone stages and unstages a file's hunks, and then commits the staged parts", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: "M", worktree: "M", conflict: false }]);
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-one\n+ONE\n@@ -9 +9 @@\n-nine\n+NINE\n");
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined, show: "a.ts" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-diff"));
+  await settled(() => button(view.root, "Stage hunks").click());
+  const side = (name: string) => view.root.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
+  await until(() => !!side("Not staged") && !!side("Staged"));
+  assert.match(side("Not staged")!.textContent!, /^Not staged: 2 hunks/);
+  const buttons = (name: string, label: string) => [...side(name)!.querySelectorAll("button")].filter((b) => b.textContent === label);
+  await settled(() => buttons("Not staged", "Stage")[1]!.click());
+  await until(() => host.calls.some((c) => c.method === "vcs.hunk"));
+  await settled(() => buttons("Staged", "Unstage")[0]!.click());
+  await until(() => host.calls.filter((c) => c.method === "vcs.hunk").length === 2);
+  assert.deepEqual(
+    host.calls.filter((c) => c.method === "vcs.hunk").map((c) => [c.params.action, c.params.hunk, c.params.version]),
+    [["stage", 1, "v1"], ["unstage", 0, "v1"]],
+  );
+  // Partly staged, the file is committed as staged.
+  await settled(() => app.store.set({ commitMessage: "Fix" }));
+  await settled(() => button(view.root, "Commit staged parts").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.commit"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.commit")!.params.staged, true);
 });
 
 test("the phone's Review reads each diff once, and names the folder of files that share a name", { timeout: 20000 }, async (t) => {
@@ -1147,4 +1201,31 @@ test("on the phone a session that comes to need you is read out from a region on
   const spoke = regions().filter((r) => /Fixes/.test(r.textContent!));
   assert.equal(spoke.length, 1, "read once");
   assert.ok(before.includes(spoke[0]!), "from a region that was there before the notice");
+});
+
+// An agent writing a file every few seconds made a phone on its session list
+// read git's status each time, though only Review shows it.
+test("the phone reads git's status again after a change only while Review is open", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\n" });
+  host.addSession(p.id, "Fixes", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-row"));
+  const reads = () => host.calls.filter((c) => c.method === "vcs.status").length;
+  const write = async (n: number) => {
+    const before = reads();
+    host.touch(p.id, "a.txt", `${n}\n`);
+    await new Promise((r) => setTimeout(r, 400));
+    return reads() - before;
+  };
+  assert.equal(await write(1), 0, "on the session list");
+  await settled(() => button(view.root, "Review").click());
+  await until(() => reads() > 0);
+  assert.equal(await write(2), 1, "in Review");
+  await settled(() => button(view.root, "Sessions").click());
+  assert.equal(await write(3), 0, "back on the list");
 });

@@ -38,6 +38,7 @@ export const noChecksText = "No checks yet. Checks are commands, such as tests o
 
 export function ReviewTool() {
   const app = useApp();
+  useEffect(() => app.statusNow(), []);
   const { projectId } = useAppPick("reviewCheckout", "projectId", "projects", "repos", "repo", "checkout");
   const checkout = app.reviewAt();
   return (
@@ -325,6 +326,7 @@ export const ignoreSpaceText = "Files changed only in whitespace are not listed.
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
+  useEffect(() => app.statusNow(), []);
   const { projectId, width } = useAppPick("panes", "projectId", "conn", "width");
   // Hiding whitespace is the reader's choice, kept for every review on this device.
   const [ignoreSpace, setIgnoreSpace] = useState(() => app.storage.getItem(ignoreSpaceKey) === "1");

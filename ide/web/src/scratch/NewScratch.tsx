@@ -5,7 +5,8 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { nameError } from "../files/ops.ts";
-import { ScratchCheckout, scratchLanguages, scratchName } from "./model.ts";
+import { ScratchCheckout } from "./model.ts";
+import { scratchLanguages, scratchName } from "./languages.ts";
 
 export function NewScratchDialog({ close }: { close: () => void }) {
   const app = useApp();

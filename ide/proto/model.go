@@ -72,6 +72,17 @@ const (
 	WaitStartup WaitKind = "startup"
 )
 
+// FileWrite is a file a session changed and when it last did.
+type FileWrite struct {
+	// Path is relative to the session's checkout when inside it, with
+	// forward slashes, as in FilesTouched.
+	Path string `json:"path"`
+	At   string `json:"at"` // RFC 3339
+}
+
+// MaxWrites is how many of a session's latest writes it carries.
+const MaxWrites = 20
+
 // Session is one Claude Code conversation the host runs.
 type Session struct {
 	ID             string `json:"id"` // also Claude's --session-id
@@ -103,6 +114,10 @@ type Session struct {
 	// FilesTouched is from hook events. It only grows, so session.changed
 	// leaves it out while it is as it was in the last one.
 	FilesTouched []string `json:"filesTouched,omitempty"`
+	// Writes are the files it changed most recently, newest first, each
+	// with when it last did, so a commit can name a session that wrote a
+	// file it takes. Bounded by MaxWrites. Since minor 10.
+	Writes []FileWrite `json:"writes,omitempty"`
 	// Mode is the permission mode the session is in now, as its last hook
 	// said; PermissionMode is the one it was started with.
 	Mode string `json:"mode,omitempty"`

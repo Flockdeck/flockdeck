@@ -287,8 +287,9 @@ func (s *session) follow(e Event) bool {
 		s.working("")
 		switch e.ToolName {
 		case "Edit", "Write", "MultiEdit", "NotebookEdit":
-			s.touch(e.ToolInput.FilePath)
-			s.touch(e.ToolInput.NotebookPath)
+			// alive marked the event's time.
+			s.touch(e.ToolInput.FilePath, s.lastSign)
+			s.touch(e.ToolInput.NotebookPath, s.lastSign)
 		}
 	case "PostToolUseFailure":
 		if e.Interrupted {
@@ -381,12 +382,13 @@ func (m *Manager) noteLimit(s *session, e Event) {
 func same(a, b proto.Session) bool {
 	return a.State == b.State && a.WaitingFor == b.WaitingFor && a.Tool == b.Tool && a.Name == b.Name &&
 		a.Background == b.Background && a.ConversationID == b.ConversationID &&
-		len(a.FilesTouched) == len(b.FilesTouched) && a.Notice == b.Notice && a.Limit == b.Limit && a.MovedFrom == b.MovedFrom &&
+		len(a.FilesTouched) == len(b.FilesTouched) && slices.Equal(a.Writes, b.Writes) && a.Notice == b.Notice && a.Limit == b.Limit && a.MovedFrom == b.MovedFrom &&
 		a.StuckSince == b.StuckSince && a.StuckLong == b.StuckLong
 }
 
-// touch records a file a tool changed, relative to the checkout when inside.
-func (s *session) touch(path string) {
+// touch records a file a tool changed at now, relative to the checkout
+// when inside: once in FilesTouched, and first in Writes, with the time.
+func (s *session) touch(path string, now time.Time) {
 	if path == "" {
 		return
 	}
@@ -397,6 +399,8 @@ func (s *session) touch(path string) {
 	if len(s.FilesTouched) < maxTouched && !slices.Contains(s.FilesTouched, path) {
 		s.FilesTouched = append(s.FilesTouched, path)
 	}
+	writes := slices.DeleteFunc(slices.Clone(s.Writes), func(w proto.FileWrite) bool { return w.Path == path })
+	s.Writes = append([]proto.FileWrite{{Path: path, At: now.UTC().Format(time.RFC3339)}}, writes[:min(len(writes), proto.MaxWrites-1)]...)
 }
 
 // ServeHTTP receives events posted by `flockdeck hook`.

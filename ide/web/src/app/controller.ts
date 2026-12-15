@@ -22,10 +22,11 @@ import type { ShownPage } from "./reads.ts";
 import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
-import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
+import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/order.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import type { Git, GitAction, GitOptions } from "../changes/git.ts";
 import { noCommit } from "../changes/commit.ts";
+import { commitDraft, keepCommitDraft, type DraftPlace } from "../changes/draft.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
@@ -315,6 +316,7 @@ export class Controller {
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.#offs.push(
+      keepCommitDraft(store, storage, (s) => this.#draftPlace(s)),
       transport.watchState((conn) => this.#connection(conn)),
       transport.pipeline?.(() => this.#firstReads()) ?? (() => {}),
       transport.on("host.notice", (n) => {
@@ -340,7 +342,7 @@ export class Controller {
         // a repository's. A worktree's files are no repository's here.
         if (sameCheckout(e.checkout ?? "", "", this.project?.root ?? "")) this.repoReads.paths(e.paths);
         else this.repoReads.checkout({ projectId: e.projectId, checkout: e.checkout });
-        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
+        this.#statusSoon();
         // Only the repositories whose trees hold the files are compared again.
         const base = e.checkout || this.project?.root;
         this.forecast.soon(base ? { folders: e.paths.map((p) => repoFolder(base, p)) } : undefined);
@@ -348,7 +350,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.repoReads.checkout(e);
-        if (!this.#statusFromReads()) void this.#gitOf().then((g) => g.refreshStatusSoon());
+        this.#statusSoon();
         this.forecast.changed(e.projectId, { repo: e.repo, folders: e.checkout ? [e.checkout] : undefined });
       }),
       transport.on("vcs.repos", (e) => {
@@ -515,6 +517,7 @@ export class Controller {
     }
     const saved = await this.buffers.save(key);
     if (saved && b) this.#desk?.saved(b.ref.projectId);
+    if (saved) this.statusNow();
     return saved;
   }
 
@@ -773,7 +776,7 @@ export class Controller {
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
-    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) void this.#gitOf().then((g) => g.refreshStatusSoon());
+    if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#statusSoon();
   }
 
   /**
@@ -865,7 +868,7 @@ export class Controller {
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
-    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, projectId: id, checkout: "", repo: "" })), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
   }
@@ -918,6 +921,11 @@ export class Controller {
     for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
   }
 
+  /** Reads git's status without waiting out the gap kept while agents write: the user is looking. */
+  statusNow(): void {
+    void this.#gitOf().then((g) => g.statusNow());
+  }
+
   refreshStatus(): Promise<void> {
     return this.#gitOf().then((g) => g.refreshStatus());
   }
@@ -950,6 +958,15 @@ export class Controller {
    * The checkout git works on: the one open, or in a project folder that
    * holds repositories, the folder of the repository picked.
    */
+  /**
+   * Where a commit message draft is kept. The main checkout is "", however it
+   * was chosen: a page opening again has it before it knows the project's folder.
+   */
+  #draftPlace(s: Pick<State, "projectId" | "checkout" | "repo" | "projects">): DraftPlace {
+    const root = s.projects?.find((p) => p.id === s.projectId)?.root;
+    return { projectId: s.projectId, checkout: s.checkout === root ? "" : s.checkout, repo: s.repo };
+  }
+
   gitCheckout(): string {
     const { checkout, repos, repo } = this.state;
     const root = this.project?.root;
@@ -1008,7 +1025,7 @@ export class Controller {
   /** Makes repository repo of the project folder the one git works on. */
   setRepo(repo: string): void {
     if (repo === this.state.repo) return;
-    this.store.set({ repo, status: undefined, ...noCommit() });
+    this.store.set({ repo, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, repo })) });
     void this.refreshStatus();
   }
 
@@ -1042,6 +1059,32 @@ export class Controller {
    */
   #statusFromReads(): boolean {
     return this.grouped() && this.#showingAll > 0;
+  }
+
+  // The phone shows git's status only in Review. Elsewhere it is not read
+  // again for each change an agent makes: over the relay each read costs
+  // the phone a wake of its radio, and the host a run of git. Review reads
+  // it when it opens.
+  #statusOnDemand = 0;
+  #statusShown = 0;
+
+  /** Until the function returned is called, the status is read again after a change only while a view holds showStatus. */
+  statusOnDemand(): () => void {
+    this.#statusOnDemand++;
+    return () => void this.#statusOnDemand--;
+  }
+
+  /** A view that shows git's status is open until the function returned is called. */
+  showStatus(): () => void {
+    this.#statusShown++;
+    return () => void this.#statusShown--;
+  }
+
+  // Reads the status again after a change, unless the reads of every
+  // repository give it or nothing open shows it.
+  #statusSoon(): void {
+    if (this.#statusFromReads() || (this.#statusOnDemand > 0 && this.#statusShown === 0)) return;
+    void this.#gitOf().then((g) => g.refreshStatusSoon());
   }
 
   /** A view of every repository's changes is shown until the function returned is called. */
@@ -1209,8 +1252,9 @@ export class Controller {
   }
 
   /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
-  commit(checked: Change[]): Promise<void> {
-    return this.#gitOf().then((g) => g.commit(checked));
+  /** Commits checked, of their staged parts where some are partly staged, unless whole. */
+  commit(checked: Change[], whole = false): Promise<void> {
+    return this.#gitOf().then((g) => g.commit(checked, whole));
   }
 
   /** Turns Amend on or off for the commit being written. */
@@ -1563,7 +1607,7 @@ export class Controller {
   }
 
   setCheckout(checkout: string): void {
-    this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
+    this.store.set({ checkout, status: undefined, ...noCommit(), commitMessage: commitDraft(this.storage, this.#draftPlace({ ...this.state, checkout })), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
   }
 

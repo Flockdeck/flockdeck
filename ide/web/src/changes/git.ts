@@ -5,12 +5,14 @@ import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { errorText, withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { behindRemote } from "./remotefail.ts";
+import { hasStaged } from "./diff.ts";
+import { hostHas } from "../app/hostcaps.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
 const committedWhole = (s: StatusResult): boolean => {
@@ -31,8 +33,36 @@ export function commitBlocked(s: StatusResult, o: { checked: number; amending: b
 }
 
 /** Commit's label, on the desk and the phone: how many files go, or that it amends. A merge with none listed is just Commit. */
-export const commitLabel = (checked: number, amending: boolean): string =>
-  amending ? (checked > 0 ? `Amend with ${checked}` : "Amend") : checked > 0 ? `Commit ${checked}` : "Commit";
+export const commitLabel = (checked: number, amending: boolean, stagedParts = false): string =>
+  stagedParts
+    ? amending
+      ? "Amend with staged parts"
+      : "Commit staged parts"
+    : amending
+      ? checked > 0
+        ? `Amend with ${checked}`
+        : "Amend"
+      : checked > 0
+        ? `Commit ${checked}`
+        : "Commit";
+
+/** A file with some of its changes staged and some not, which Commit staged parts takes only the staged of. */
+export const partlyStaged = (c: Change): boolean => hasStaged(c) && c.worktree !== "" && c.worktree !== " " && c.worktree !== "." && c.worktree !== "?";
+
+/**
+ * How Commit goes for the checked files: of their staged parts when one is
+ * partly staged and the host can (minor 11), else whole. note says, for an
+ * older host, that a partly staged file goes whole.
+ */
+export function commitWay(checked: readonly Change[], app: Parameters<typeof hostHas>[0]): { stagedParts: boolean; note?: string } {
+  const parts = checked.filter(partlyStaged);
+  if (parts.length === 0) return { stagedParts: false };
+  if (hostHas(app, "stagedCommit")) return { stagedParts: true };
+  return {
+    stagedParts: false,
+    note: `${parts.length === 1 ? `${visible(parts[0]!.path)} is` : `${parts.length} checked files are`} partly staged, and Commit takes ${parts.length === 1 ? "it" : "them"} whole. To commit only the staged parts, update Flockdeck on ${app.machine}.`,
+  };
+}
 
 /** What Changes says with nothing changed. */
 export const noChangesText = (branch: string): string => (branch ? `No changes in ${branch}` : "No changes");
@@ -47,8 +77,11 @@ export interface GitOptions {
   mode?: PullMode;
 }
 
-// Changes that arrive together are read once.
+// Changes that arrive together are read once. While they keep coming, as
+// when agents write, the status is read at most once every statusGap: each
+// read runs git on the host. The last change is always read.
 const statusDelay = 250;
+const statusGap = 2000;
 
 /** The commit being written and git's last words, as they are for a checkout just opened. */
 
@@ -72,6 +105,7 @@ export interface GitWindow {
 export class Git {
   #w: GitWindow;
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
+  #lastRead = -Infinity;
 
   constructor(w: GitWindow) {
     this.#w = w;
@@ -96,11 +130,24 @@ export class Git {
   }
 
   refreshStatusSoon(): void {
-    clearTimeout(this.#statusTimer);
-    this.#statusTimer = setTimeout(() => void this.refreshStatus(), statusDelay);
+    if (this.#statusTimer !== undefined) return;
+    const wait = Math.max(statusDelay, this.#lastRead + statusGap - Date.now());
+    this.#statusTimer = setTimeout(() => void this.refreshStatus(), wait);
+  }
+
+  /**
+   * The user saved, came back to the window or opened a review: a read that
+   * waits is made now, and the next change is read without the gap.
+   */
+  statusNow(): void {
+    this.#lastRead = -Infinity;
+    if (this.#statusTimer !== undefined) void this.refreshStatus();
   }
 
   async refreshStatus(): Promise<void> {
+    clearTimeout(this.#statusTimer);
+    this.#statusTimer = undefined;
+    this.#lastRead = Date.now();
     const { store, transport } = this.#w;
     const { projectId, checkout } = this.#at();
     if (!projectId) return;
@@ -223,7 +270,8 @@ export class Git {
     store.set({ amending: undefined, commitMessage: amending && commitMessage === amending.message ? "" : commitMessage });
   }
 
-  async commit(checked: Change[]): Promise<void> {
+  /** Commits checked: of their staged parts when commitWay says so, unless whole. */
+  async commit(checked: Change[], whole = false): Promise<void> {
     const { store, transport, storage } = this.#w;
     const { projectId, checkout } = this.#at();
     const { commitMessage: message, status, gitBusy, amending } = store.get();
@@ -241,6 +289,7 @@ export class Git {
         // An amend replaces the commit that was shown, and no other.
         expectedHead: amending ? amending.id : status.head || undefined,
         amend: amending ? true : undefined,
+        staged: !whole && commitWay(checked, { state: store.get(), machine: this.#w.machine() }).stagedParts ? true : undefined,
       });
       rememberMessage(storage, projectId, message);
       if (here()) store.set({ commitMessage: "", unchecked: new Set(), amending: undefined });
