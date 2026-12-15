@@ -33,12 +33,15 @@ export async function readVersion(transport: Transport, ref: FileRef, id: string
 }
 
 /** The file as it is now: empty when it is gone. */
-export async function readNow(transport: Transport, ref: FileRef): Promise<string> {
+export const readNow = async (transport: Transport, ref: FileRef): Promise<string> => (await readIfThere(transport, ref)) ?? "";
+
+/** The file's text now, or undefined when there is no such file. */
+export async function readIfThere(transport: Transport, ref: FileRef): Promise<string | undefined> {
   try {
     const r = await transport.call("files.read", ref);
     return asText(await readAll(transport.stream(r.stream), r.size)) ?? "";
   } catch (e) {
-    if (e instanceof HostError && e.code === "not_found") return "";
+    if (e instanceof HostError && e.code === "not_found") return undefined;
     throw e;
   }
 }

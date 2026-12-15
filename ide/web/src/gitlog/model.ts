@@ -12,6 +12,9 @@ export const shortId = (id: string) => id.slice(0, 8);
 
 /** A commit's author, the session that made it when that is known, and its
  * date, on one line. */
+/** A merge commit says so before its byline, as a list of commits shows it. */
+export const mergeMark = (c: Pick<CommitInfo, "parents">) => (c.parents.length > 1 ? `Merge of ${c.parents.length} branches · ` : "");
+
 export const byline = (c: CommitInfo) => `${visible(c.author)}${c.session ? ` by ${c.session}` : ""}, ${whenText(c.date)}`;
 
 /** A date, with the year when it is not this year's. */

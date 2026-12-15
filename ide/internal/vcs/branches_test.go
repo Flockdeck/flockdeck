@@ -158,3 +158,26 @@ func TestANameThatIsNotABranchIsRefusedEverywhere(t *testing.T) {
 
 // deleted is DeleteBranch's error alone.
 func deleted(_ proto.BranchDeleted, err error) error { return err }
+
+// A branch checked out in another worktree, such as a session's, is not
+// switched to or deleted, and the refusal names that worktree and what to do,
+// in place of git's own words.
+func TestABranchInAnotherWorktreeIsRefusedByName(t *testing.T) {
+	t.Parallel()
+	main, side := branched(t)
+	pe := code(t, Switch(ctx, main, "side", false), proto.CodeConflict)
+	if want := "side is checked out in the worktree " + filepath.Base(side) + ", and a branch can be checked out in one place only. Open that worktree, or make a new branch from side"; pe.Message != want {
+		t.Errorf("switch: %q, want %q", pe.Message, want)
+	}
+	pe = code(t, deleted(DeleteBranch(ctx, main, "side", true)), proto.CodeInvalid)
+	if want := "side is checked out in the worktree " + filepath.Base(side) + "; remove that worktree, or check out another branch there, first"; pe.Message != want {
+		t.Errorf("delete: %q, want %q", pe.Message, want)
+	}
+	pe = code(t, deleted(DeleteBranch(ctx, main, "main", true)), proto.CodeInvalid)
+	if want := "main is checked out here; check out another branch first"; pe.Message != want {
+		t.Errorf("delete the branch checked out here: %q, want %q", pe.Message, want)
+	}
+	if st := status(t, main); st.Checkout.Branch != "main" {
+		t.Errorf("on %q after the refusals", st.Checkout.Branch)
+	}
+}

@@ -574,3 +574,27 @@ test("a checkout git refuses over uncommitted changes offers to stash them and c
   await until(() => host.branch === "idea");
   assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["Before checking out idea"]);
 });
+
+test("a checkout with uncommitted changes asks first whether they come along or are stashed, and says which it did", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  host.changes.set(projectId, [{ path: "a.txt", index: " ", worktree: "M", conflict: false }]);
+  await app.refreshStatus();
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "idea").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Check out idea with your uncommitted changes?"));
+  assert.ok(dialog(view.root).textContent!.includes("1 file has uncommitted changes."));
+  assert.equal(host.branch, "main", "nothing is checked out before the choice");
+  await settled(() => button(dialog(view.root), "Bring them").click());
+  await until(() => host.branch === "idea");
+  assert.deepEqual(sent(host, "vcs.stash"), [], "brought, not stashed");
+  await until(() => app.state.toast?.text === "Checked out idea. Your uncommitted changes came with it.");
+
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "old").click());
+  await settled(() => button(dialog(view.root), "Check out").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Check out old with your uncommitted changes?"));
+  await settled(() => button(dialog(view.root), "Stash and check out").click());
+  await until(() => host.branch === "old");
+  assert.deepEqual(sent(host, "vcs.stash").map((p) => p.message), ["Before checking out old"]);
+});

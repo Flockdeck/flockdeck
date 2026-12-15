@@ -9,7 +9,7 @@ import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
-import { byline, shortId } from "../gitlog/model.ts";
+import { byline, mergeMark, shortId } from "../gitlog/model.ts";
 import { refLabel } from "./model.ts";
 
 type CompareBranches = Extract<Tab, { kind: "compareBranches" }>;
@@ -38,6 +38,7 @@ export function CompareBranchesTab({ tab }: { tab: CompareBranches }) {
                 {visible(c.subject)}
               </button>
               <span class="list-line">
+                {mergeMark(c)}
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
               </span>
             </div>
