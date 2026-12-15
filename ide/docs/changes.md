@@ -25,6 +25,12 @@ Files an agent moves:
 - A delete and a new file with the same text within 3 s are paired as a
   rename.
 
+New session:
+
+- Role says what a role is; one that can start helpers starts a team in
+  the project folder, on the computer too.
+- Effort says what it changes, on the computer and the phone.
+
 Long-running hosts:
 
 - Forgotten projects' checks, test runs and debugger state are
