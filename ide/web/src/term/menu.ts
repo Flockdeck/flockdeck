@@ -1,6 +1,7 @@
 // The terminal's context menu.
 import { copyOrSay, pasteOrSay, type MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
+import { isMac } from "../app/ctx.ts";
 import type { Held } from "./held.ts";
 import { pastable } from "./paste.ts";
 
@@ -31,7 +32,7 @@ export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm, find?: 
         t.term.focus();
       },
     },
-    ...(find ? [{ label: "Find in terminal", run: find }] : []),
+    ...(find ? [{ label: "Find in terminal", hint: isMac() ? "Cmd+F" : "Ctrl+Shift+F", run: find }] : []),
     { label: "Clear", hint: "this window only", run: () => t.term.clear() },
     // Ctrl and the wheel changed the text size in this window.
     ...(t.zoomed?.() ? [{ label: "Reset text size", run: () => t.resetZoom?.() }] : []),

@@ -1,7 +1,6 @@
 // Small pieces the views share.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button } from "../controls/index.ts";
-import type { Dot } from "../sessions/model.ts";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
 import { menuKey } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
@@ -10,10 +9,7 @@ import { addViewMenu, type ViewMenu } from "./viewmenus.ts";
 
 export { Loading } from "./loading.tsx";
 
-/** A state dot. Its shape differs by state, and it is named. */
-export function StateDot({ state }: { state: Dot }) {
-  return <span class={"dot dot-" + state} role="img" aria-label={state} />;
-}
+export { StateDot } from "./statedot.tsx";
 
 export interface MenuItem {
   label: string;
