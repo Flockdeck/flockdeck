@@ -154,18 +154,19 @@ jobs:
         run: |
           echo "::error::${{ matrix.os }} tests not run: add the ready-to-merge label to run them"
           exit 1
-      # The pull request's own cache, saved by its first run with the label,
-      # so later pushes to it start warm.
+      # No cache: one saved here is the pull request's alone, main never runs
+      # this job to save one for the next, and each pull request is run with
+      # the label about once. Restoring missed every time, and saving took
+      # 10 to 12 seconds on macOS, which costs ten times Linux.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.changes.outputs.code == 'true'
         with:
           go-version-file: go.mod
+          cache: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.changes.outputs.code == 'true'
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: ide/web/package-lock.json
       - name: Client
         if: steps.changes.outputs.code == 'true'
         working-directory: ide/web
@@ -191,8 +192,11 @@ jobs:
           go vet ./...
           go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
+      # Only when the change touches what the archives are built from: each
+      # release tag builds them for every system anyway. It took 78 seconds
+      # on macOS.
       - name: Desktop window and release archives
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.app == 'true'
         run: |
           os=darwin; arch=arm64
           if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
