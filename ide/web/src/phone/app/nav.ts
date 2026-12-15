@@ -24,6 +24,8 @@ export interface Nav {
   reviewFile?: string | undefined;
   /** Start's New or Earlier, kept while a conversation read from Earlier is open over it. */
   startMode?: "new" | "resume" | undefined;
+  /** A role for Start to choose once, as Start a team in Team asks. */
+  startRole?: string | undefined;
   /** The conversation last read from Earlier, whose row takes the focus back. */
   lastRead?: string | undefined;
 }

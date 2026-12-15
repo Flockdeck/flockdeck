@@ -13,7 +13,7 @@ import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -21,9 +21,6 @@ import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { startOrAsk } from "../sessions/memory.ts";
-
-// The role a team starts with, if the project has one of this name.
-const managerRole = "manager";
 
 /**
  * What the helpers of node returned to it, for an Owner. actions gives what
@@ -351,7 +348,7 @@ export function TeamTab() {
   const why = app.whyReadOnly;
   const nodeMenu = useNodeMenu();
 
-  const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
+  const manager = managerOf(roles);
   const chosen = nodes.find((n) => n.id === picked);
   // Results are under the session that started the helper.
   const withResults = chosen ?? nodes[0];

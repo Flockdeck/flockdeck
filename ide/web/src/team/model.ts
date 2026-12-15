@@ -71,6 +71,10 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   return out;
 }
 
+/** The role a team starts with: the one named manager that can start helpers, else the first that can. */
+export const managerOf = <R extends { name: string; maySpawn: boolean }>(roles: readonly R[]): R | undefined =>
+  roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
+
 /** What Team calls a session that was closed while its helpers worked on. */
 export const closedParentName = "A closed session";
 
