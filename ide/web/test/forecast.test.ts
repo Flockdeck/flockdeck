@@ -15,7 +15,7 @@ import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { clashCount, clashesOf, clashText, Forecast } from "../src/trees/forecast.ts";
-import { mount, settled, until } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 const list: WorktreeList = {
   order: [],
@@ -146,4 +146,26 @@ test("a session's row, the status bar and the phone show the forecast, and the r
   assert.equal(app.activeTab()?.kind, "trees");
   // The row, the status bar and the phone share the window's one read.
   assert.equal(host.calls.filter((c) => c.method === "vcs.worktrees.list").length, 1);
+});
+
+test("the status bar counts the worktrees Flockdeck made that no session runs in any more, and opens Worktrees", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push(
+    { path: "/work/login", branch: "fix-login", made: true },
+    { path: "/work/left", branch: "gave-up", made: true, ahead: 2 },
+    { path: "/work/done", branch: "landed", made: true, merged: true },
+    { path: "/work/mine", branch: "by-hand" },
+  );
+  host.addSession(p.id, "Login", { checkout: "/work/login", state: "idle" });
+  host.addSession(p.id, "Gone", { checkout: "/work/left", state: "exited" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(StatusBar, {})));
+  t.after(() => view.unmount());
+  // Not the one a session runs in, nor the one made by hand.
+  await until(() => /2 worktrees with no session/.test(view.root.querySelector(".statusbar")!.textContent!));
+  await settled(() => button(view.root, "2 worktrees with no session").click());
+  assert.equal(app.activeTab()?.kind, "trees");
 });

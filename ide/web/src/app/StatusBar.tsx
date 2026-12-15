@@ -13,6 +13,7 @@ import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsDialog } from "./views.ts";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
+import { leftTrees } from "../trees/running.ts";
 import { goToLine } from "../search/open.ts";
 import type { Selected } from "./controller.ts";
 
@@ -36,6 +37,9 @@ export function StatusBar() {
     };
   });
   const clashes = useSelect(app.forecast.store, (f) => (f.projectId === projectId ? clashCount(f.list) : 0));
+  // The worktrees no session runs in, drawn again only when that count changes.
+  const trees = useSelect(app.forecast.store, (f) => (f.projectId === projectId ? f.list : undefined));
+  const left = useSelect(app.store, (st) => (trees && st.projectId ? leftTrees(trees, st.sessions ?? [], st.projectId).length : 0));
   // The way back from Open the full IDE on a phone.
   const phoneLayout = width === "phone" && fullIde && (
     <button type="button" class="status-item" onClick={() => app.store.set({ fullIde: false })}>
@@ -79,6 +83,11 @@ export function StatusBar() {
       {clashes > 0 && !small && (
         <button type="button" class="status-item" title="Working trees whose work git predicts will conflict when merged. Opens Worktrees." onClick={() => app.open({ kind: "trees" })}>
           {plural(clashes, "predicted conflict")}
+        </button>
+      )}
+      {left > 0 && !small && !app.watchOnly && (
+        <button type="button" class="status-item" title="Worktrees Flockdeck made that no session runs in: merge, remove or discard each. Opens Worktrees." onClick={() => app.open({ kind: "trees" })}>
+          {left === 1 ? "1 worktree with no session" : `${left} worktrees with no session`}
         </button>
       )}
       {conflicts > 0 && (
