@@ -20,7 +20,7 @@ import { CommentsBar, CommentsProvider, LineComments, LineNumber, stepComment, u
 import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
-import { changesOf, drawMargin, drawnFirst, drawsLater, linesOf, stepChange, type ChangeAt } from "./later.ts";
+import { changesOf, drawMargin, drawnFirst, drawsLater, foldFrom, linesOf, stepChange, type ChangeAt } from "./later.ts";
 import { visible } from "../app/text.ts";
 import { diffMove, focusAgainst, landedText, stepFrom } from "./keys.ts";
 import { announce } from "../app/announce.tsx";
@@ -180,6 +180,8 @@ const ReviewFileView = memo(function ReviewFileView(p: {
   index: number;
   /** Its lines are drawn when it comes near; until then, room for them. */
   later?: boolean;
+  /** A large file's lines are folded until asked for, by this. */
+  onShow?: (index: number) => void;
 }) {
   const open = useOpen();
   const { file: rf, lines: f } = p;
@@ -222,7 +224,15 @@ const ReviewFileView = memo(function ReviewFileView(p: {
         </div>
       )}
       {p.viewed !== "viewed" && noLinesText(rf) && <div class="review-cut muted">{noLinesText(rf)}</div>}
-      {f && p.viewed !== "viewed" && p.later && <div class="review-later" data-later={p.index} style={{ height: `${f.lines.length * 1.5}em` }} />}
+      {f && p.viewed !== "viewed" && p.later && f.lines.length > foldFrom && (
+        <div class="review-cut">
+          <span class="muted">A large file: {f.lines.length.toLocaleString("en")} lines.</span>
+          <Button small variant="link" label={`Show the lines of ${visible(rf.path)}`} onClick={() => p.onShow?.(p.index)}>
+            Show its lines
+          </Button>
+        </div>
+      )}
+      {f && p.viewed !== "viewed" && p.later && f.lines.length <= foldFrom && <div class="review-later" data-later={p.index} style={{ height: `${f.lines.length * 1.5}em` }} />}
       {f &&
         p.viewed !== "viewed" &&
         !p.later &&
@@ -363,24 +373,30 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const revealFile = useRef<(path: string) => void>(undefined);
   const commenting = useCommenting(checkout, lines, { whole: !merge?.diffCut, reveal: (path) => revealFile.current?.(path) });
   const rows = useRef<HTMLDivElement>(null);
-  // A long review draws the files' lines as they come near, from the top.
-  const sizes = useMemo(() => linesOf(paired, (f) => isViewed(viewed, f)), [paired, viewed]);
+  // A long review draws the files' lines as they come near, from the top:
+  // the branch's files, then those not committed yet. A large file's are
+  // drawn only when asked for.
+  const both = useMemo(() => [...paired, ...uncommitted], [paired, uncommitted]);
+  const sizes = useMemo(() => [...linesOf(paired, (f) => isViewed(viewed, f)), ...linesOf(uncommitted, () => false)], [paired, uncommitted, viewed]);
   const later = drawsLater(sizes);
-  const [drawn, setDrawn] = useState<{ of: typeof paired; upTo: number; also: ReadonlySet<number>; all: boolean }>();
-  const shown = drawn?.of === paired ? drawn : { of: paired, upTo: drawnFirst(sizes), also: new Set<number>(), all: false };
-  const isLater = (i: number) => later && !shown.all && i >= shown.upTo && !shown.also.has(i);
+  const [drawn, setDrawn] = useState<{ of: typeof both; upTo: number; also: ReadonlySet<number>; all: boolean }>();
+  const shown = drawn?.of === both ? drawn : { of: both, upTo: drawnFirst(sizes), also: new Set<number>(), all: false };
+  const folded = (i: number) => (sizes[i] ?? 0) > foldFrom;
+  const isLater = (i: number) => (folded(i) ? !shown.also.has(i) : later && !shown.all && i >= shown.upTo && !shown.also.has(i));
   const draw = (i: number | "all") =>
     setDrawn((was) => {
-      const now = was?.of === paired ? was : shown;
+      const now = was?.of === both ? was : shown;
       if (i === "all") return now.all ? now : { ...now, all: true };
-      return i < now.upTo || now.also.has(i) ? now : { ...now, also: new Set(now.also).add(i) };
+      return (i < now.upTo && !folded(i)) || now.also.has(i) ? now : { ...now, also: new Set(now.also).add(i) };
     });
+  const drawLatest = useCurrent(draw);
+  const [onShow] = useState(() => (i: number) => drawLatest.current(i));
   revealFile.current = (path) => {
     const i = paired.findIndex((f) => f?.path === path);
     if (i >= 0) draw(i);
   };
   // In both lists: the branch's files, then those not committed yet, which are all drawn.
-  const changes = useMemo(() => changesOf([...paired, ...uncommitted]), [paired, uncommitted]);
+  const changes = useMemo(() => changesOf(both), [both]);
   const reaching = useRef<ChangeAt>(undefined);
   const [moves] = useState<{ current: Moves }>(() => ({ current: undefined as never }));
   moves.current = {
@@ -412,11 +428,13 @@ export function BranchDiff({ checkout }: { checkout: string }) {
       { root: rows.current, rootMargin: `${drawMargin}px 0px` },
     );
     near.current = seen;
+    // The files waiting now were put in the page before there was an observer.
+    for (const el of rows.current.querySelectorAll("[data-later]")) seen.observe(el);
     return () => {
       seen.disconnect();
       near.current = undefined;
     };
-  }, [later, shown.all, paired, !!merge]);
+  }, [later, shown.all, both, !!merge]);
   useLayoutEffect(() => {
     for (const el of rows.current?.querySelectorAll("[data-later]") ?? []) near.current?.observe(el);
   });
@@ -492,6 +510,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                   viewed={f ? (isViewed(viewed, f) ? "viewed" : changedSinceViewed(viewed, f) ? "changed" : "unviewed") : undefined}
                   onViewed={onViewed}
                   undo={app.whyReadOnly || ignoreSpace ? undefined : undoHunk}
+                  onShow={onShow}
                 />
               );
             })}
@@ -508,7 +527,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
               {/* The agent's work in progress: shown, but neither undone nor commented on, as it may change any moment. */}
               <h3 class="review-group">Not committed yet</h3>
               {merge.uncommittedFiles.map((rf, i) => (
-                <ReviewFileView key={rf.path} index={paired.length + i} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
+                <ReviewFileView key={rf.path} index={paired.length + i} later={isLater(paired.length + i)} onShow={onShow} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
               ))}
               {merge.uncommittedCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
             </>

@@ -10,6 +10,8 @@ export const laterFrom = 1500;
 export const firstLines = 300;
 /** How far past the scroller's edges a file's lines are drawn, in px. */
 export const drawMargin = 1200;
+/** A file of more lines than this is folded: drawn only when asked for, not as it comes near. */
+export const foldFrom = 1000;
 
 /** How many lines each file shows: none for one not shown or marked viewed. */
 export const linesOf = (files: readonly (DiffFile | undefined)[], viewed: (f: DiffFile) => boolean): number[] => files.map((f) => (f && !viewed(f) ? f.lines.length : 0));
@@ -17,11 +19,11 @@ export const linesOf = (files: readonly (DiffFile | undefined)[], viewed: (f: Di
 /** Whether a review of these files draws their lines as they come near. */
 export const drawsLater = (lines: readonly number[]): boolean => lines.reduce((a, b) => a + b, 0) > laterFrom;
 
-/** How many files from the top are drawn before any is seen: enough for firstLines lines, and at least one. */
+/** How many files from the top are drawn before any is seen: enough for firstLines lines, and at least one. A folded file counts for none. */
 export function drawnFirst(lines: readonly number[]): number {
   let sum = 0;
   for (let i = 0; i < lines.length; i++) {
-    sum += lines[i]!;
+    sum += lines[i]! > foldFrom ? 0 : lines[i]!;
     if (sum >= firstLines) return i + 1;
   }
   return lines.length;
