@@ -7,8 +7,10 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,13 +35,15 @@ import (
 // archive, as the real ones do, and the server records which place served
 // each, so a test can tell where an installation was fetched.
 type releases struct {
-	srv *httptest.Server
+	srv   *httptest.Server // https, as every real place is
+	plain *httptest.Server // the same places over plain http, for what must refuse it
+	ca    string           // a PEM file of srv's certificate, for curl to trust
 
 	mu       sync.Mutex
 	onSite   map[string]bool // versions the site has; GitHub has every one
 	down     bool            // the site drops every connection
 	stalled  bool            // the site takes every connection and never answers
-	offTLS   bool            // the site redirects every archive to /plain/, over http
+	offTLS   bool            // the site redirects every archive to /plain/ on the plain server
 	tampered bool            // the site serves an archive its checksums do not describe
 	forged   string          // a place that serves a tampered archive, and checksums to match it
 	latest   string          // what dl.flockdeck.ai's latest.json names; "" answers with nothing
@@ -88,8 +92,15 @@ func testReleaseWithProgram(program []byte) release {
 func newReleases(t *testing.T) *releases {
 	t.Helper()
 	r := &releases{onSite: map[string]bool{"v9.9.9": true, "v9.9.8": true}}
-	r.srv = httptest.NewServer(http.HandlerFunc(r.serve))
+	r.srv = httptest.NewTLSServer(http.HandlerFunc(r.serve))
 	t.Cleanup(r.srv.Close)
+	r.plain = httptest.NewServer(http.HandlerFunc(r.serve))
+	t.Cleanup(r.plain.Close)
+	r.ca = filepath.Join(t.TempDir(), "ca.pem")
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: r.srv.Certificate().Raw})
+	if err := os.WriteFile(r.ca, cert, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return r
 }
 
@@ -107,7 +118,7 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	}
 	switch {
 	case place == "dl" && offTLS && rest != "latest.json":
-		http.Redirect(w, req, r.srv.URL+"/plain/"+rest, http.StatusFound)
+		http.Redirect(w, req, r.plain.URL+"/plain/"+rest, http.StatusFound)
 		return
 	case place == "dl" && down:
 		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
@@ -244,6 +255,11 @@ func installArchive(name string, program []byte) []byte {
 // downloads from pointed at r. Each address must be found exactly once, so a
 // script that stops naming them as it did fails here rather than reaching the
 // real ones.
+//
+// The script is also made to trust r's certificate, and nothing else beyond
+// what it trusts already, by a line added to the test's copy alone, so the
+// shipped script has no way in for another certificate: install.sh's curl is
+// given it as CURL_CA_BUNDLE, and install.ps1 accepts it by its thumbprint.
 func pointAt(t *testing.T, script string, r *releases, lines map[string]string) string {
 	t.Helper()
 	for from, to := range lines {
@@ -251,6 +267,23 @@ func pointAt(t *testing.T, script string, r *releases, lines map[string]string) 
 			t.Fatalf("the script does not say %s exactly once", from)
 		}
 		script = strings.Replace(script, from, fmt.Sprintf(to, r.srv.URL), 1)
+	}
+	sum := sha1.Sum(r.srv.Certificate().Raw)
+	trust := map[string]string{
+		"\nset -eu\n": "\nset -eu\nexport CURL_CA_BUNDLE='" + r.ca + "'\n",
+		"\n    $ProgressPreference = 'SilentlyContinue'\n": "\n    $ProgressPreference = 'SilentlyContinue'\n" +
+			"    [Net.ServicePointManager]::ServerCertificateValidationCallback = { param($s, $c, $ch, $e) $c.GetCertHashString() -eq '" +
+			strings.ToUpper(hex.EncodeToString(sum[:])) + "' }\n",
+	}
+	added := 0
+	for at, with := range trust {
+		if n := strings.Count(script, at); n == 1 {
+			script = strings.Replace(script, at, with, 1)
+			added++
+		}
+	}
+	if added != 1 {
+		t.Fatal("the script no longer has the one line the test's trust of its certificate goes after")
 	}
 	return script
 }
@@ -287,8 +320,8 @@ func installCases() []installCase {
 		{name: "from the site", from: "dl", version: "v9.9.9", never: []string{"gh"}},
 		{name: "the site out of reach", setup: func(r *releases) { r.down = true },
 			from: "gh", version: "v9.9.9", says: "downloading it from GitHub instead"},
-		// The test site is http, so any redirect from it leaves https: it is
-		// refused like a site that is down, and never followed.
+		// A redirect to plain http is refused like a site that is down, and
+		// never followed.
 		{name: "the site redirecting off https", setup: func(r *releases) { r.offTLS = true },
 			from: "gh", version: "v9.9.9", says: "downloading it from GitHub instead", never: []string{"plain"}},
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
@@ -299,6 +332,10 @@ func installCases() []installCase {
 			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
 			from: "mirror", version: "v9.9.9", never: []string{"dl", "gh"}},
+		// A release chosen by hand is checked against the checksums.txt beside
+		// it, which plain http would let anyone on the way replace too.
+		{name: "a mirror over plain http", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%p/mirror/", "FLOCKDECK_VERSION": "v9.9.8"},
+			says: "FLOCKDECK_DOWNLOAD must be an https address", never: []string{"mirror", "dl", "gh"}},
 		{name: "a tampered archive on the site", setup: func(r *releases) { r.tampered = true },
 			says: "does not match its published checksum", never: []string{"gh"}},
 		// The site's checksums.txt is replaced along with the archive, as it
@@ -344,7 +381,8 @@ func (c installCase) check(t *testing.T, r *releases, installed string, out []by
 }
 
 // installEnv is the environment a script runs in: this one, less any
-// FLOCKDECK_ setting of the machine's own, plus the case's.
+// FLOCKDECK_ setting of the machine's own, plus the case's, with %s in a
+// value standing for r's https address and %p for its plain http one.
 func installEnv(r *releases, extra map[string]string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -353,6 +391,7 @@ func installEnv(r *releases, extra map[string]string) []string {
 		}
 	}
 	for k, v := range extra {
+		v = strings.ReplaceAll(v, "%p", r.plain.URL)
 		env = append(env, k+"="+strings.ReplaceAll(v, "%s", r.srv.URL))
 	}
 	return env
