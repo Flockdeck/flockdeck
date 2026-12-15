@@ -291,6 +291,27 @@ func TestShownSessionIsNotPushed(t *testing.T) {
 	}
 }
 
+// What a session does while it is on an Owner's screen is seen there: no
+// kind of push goes for it, not only a wait.
+func TestAShownSessionIsPushedForNothing(t *testing.T) {
+	off := true
+	s, relay, _, _ := service(proto.PushKinds{Waiting: true, Finished: true, Error: true, Helpers: &off, Limited: &off})
+	s.show(nil, viewer{everyone: true, sessions: []string{"a", "fix"}})
+	code := 1
+	for _, e := range []proto.Session{
+		{ID: "a", State: proto.StateWorking}, {ID: "a", State: proto.StateFinished},
+		{ID: "a", State: proto.StateWorking}, {ID: "a", State: proto.StateLimited},
+		{ID: "fix", ParentID: "a", State: proto.StateWorking}, {ID: "fix", ParentID: "a", State: proto.StateFinished},
+	} {
+		s.Observe("session.changed", e)
+	}
+	s.Observe("session.exited", proto.SessionExited{ID: "a", ExitCode: code})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("a session on screen was pushed %d times", relay.count())
+	}
+}
+
 // A Watch device's screen stands only for that device: the session it shows
 // still reaches every other device, and one window counts a bounded list.
 func TestAWatchScreenKeepsOnlyItsOwnPush(t *testing.T) {

@@ -51,7 +51,7 @@ test("with several waiting, answering the one the notice names brings back the n
   host.setSession(b.id, { state: "working", waitingFor: undefined });
   await settle();
   assert.equal(app.state.toast?.sessionId, a.id);
-  assert.equal(app.state.toast?.text, "Moves is waiting: Bash");
+  assert.equal(app.state.toast?.text, "Moves wants to use Bash");
   // One that finished its turn is no notice to bring back.
   host.setSession(a.id, { state: "working", waitingFor: undefined });
   await settle();

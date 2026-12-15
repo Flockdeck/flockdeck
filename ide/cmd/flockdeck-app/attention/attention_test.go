@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -161,6 +162,10 @@ func TestNotificationsFollowTheSettingsAndTheFocus(t *testing.T) {
 		"idle from waiting, asked for":  {Prefs{Notify: true, Finished: true}, false, proto.StateWaiting, proto.StateIdle, false, false},
 		"finished, notifications off":   {Prefs{Finished: true}, false, proto.StateWorking, proto.StateIdle, false, false},
 		"a new session already waiting": {DefaultPrefs, false, "", proto.StateWaiting, true, false},
+		// Out of usage, it asks whether to go on locally or wait.
+		"ran out of usage":                    {DefaultPrefs, false, proto.StateWorking, proto.StateLimited, true, false},
+		"ran out of usage, notifications off": {Prefs{}, false, proto.StateWorking, proto.StateLimited, false, false},
+		"out of usage, then waiting":          {DefaultPrefs, false, proto.StateLimited, proto.StateWaiting, true, false},
 		// A helper's turn ending is its work done, told unless turned off.
 		"a helper finished":                    {DefaultPrefs, false, proto.StateWorking, proto.StateFinished, true, true},
 		"a helper finished, helpers off":       {Prefs{Notify: true}, false, proto.StateWorking, proto.StateFinished, false, true},
@@ -247,5 +252,40 @@ func TestASessionStuckTenMinutesNeedsYou(t *testing.T) {
 	d.Sessions([]proto.Session{stuck})
 	if len(f.notices) != 2 {
 		t.Errorf("marked again: %d notices, want 2", len(f.notices))
+	}
+}
+
+// A session out of usage needs the person as a waiting one does: the badge
+// and the tray count it and list it by name.
+func TestASessionOutOfUsageIsCountedAsNeedingYou(t *testing.T) {
+	d, f := newDesk()
+	d.Sessions([]proto.Session{session("a", proto.StateLimited), session("b", proto.StateWorking)})
+	if f.badge != 1 || !slices.Contains(labels(f.menu()), "session a") {
+		t.Fatalf("badge %d, menu %v", f.badge, labels(f.menu()))
+	}
+}
+
+// Helpers finishing a few seconds apart sound once: a notice within the burst
+// of the last shows nothing new, and one after it shows again.
+func TestHelpersFinishingTogetherSoundOnce(t *testing.T) {
+	d, f := newDesk()
+	at := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	d.now = func() time.Time { return at }
+	helper := func(id string, state proto.SessionState) proto.Session {
+		s := session(id, state)
+		s.ParentID = "lead"
+		return s
+	}
+	d.Sessions([]proto.Session{helper("a", proto.StateWorking), helper("b", proto.StateWorking), helper("c", proto.StateWorking)})
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateWorking), helper("c", proto.StateWorking)})
+	at = at.Add(3 * time.Second)
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateFinished), helper("c", proto.StateWorking)})
+	if len(f.notices) != 1 || f.notices[0].SessionID != "a" {
+		t.Fatalf("within the burst: %+v", f.notices)
+	}
+	at = at.Add(burst)
+	d.Sessions([]proto.Session{helper("a", proto.StateFinished), helper("b", proto.StateFinished), helper("c", proto.StateFinished)})
+	if len(f.notices) != 2 || f.notices[1].SessionID != "c" {
+		t.Fatalf("after the burst: %+v", f.notices)
 	}
 }
