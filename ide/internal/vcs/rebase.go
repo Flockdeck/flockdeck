@@ -30,7 +30,7 @@ const rebaseFiles = "flockdeck-rebase"
 // aborted.
 func Rebase(ctx context.Context, dir string, p proto.RebaseParams) (proto.OperationResult, error) {
 	var none proto.OperationResult
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	if gitx.CurrentBranch(dir) == "" {

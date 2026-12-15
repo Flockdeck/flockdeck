@@ -67,7 +67,7 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	case len(p.Paths)+len(p.Hunks) > maxPatchFiles:
 		return none, coded(proto.CodeTooLarge, "a shelf holds at most "+strconv.Itoa(maxPatchFiles)+" files and hunks")
 	}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
 	st, err := Status(ctx, "", dir)
@@ -325,7 +325,7 @@ func applyArgs(ctx context.Context, dir string, extra ...string) ([]string, erro
 // or git could not merge one at all, which leaves the whole patch out.
 func Unshelve(ctx context.Context, dir string, store ShelfStore, project, repo, shelf string) (proto.UnshelveResult, error) {
 	res := proto.UnshelveResult{Files: []string{}}
-	if err := startsOperation(ctx, dir); err != nil {
+	if _, err := startsOperation(ctx, dir); err != nil {
 		return res, err
 	}
 	s, err := store.Get(project, repo, shelf)
