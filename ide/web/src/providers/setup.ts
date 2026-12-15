@@ -37,14 +37,25 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
  * What the server Flockdeck runs for a provider is doing, as a line of text;
  * empty for a provider whose server Flockdeck does not run.
  */
-export function statusText(st: ProviderStatus | undefined): string {
+export const statusText = (st: ProviderStatus | undefined): string => statusParts(st).join("");
+
+/**
+ * statusText in two: what is happening, read out as it changes, and how far
+ * a download has got, shown after it but not read out at every percent.
+ */
+export function statusParts(st: ProviderStatus | undefined): [string, string] {
+  if (st?.state === "downloading" && st.total) return ["Downloading the model", `: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}`];
+  return [stateText(st), ""];
+}
+
+function stateText(st: ProviderStatus | undefined): string {
   switch (st?.state) {
     case "stopped":
       return "Stopped. It starts with the first session.";
     case "starting":
       return "Starting Ollama...";
     case "downloading":
-      return st.total ? `Downloading the model: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}` : "Downloading the model...";
+      return "Downloading the model...";
     case "loading":
       return "Loading the model into GPU memory...";
     case "ready":

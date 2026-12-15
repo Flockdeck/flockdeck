@@ -186,6 +186,13 @@ test("a local model is downloaded only on a click, and the page follows the down
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Downloading..."));
   await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 8 * 2 ** 30 }));
   await until(() => view.root.textContent!.includes("Downloading the model: 2.0 GB of 8.0 GB"));
+  // A screen reader hears that it downloads, not every percent of it.
+  const region = view.root.querySelector(".provider-status [role=status]")!;
+  assert.equal(region.textContent, "Downloading the model");
+  await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 3 * 2 ** 30, total: 8 * 2 ** 30 }));
+  await until(() => view.root.textContent!.includes("3.0 GB of 8.0 GB"));
+  assert.equal(view.root.querySelector(".provider-status [role=status]"), region);
+  assert.equal(region.textContent, "Downloading the model");
   await settled(() => host.setProviderStatus({ id: "loc", state: "ready", vram: 18 * 2 ** 30, warning: "The Ollama app has llama3 loaded as well." }));
   await until(() => view.root.textContent!.includes("Ready, using 18.0 GB of GPU memory"));
   assert.ok(view.root.textContent!.includes("The Ollama app has llama3 loaded as well."));
