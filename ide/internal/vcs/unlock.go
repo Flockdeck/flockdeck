@@ -46,11 +46,23 @@ func Unlock(ctx context.Context, dir string) error {
 	if lock == "" {
 		return coded(proto.CodeNotFound, "git did not say where the repository's lock is")
 	}
-	if _, err := os.Lstat(lock); os.IsNotExist(err) {
+	judged, err := os.Lstat(lock)
+	if os.IsNotExist(err) {
 		return nil
 	}
+	inUse := coded(proto.CodeConflict, "a git command may be using the repository; wait for it to finish, then try again")
 	if !stale(lock) {
-		return coded(proto.CodeConflict, "a git command may be using the repository; wait for it to finish, then try again")
+		return inUse
+	}
+	// Only the lock judged stale is removed. Between the check and here its
+	// git may have ended and another started, which made a lock of its own:
+	// removing that one would let two gits write the index at once.
+	now, err := os.Lstat(lock)
+	switch {
+	case os.IsNotExist(err):
+		return nil
+	case err != nil || judged == nil || !os.SameFile(judged, now) || !now.ModTime().Equal(judged.ModTime()):
+		return inUse
 	}
 	if err := os.Remove(lock); err != nil && !os.IsNotExist(err) {
 		return err
