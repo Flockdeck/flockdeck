@@ -273,6 +273,12 @@ test("the Ollama form says the model is a name from Ollama's library to download
   const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
   assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
   assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
+  // Running sessions keep what they started with, and the server its settings until they end.
+  assert.ok(
+    document.body.textContent!.includes(
+      "Sessions started after you save use these settings; running ones keep theirs until they restart. Flockdeck's Ollama server starts again with its new settings once none of its sessions are running.",
+    ),
+  );
 });
 
 test("a download under way can be cancelled, which says so and leaves Download model the next step", async (t) => {
