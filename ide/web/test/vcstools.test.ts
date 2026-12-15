@@ -81,12 +81,14 @@ test("the git log is filtered by author, message and path, and a filtered log of
       el.value = value;
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  // What a filter finds is said by a region that was there before, so it is read out.
+  const regions = [...log.root.querySelectorAll("[role=status]")];
   await type("Filter by author", "grace");
   await type("Filter by message", "two");
   await type("Filter by path", "lib");
   const last = sent(host, "vcs.log").at(-1)!;
   assert.deepEqual([last.author, last.text, last.path], ["grace", "two", "lib"]);
-  await until(() => [...log.root.querySelectorAll("[role=status]")].some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
+  await until(() => regions.some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
   await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const items = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(!items.includes("Reset branch to here..."), "the first commit of a filtered log need not be HEAD");
