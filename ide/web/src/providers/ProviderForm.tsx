@@ -115,7 +115,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
 export const providerTakesEffect = (ollama: boolean) =>
   `Sessions started after you save use these settings; running ones keep theirs until they restart.${ollama ? " Flockdeck's Ollama server starts again with its new settings once none of its sessions are running." : ""}`;
 
-export const ollamaModelHint = "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.";
+export const ollamaModelHint = "A name from ollama.com/library, or hf.co/ and a model on Hugging Face. The one given needs a 24 GB GPU. Save, then Download model.";
 
 /** What the context length costs. */
 export const contextHint = "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.";

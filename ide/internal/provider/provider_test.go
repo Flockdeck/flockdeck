@@ -160,3 +160,13 @@ func TestASessionOnAProviderAlwaysHasItsOwnToken(t *testing.T) {
 		t.Error("Anthropic's settings set env")
 	}
 }
+
+// A new Ollama provider starts with a model to download, so the form is
+// saved as it comes; the service preset names none, as its server's are its own.
+func TestOllamaPresetNamesAModel(t *testing.T) {
+	for _, p := range Presets() {
+		if want := map[string]string{"ollama": DefaultModel, "service": ""}[p.ID]; p.Provider.Model != want {
+			t.Errorf("preset %s names model %q, want %q", p.ID, p.Provider.Model, want)
+		}
+	}
+}

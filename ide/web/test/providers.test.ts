@@ -261,7 +261,7 @@ test("every view shows the one provider list, read once, and a change made in an
   assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
 });
 
-test("the Ollama form says the model is a name from Ollama's library to download once saved, and that context costs GPU memory", async (t) => {
+test("the Ollama form starts with a model, says where names come from and what it needs, and that context costs GPU memory", async (t) => {
   const { app, done } = await fakeDesk();
   t.after(done);
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
@@ -271,7 +271,9 @@ test("the Ollama form says the model is a name from Ollama's library to download
   await settled(() => button(view.root, "Add provider...").click());
   await until(() => !!document.querySelector("dialog, .dialog"));
   const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
-  assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
+  assert.equal(hintOf("Model"), "A name from ollama.com/library, or hf.co/ and a model on Hugging Face. The one given needs a 24 GB GPU. Save, then Download model.");
+  // As the host's preset gives it: the form saves as it comes.
+  assert.equal(field(document.body, "Model").value, "hf.co/unsloth/Qwen4-35B-A3B-GGUF:IQ4_XS");
   assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
   // Running sessions keep what they started with, and the server its settings until they end.
   assert.ok(

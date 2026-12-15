@@ -412,7 +412,7 @@ export class FakeHost {
     return {
       providers: [{ id: "anthropic", name: "Anthropic", kind: "anthropic" }, ...this.providers],
       presets: [
-        { id: "ollama", name: "Local (Ollama)", provider: { id: "", name: "Local (Ollama)", kind: "ollama", contextLength: 65536, kvCacheType: "q8_0", parallel: 1, idleTimeout: "10m", port: 11435 } },
+        { id: "ollama", name: "Local (Ollama)", provider: { id: "", name: "Local (Ollama)", kind: "ollama", model: "hf.co/unsloth/Qwen4-35B-A3B-GGUF:IQ4_XS", contextLength: 65536, kvCacheType: "q8_0", parallel: 1, idleTimeout: "10m", port: 11435 } },
         { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
       ],
     };
