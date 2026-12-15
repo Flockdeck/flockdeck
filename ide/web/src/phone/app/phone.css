@@ -11,7 +11,8 @@
   display: flex;
   flex-direction: column;
   font-size: var(--fs-section);
-  line-height: 20px;
+  /* 20 px at 14, and as much more as a larger text setting makes the text. */
+  line-height: 1.43;
   /* Added to the home screen, the page runs under the status bar and beside
      the notch (viewport-fit=cover). The tab bar keeps the bottom inset. */
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -96,7 +97,7 @@
   color: var(--y);
   font-size: var(--fs-min);
   font-weight: var(--fw-strong);
-  line-height: 14px;
+  line-height: 1.27;
 }
 /* While the screen keyboard is up, what is typed gets the room. */
 .phone.is-typing .phone-tabs,
@@ -254,8 +255,9 @@
     padding-block: 0;
     pointer-events: none;
   }
+  /* Room for the status words beside the title, at whatever text size. */
   .phone-head {
-    padding-right: 120px;
+    padding-right: calc(6.5em + 2 * var(--s-24));
   }
   .phone-tabs button {
     display: flex;
