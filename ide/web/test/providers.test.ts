@@ -261,7 +261,7 @@ test("every view shows the one provider list, read once, and a change made in an
   assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
 });
 
-test("the Ollama form starts with a model, says where names come from and what it needs, and that context costs GPU memory", async (t) => {
+test("the Ollama form starts with a model, says where names come from and what it needs, and what context and its cache cost", async (t) => {
   const { app, done } = await fakeDesk();
   t.after(done);
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
@@ -275,6 +275,7 @@ test("the Ollama form starts with a model, says where names come from and what i
   // As the host's preset gives it: the form saves as it comes.
   assert.equal(field(document.body, "Model").value, "hf.co/unsloth/Qwen4-35B-A3B-GGUF:IQ4_XS");
   assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
+  assert.equal(hintOf("KV cache type"), "How the context is kept in GPU memory. q8_0 takes half the memory of f16, q4_0 a quarter, and answers a little less well.");
   // Running sessions keep what they started with, and the server its settings until they end.
   assert.ok(
     document.body.textContent!.includes(
