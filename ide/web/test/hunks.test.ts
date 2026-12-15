@@ -226,3 +226,25 @@ test("a stage that fails is not said to be done when the diff later changes for 
   await settled();
   assert.doesNotMatch(app.state.toast?.text ?? "", /^Staged/);
 });
+
+test("on a hunk reached by key, S stages it and R asks to revert it; a staged hunk's U unstages it", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change("M", "M"));
+  const press = (key: string) => {
+    const hunk = [...view.root.querySelectorAll<HTMLElement>(".diff-hunk")][1]!;
+    hunk.focus();
+    return settled(() => hunk.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  };
+  assert.equal(view.root.querySelectorAll<HTMLElement>(".diff-hunk")[1]!.getAttribute("aria-keyshortcuts"), "S R");
+  await press("s");
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.hunk").map((c) => [c.params.action, c.params.hunk]), [["stage", 1]]);
+  await press("r");
+  assert.equal(host.calls.filter((c) => c.method === "vcs.hunk").length, 1, "reverted without asking");
+  assert.ok(app.state.dialog?.kind === "confirm");
+  app.store.set({ dialog: undefined });
+  await press("u");
+  assert.equal(host.calls.filter((c) => c.method === "vcs.hunk").length, 1, "there is nothing staged on this side to unstage");
+
+  await settled(() => button(view.root, "Staged").click());
+  await press("u");
+  assert.deepEqual(host.calls.filter((c) => c.method === "vcs.hunk").at(-1)!.params.action, "unstage");
+});

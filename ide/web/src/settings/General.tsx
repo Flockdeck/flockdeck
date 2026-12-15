@@ -64,8 +64,9 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   );
 }
 
-const options = (values: (string | number)[], label: (v: string | number) => string = String) =>
-  values.map((v) => ({ value: String(v), label: label(v) }));
+/** A select's options, the default one marked so that it can be gone back to. */
+const options = (values: (string | number)[], byDefault: string | number, label: (v: string | number) => string = String) =>
+  values.map((v) => ({ value: String(v), label: String(v) === String(byDefault) ? `${label(v)} (default)` : label(v) }));
 
 const cursors = ["block", "bar", "underline"].flatMap((c) => {
   const name = capital(c);
@@ -73,7 +74,7 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
     { value: `${c}:true`, label: `${name}, blinking` },
     { value: `${c}:false`, label: `${name}, steady` },
   ];
-});
+}).map((o) => (o.value === `${defaults.terminal.cursor}:${defaults.terminal.cursorBlink}` ? { ...o, label: `${o.label} (default)` } : o));
 
 function TodoSetting() {
   const app = useApp();
@@ -208,7 +209,7 @@ export function General() {
         label="Keep versions for"
         value={String(h.keepDays)}
         disabled={readOnly}
-        options={options([7, 14, 30, 90, 365], (v) => plural(Number(v), "day"))}
+        options={options([7, 14, 30, 90, 365], defaults.history.keepDays, (v) => plural(Number(v), "day"))}
         onInput={(v) => void app.saveSettings({ history: { ...h, keepDays: Number(v) } })}
       />
       <Select
@@ -216,7 +217,7 @@ export function General() {
         hint="The oldest versions go first once they take more than this."
         value={String(h.maxMB)}
         disabled={readOnly}
-        options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
+        options={options([64, 256, 1024, 4096], defaults.history.maxMB, (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
         onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
       />
     </div>
@@ -269,7 +270,7 @@ export function TerminalPage() {
         label="Font size"
         value={String(t.fontSize)}
         disabled={readOnly}
-        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
+        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18], defaults.terminal.fontSize)}
         onInput={(v) => terminal({ fontSize: Number(v) })}
       />
       <Select
@@ -287,7 +288,7 @@ export function TerminalPage() {
         hint="How many lines each terminal keeps to scroll back through."
         value={String(t.scrollback)}
         disabled={readOnly}
-        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
+        options={options([1000, 5000, 10000, 50000, 100000], defaults.terminal.scrollback, (v) => `${v.toLocaleString()} lines`)}
         onInput={(v) => terminal({ scrollback: Number(v) })}
       />
       <Switch

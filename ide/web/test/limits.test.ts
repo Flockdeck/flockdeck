@@ -16,7 +16,7 @@ import { limitTitle, resetText } from "../src/limits/text.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, until } from "./dom.ts";
+import { button, isOff, mount, settled, until } from "./dom.ts";
 
 const local: Provider = { id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 };
 const service: Provider = { id: "svc", name: "Service", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "glm" };
@@ -92,6 +92,26 @@ test("a session that ran out asks before it moves: Continue on the provider pick
   await until(() => host.sessions[0]!.provider === "loc" && host.sessions[0]!.movedFrom === "anthropic");
 });
 
+test("a local model not downloaded is got from the limit's notice, with its progress, and the session continues once it is ready", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  host.setProviderStatus({ id: local.id, state: "refused", code: "model_missing", reason: "the model is not downloaded" });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await until(() => view.root.textContent!.includes("Local: Not running: the model is not downloaded"));
+  assert.ok(isOff(button(view.root, "Continue on Local")), "it cannot start before the model is there");
+  await settled(() => button(view.root, "Download model").click());
+  await until(() => host.calls.some((c) => c.method === "providers.pull"));
+  host.setProviderStatus({ id: local.id, state: "downloading", completed: 2e9, total: 18e9 });
+  await until(() => /Local: Downloading the model/.test(view.root.textContent!) && /: \S+ \S+ of \S+ \S+/.test(view.root.textContent!));
+  assert.ok(isOff(button(view.root, "Continue on Local")));
+  host.setProviderStatus({ id: local.id, state: "stopped" });
+  await until(() => !isOff(button(view.root, "Continue on Local")));
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Download model"), false, "nothing is left to download");
+  await settled(() => button(view.root, "Continue on Local").click());
+  await until(() => host.sessions[0]!.provider === "loc");
+});
+
 test("once the limit resets, the sessions that moved off Anthropic are offered the way back", async (t) => {
   const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
   host.limits = { limited: true, reason: "usage", resetsAt: Math.floor(Date.now() / 1000) + 3600 };
@@ -165,4 +185,16 @@ test("moving back tries every session, and a refusal names the session it was fo
   await until(() => view.root.textContent!.includes("Add the tests was not moved back"));
   assert.equal(host.calls.filter((c) => c.method === "sessions.moveTo").length, 2, "the second is tried after the first is refused");
   assert.ok(view.root.textContent!.includes("Fix the form was not moved back: The machine is busy"));
+});
+
+test("Wait says when the usage resets and what to do then, and the choice can be had again", async (t) => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit", resetsAt } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await settled(() => button(view.root, "Wait").click());
+  assert.match(view.root.textContent!, new RegExp(`Waiting for Claude's usage to reset at ${resetText(resetsAt)}\\. Send the session a message then to carry on\\.`));
+  await settled(() => button(view.root, "Continue elsewhere instead").click());
+  assert.ok(button(view.root, "Continue on Local"));
 });
