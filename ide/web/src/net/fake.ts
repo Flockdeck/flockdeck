@@ -306,6 +306,8 @@ export class FakeHost {
   shelfList: (Shelf & { took: Change[] })[] = [];
   /** Set to have vcs.unshelve say these files did not apply. */
   unshelveFails: string[] = [];
+  /** Files a shelve leaves, as written while it was made (minor 17). */
+  shelveLeft: string[] = [];
   /** The conflicted paths that are submodules. */
   submodules = new Set<string>();
   /** What vcs.worktreeDiff lists between two commits. */
@@ -730,7 +732,7 @@ export class FakeHost {
         },
         head: this.head,
         changes: this.changes.get(p.projectId) ?? [],
-        ...(this.staleLock && this.role === "owner" && { staleLock: true }),
+        ...(this.staleLock && this.role === "owner" && this.minor >= 13 && { staleLock: true }),
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
         ...(this.operation && this.role === "owner" && { operation: this.operation }),
         ...(this.operation && this.progress && this.role === "owner" && { progress: this.progress }),
@@ -743,6 +745,9 @@ export class FakeHost {
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 7 && method === "files.find") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 15 && method === "providers.cancelPull") throw new HostError("invalid", `unknown method ${method}`);
+    // A field an older host does not know is dropped, as Go's JSON drops it.
+    if (this.minor < 16 && method === "vcs.worktreeDiff" && p.from) p = { ...p, from: undefined };
     if (method.startsWith("debug.")) return this.debug.answer(method, p);
     if (method.startsWith("tests.")) return this.tests.answer(method, p);
     switch (method) {
@@ -1365,8 +1370,11 @@ export class FakeHost {
         return { roles: this.roles };
       case "team.results":
         return { results: this.results.get(p.id) ?? [] };
-      case "team.tree":
-        return this.team;
+      case "team.tree": {
+        if (this.minor >= 14) return this.team;
+        const { perSession: _, onComputer: __, ...before14 } = this.team;
+        return before14;
+      }
       case "team.approveSpawn":
         this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
         after.push(() => this.emit("team.changed", this.team));
@@ -1819,7 +1827,7 @@ export class FakeHost {
         this.changes.set(p.projectId, all.filter((c) => !whole.includes(c.path)));
         this.emit("vcs.changed", { projectId: p.projectId, ...(p.checkout ? { checkout: p.checkout } : {}) });
         const { took: _, ...shown } = shelf;
-        return shown;
+        return this.minor >= 17 && this.shelveLeft.length > 0 ? { ...shown, left: this.shelveLeft } : shown;
       }
       case "vcs.unshelve": {
         const shelf = this.shelfList.find((s) => s.id === p.id);
