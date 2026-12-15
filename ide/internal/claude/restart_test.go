@@ -705,3 +705,50 @@ func TestASessionWhoseFolderIsGoneIsNotStartedInIt(t *testing.T) {
 		t.Fatalf("%d launches after the restart, want only the first", n)
 	}
 }
+
+// Sessions whose Claude Code ended together, as when the computer ran out of
+// memory and ended them, start again one at a time, each once the last has
+// begun, and not when the computer has no memory for them: they are left
+// stopped, saying why. (A host starting its sessions again after a restart
+// does not ask: see TestSessionsStartAgainAfterARestartWhenMemoryIsLow.)
+func TestSessionsThatEndTogetherStartAgainOneAtATime(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 10 * time.Millisecond
+	f.again = time.Hour
+	a := f.start(t, proto.SessionStartParams{Name: "a"})
+	b := f.start(t, proto.SessionStartParams{Name: "b"})
+	for i, id := range []string{a.ID, b.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[i].code = 1
+	}
+	f.terms.started[0].Close()
+	f.terms.started[1].Close()
+	waitFor(t, "the first to start again", func() bool { return f.terms.launches() == 3 })
+	time.Sleep(200 * time.Millisecond)
+	if n := f.terms.launches(); n != 3 {
+		t.Fatalf("%d launches before the first started again had begun, want 3", n)
+	}
+	first := a.ID
+	if f.get(t, b.ID).TermID == f.terms.started[2].ID() {
+		first = b.ID
+	}
+	started(t, f.Manager, first)
+	waitFor(t, "the second to start again", func() bool { return f.terms.launches() == 4 })
+
+	// With no memory for them, neither starts.
+	low := &lowMemory{}
+	f.o.Memory = low
+	for i, id := range []string{a.ID, b.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[2+i].code = 1
+	}
+	f.terms.started[2].Close()
+	f.terms.started[3].Close()
+	want := "Flockdeck did not start this session again: This computer has 1.0 GB free. Each Claude Code session uses about 400 MB."
+	for _, id := range []string{a.ID, b.ID} {
+		waitFor(t, "the memory notice", func() bool { return f.get(t, id).Notice == want })
+	}
+	if n := f.terms.launches(); n != 4 {
+		t.Fatalf("%d launches with no memory for them, want the four before", n)
+	}
+}
