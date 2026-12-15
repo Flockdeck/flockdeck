@@ -50,6 +50,20 @@ test("a body larger than the window arrives whole, both ways", async () => {
   t.close();
 });
 
+test("a network change that wakes the page several times at once asks once whether the connection works", async () => {
+  const host = new FakeHost();
+  const t = createClient(host.connect, { quietSeconds: 0 });
+  await until(t, "connected");
+  host.calls.length = 0;
+  for (let i = 0; i < 3; i++) t.retryNow();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(host.calls.filter((c) => c.method === "projects.list").length, 1);
+  t.retryNow();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(host.calls.filter((c) => c.method === "projects.list").length, 2, "and again once answered");
+  t.close();
+});
+
 // A body within the window can arrive, close and all, before it is read: the
 // buffer of a 200 KB file once got only its first 64 KiB.
 test("a body that has ended before it is read arrives whole", async () => {

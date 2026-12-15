@@ -444,15 +444,25 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   // A phone that slept can come back to a socket that looks open and is
   // dead. Asking something cheap finds out; no answer in time ends it, and
   // the connection starts again, reading everything afresh.
+  // A network change can wake the page several times at once (online,
+  // pageshow, visibilitychange): one question is enough.
+  let probing: Link | undefined;
   const probe = (link: Link) => {
+    if (probing === link) return;
+    probing = link;
     let answered = false;
     const late = setTimeout(() => {
+      probing = undefined;
       if (answered || link !== current || link.dead) return;
       link.socket.close();
       lost(link, false);
     }, (options.probeSeconds ?? 4) * 1000);
     request(link, "projects.list", {}).then(
-      () => ((answered = true), clearTimeout(late)),
+      () => {
+        answered = true;
+        probing = undefined;
+        clearTimeout(late);
+      },
       () => {},
     );
   };
