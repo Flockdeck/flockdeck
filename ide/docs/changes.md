@@ -27,6 +27,12 @@ Accessibility:
 - Keyboard shortcuts names Shift+F10 or the Menu key, the tab strip's
   arrows, and Delete for tabs and bookmarks.
 
+Fixes:
+
+- Taking a hunk, saving an attachment, a status poll with a large git
+  config file, and reading a stored history version no longer load a
+  whole file of any size into memory.
+
 Performance:
 
 - The desktop window's first load is 141.5 to 134.1 KB compressed.
