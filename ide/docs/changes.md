@@ -69,6 +69,9 @@ Fixes:
   apart.
 - Waking from sleep marks no session stuck, and a usage limit that
   reset during sleep ends on waking.
+- On macOS, a file with a decomposed accented name is listed as git
+  names it.
+- On Windows, a device name such as CON or NUL is refused as one.
 
 Performance:
 
