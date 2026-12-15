@@ -29,6 +29,8 @@ Git repositories:
 - A repository a stopped git left locked offers Unlock, for an Owner,
   when no git is running (protocol minor 13).
 - A full disk gives a plain message.
+- git's "Permission denied" names the path and says to check its
+  permissions.
 - Configuration edits are seen at once, not after a 2 s cache.
 
 Sessions:
@@ -36,6 +38,9 @@ Sessions:
 - New session's first message and Ask for changes survive a restart.
 - A session on screen that waits or finishes is told to screen
   readers, with no notice.
+- A helper's turn end is told and pushed only if it is still finished
+  20 s later, and taken back if it works again: 15 notices and pushes
+  instead of 40 for five helpers over an hour.
 - A finished helper is no longer reported as changing no files on a
   busy machine: each git run reading its changes has its own limit,
   not one shared 3 s.
