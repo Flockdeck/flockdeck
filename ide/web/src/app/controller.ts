@@ -22,7 +22,6 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
-import { Shells } from "../term/shells.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
@@ -235,7 +234,6 @@ export class Controller {
   readonly #git: Git;
   readonly #requests: Requests;
   readonly #settings: HostSettings;
-  readonly #shells: Shells;
   readonly forecast: Forecast;
   #desk: Desk | undefined;
   /** Whether the window has read what it reads once connected, and has opened a project, for a desk attached later to catch up. */
@@ -297,7 +295,6 @@ export class Controller {
     this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
-    this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -382,6 +379,7 @@ export class Controller {
       replaceProject: (p) => this.replaceProject(p),
       fileRef: (tab) => this.fileRef(tab),
       tabClosed: (tab) => this.#tabClosed(tab),
+      dropTerminal: (id) => this.#dropTerminal(id),
     });
     this.#desk = desk;
     desk.enter(this.state.projectId);
@@ -752,7 +750,6 @@ export class Controller {
           void this.forecast.load(projectId);
           return this.refreshStatus();
         }),
-      this.#shells.load(projectId ?? ""),
       this.#desk?.watch(),
       projectId &&
         !this.watchOnly &&
@@ -1632,18 +1629,18 @@ export class Controller {
 
   /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
   openShell(): Promise<string | undefined> {
-    return this.#shells.open();
+    return this.desk.shells.open();
   }
 
   /** Asks for a shell's new name, and gives it. */
   askRenameShell(id: string): void {
     const t = this.state.dockTerms.find((x) => x.id === id);
     if (!t || this.readOnly) return;
-    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.#shells.rename(id, name) } });
+    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.desk.shells.rename(id, name) } });
   }
 
   closeShell(id: string): Promise<void> {
-    return this.#shells.close(id);
+    return this.desk.shells.close(id);
   }
 
   nextWaiting(step: 1 | -1): void {

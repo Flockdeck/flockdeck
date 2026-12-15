@@ -20,7 +20,7 @@ test("a window without the desktop window has no desk, and says so if one is ask
   assert.throws(() => app.desk, /attached by the desktop window/);
 });
 
-test("a desk attached after the window opened its project reads that project's runs and templates, once", async (t) => {
+test("a desk attached after the window opened its project reads that project's runs, templates and shells, once", async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   host.runs.set(p.id, [{ id: "r1", name: "Serve", command: "npm start" }]);
@@ -29,12 +29,14 @@ test("a desk attached after the window opened its project reads that project's r
   await settle();
   const called = (method: string) => host.calls.filter((c) => c.method === method).length;
   assert.equal(called("runs.list"), 0, "a phone does not read run configurations");
+  assert.equal(called("term.list"), 0, "nor the dock's shells");
   const desk = app.attachDesk((h) => new Desk(h));
   assert.equal(app.attachDesk((h) => new Desk(h)), desk, "a second attach keeps the first desk");
   await until(() => app.state.runs.length === 1);
   assert.equal(app.state.runs[0]!.name, "Serve");
   assert.equal(called("runs.list"), 1);
   assert.equal(called("templates.list"), 1);
+  assert.equal(called("term.list"), 1);
   // Events reach the desk from then on.
   await app.transport.call("runs.save", { projectId: p.id, run: { id: "", name: "Test", command: "npm test" } });
   await until(() => app.state.runs.length === 2);
