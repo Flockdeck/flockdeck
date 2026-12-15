@@ -5,7 +5,8 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
 import { fileName, goPackage, starters } from "./newfile.ts";
-import { join, nameError } from "./ops.ts";
+import { nameError } from "./ops.ts";
+import { join } from "./paths.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 export interface NewFromTemplateSpec {

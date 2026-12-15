@@ -1,6 +1,6 @@
 // The keyboard shortcuts dialog, F1. Its lists load the first time it opens.
 import { Fragment } from "preact";
-import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/keys.ts";
 import { Button, Dialog } from "../controls/index.ts";
 import { diffKeys } from "../review/keys.ts";
 import { debugSteps } from "../debug/debug.ts";

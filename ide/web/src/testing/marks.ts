@@ -2,7 +2,7 @@
 // functions, a Go program's func main, node --test or vitest test cases, and
 // pytest's test functions and Test classes.
 import type { RunConfig } from "../../../proto/ts/proto.ts";
-import { dirOf } from "../files/ops.ts";
+import { dirOf } from "../files/paths.ts";
 import { pytestCommand, testFuncOf, whyNoTests, type Tests } from "./tests.ts";
 
 /**

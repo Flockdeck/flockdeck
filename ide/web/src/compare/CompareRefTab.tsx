@@ -9,7 +9,7 @@ import { useOpen } from "../app/open.ts";
 import { useHeld } from "../files/held.ts";
 import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts";
 import { onFilesChanged } from "./follow.ts";

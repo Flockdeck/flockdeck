@@ -2,7 +2,7 @@
 // module, or one of the person's live templates.
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { templateText } from "../templates/model.ts";
-import { baseOf } from "./ops.ts";
+import { baseOf } from "./paths.ts";
 
 export interface Starter {
   id: string;

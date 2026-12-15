@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { StaleBehind, behindText, ignoredText, landFirst, orderText, shared, sharedText, stateText, takenBranches, treeName } from "../src/trees/model.ts";
+import { StaleBehind, behindText, ignoredText, landFirst, orderText, sharedText, stateText, takenBranches, treeName } from "../src/trees/model.ts";
+import { shared } from "../src/trees/shared.ts";
 import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";

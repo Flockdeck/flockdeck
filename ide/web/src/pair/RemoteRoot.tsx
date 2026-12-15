@@ -20,7 +20,7 @@ import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
-import { cleanName } from "../net/remote/text.ts";
+import { cleanName } from "../net/remote/name.ts";
 import { StorageUnavailable, type Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";

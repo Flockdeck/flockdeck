@@ -6,7 +6,7 @@ import type { Controller } from "../app/controller.ts";
 import { isMac } from "../app/ctx.ts";
 import { compareWithClipboard } from "../compare/model.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
-import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/keys.ts";
 import { isScratch } from "../scratch/model.ts";
 import { reference } from "./ops.ts";
 

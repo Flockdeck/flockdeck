@@ -26,30 +26,38 @@ function reached(start: string): Set<string> {
   return seen;
 }
 
-test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, the scratch languages, nor what the controller does rarely", () => {
+test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, the scratch languages, what the controller does rarely, nor the views' own helpers", () => {
   const entry = reached("main.tsx");
   assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx") && entry.has("trees/forecast.ts"), "the walk reaches the entry's own modules");
   const kept = ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts", "scratch/languages.ts"];
   // The controller loads these when first used: git in every repository at
   // once, closing a project, following renames on disk, the clashes' words.
   const rare = ["changes/allrepos.ts", "changes/messages.ts", "projects/close.ts", "files/renames.ts", "trees/clashes.ts", "trees/clashnotice.ts"];
-  for (const k of [...kept, ...rare]) assert.ok(!entry.has(k), `${k} is in the entry`);
+  // What only views use, from modules the entry takes one thing of: the file
+  // operations, the remote encodings, links that leave the page, polling.
+  const views = ["files/ops.ts", "net/remote/text.ts", "app/links.ts", "app/viewreads.ts"];
+  for (const k of [...kept, ...rare, ...views]) assert.ok(!entry.has(k), `${k} is in the entry`);
 });
 
 // PhoneShell is loaded with import() once the page is a phone's: what it
 // reaches statically is the phone's first load.
-test("the phone's first load carries neither the views' small pieces, the device texts beyond its connection's, the session texts beyond its list's, nor the controls it does not show", () => {
+test("the phone's first load carries neither the views' small pieces, the device texts beyond its connection's, the session texts beyond its list's, the controls it does not show, the file operations, the usage texts, nor the notices until there is one", () => {
   const phone = reached("phone/app/PhoneShell.tsx");
   assert.ok(phone.has("phone/app/Offline.tsx") && phone.has("devices/trouble.ts") && phone.has("sessions/row.ts"), "the walk reaches the phone's own modules");
   assert.ok(phone.has("controls/Announce.tsx") && phone.has("controls/Banner.tsx"), "the walk reaches the controls the phone shows");
   // Through controls/index.ts every control comes, the toggles and rows among them.
-  for (const kept of ["app/bits.tsx", "devices/model.ts", "sessions/model.ts", "controls/index.ts", "controls/Rows.tsx", "controls/Surfaces.tsx", "controls/Toggle.tsx"]) {
+  // The notices load when there is one: a state file moved aside, a release
+  // to offer, a session on another provider.
+  const notices = ["app/StateNoticeList.tsx", "whatsnew/Offer.tsx", "providers/ProviderName.tsx"];
+  for (const kept of ["app/bits.tsx", "devices/model.ts", "sessions/model.ts", "controls/index.ts", "controls/Rows.tsx", "controls/Surfaces.tsx", "controls/Toggle.tsx", "controls/Buttons.tsx", "devices/RemoteChip.tsx", "files/ops.ts", "usage/model.ts", ...notices]) {
     assert.ok(!phone.has(kept), `${kept} is in the phone's first load`);
   }
 });
 
-test("the desktop window's first load carries neither the results views, the session's branch tab, nor the review", () => {
+test("the desktop window's first load carries neither the results views, the session's branch tab, the review, the settings beyond the shortcuts, the worktrees' texts, the search, nor the notices until there is one", () => {
   const desk = reached("app/Shell.tsx");
   assert.ok(desk.has("editor/lsp/LanguageStatus.tsx") && desk.has("sessions/SessionTab.tsx") && desk.has("review/title.ts"), "the walk reaches what the status bar and tabs show");
-  for (const k of ["editor/lsp/Results.tsx", "sessions/SessionBranch.tsx", "review/BranchSummary.tsx", "review/model.ts"]) assert.ok(!desk.has(k), `${k} is in the desktop window's first load`);
+  assert.ok(desk.has("settings/keys.ts") && desk.has("trees/shared.ts"), "the walk reaches the shortcuts and the shared folders' count");
+  const later = ["settings/model.ts", "trees/model.ts", "search/search.ts", "app/StateNoticeList.tsx", "whatsnew/Offer.tsx", "providers/ProviderName.tsx"];
+  for (const k of ["editor/lsp/Results.tsx", "sessions/SessionBranch.tsx", "review/BranchSummary.tsx", "review/model.ts", ...later]) assert.ok(!desk.has(k), `${k} is in the desktop window's first load`);
 });

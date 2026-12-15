@@ -11,7 +11,7 @@ import { useOpen } from "../app/open.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { plural, visible } from "../app/text.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { byFolder, folderEntryTab, folderStateText } from "./model.ts";
 import { onFilesChanged } from "./follow.ts";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";

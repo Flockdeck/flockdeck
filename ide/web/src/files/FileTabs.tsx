@@ -18,7 +18,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
-import { baseOf } from "./ops.ts";
+import { baseOf } from "./paths.ts";
 import { fileItems } from "./fileMenu.ts";
 import { isScratch } from "../scratch/model.ts";
 import { bookmarksOf } from "../nav/places.ts";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { pollWhileShown } from "../app/reads.ts";
+import { pollWhileShown } from "../app/viewreads.ts";
 import type { SessionStats } from "../../../proto/ts/proto.ts";
 
 // The host samples only when asked, so asking stops when this is not shown,

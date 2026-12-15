@@ -8,7 +8,9 @@ import type { Controller } from "../app/controller.ts";
 import { plural, visible } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
 import type { FileRef } from "./buffers.ts";
-import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
+import { nameError } from "./ops.ts";
+import { baseOf, dirOf, join } from "./paths.ts";
+import { within } from "./paths.ts";
 
 export type Place = Omit<FileRef, "path">;
 

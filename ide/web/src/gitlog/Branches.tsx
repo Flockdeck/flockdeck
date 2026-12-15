@@ -8,7 +8,7 @@ import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { useOpen } from "../app/open.ts";
 import { branchActions, type BranchWindow, type Picked } from "./branchops.ts";
 import { visible } from "../app/text.ts";

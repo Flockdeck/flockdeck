@@ -5,7 +5,7 @@ import type { Transport } from "../net/transport.ts";
 import { readAll } from "../net/transport.ts";
 import { HostError } from "../net/transport.ts";
 import { asText, type FileRef } from "../files/buffers.ts";
-import { baseOf, dirOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/paths.ts";
 import { shortId } from "../gitlog/model.ts";
 import { capital, visible } from "../app/text.ts";
 import { keepClipboard } from "./clipboards.ts";

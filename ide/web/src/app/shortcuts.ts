@@ -1,7 +1,7 @@
 // The shortcuts, as changed in the settings. A focused terminal
 // gets every key except the Alt shortcuts for tools, dock and waiting sessions,
 // and a focused editor keeps its own keys.
-import { bindingOf, comboOf, editorKeyList, editorKeyOf, shortcutList, type Bindings, type Shortcut } from "../settings/model.ts";
+import { bindingOf, comboOf, editorKeyList, editorKeyOf, shortcutList, type Bindings, type Shortcut } from "../settings/keys.ts";
 
 export type Action =
   | { type: "commandBox"; chip: "Everything" | "Symbols" | "Text in files" | "Recent files" | "Recent locations" | "Bookmarks" }

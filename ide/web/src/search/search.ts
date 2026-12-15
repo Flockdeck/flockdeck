@@ -105,9 +105,6 @@ export function sections<R>(query: string, list: Section<any, R>[]): R[] {
     .flatMap((s) => s.rows);
 }
 
-/** What Find in files starts with: the selected text, if it is on one line. */
-export const findQuery = (selected: string): string | undefined => (selected && !/[\r\n]/.test(selected) ? selected : undefined);
-
 /**
  * Where a text search matched in a hit's line, from and to, to mark it. The
  * column is the host's, from 1; a long line is cut around its match, so when

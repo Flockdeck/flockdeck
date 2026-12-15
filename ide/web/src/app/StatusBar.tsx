@@ -12,7 +12,7 @@ import { DevicesButton } from "../devices/DevicesButton.tsx";
 import { LanguageStatus } from "../editor/lsp/LanguageStatus.tsx";
 import { NotificationsDialog } from "./views.ts";
 import { waiting } from "../sessions/model.ts";
-import { shared } from "../trees/model.ts";
+import { shared } from "../trees/shared.ts";
 import { leftTrees } from "../trees/running.ts";
 import { goToLine } from "../search/open.ts";
 import type { Selected } from "./controller.ts";

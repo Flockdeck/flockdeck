@@ -6,7 +6,7 @@ import type { Controller } from "../app/controller.ts";
 import { useBranchList } from "../gitlog/useBranchList.ts";
 import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { discardText, ignoredText, treeName } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";

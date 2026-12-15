@@ -8,7 +8,7 @@ import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
-import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/keys.ts";
 import { heldLine } from "../files/buffers.ts";
 import { byFile } from "../files/byfile.ts";
 import { visible } from "../app/text.ts";

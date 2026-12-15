@@ -10,7 +10,7 @@ import { useOpen } from "../app/open.ts";
 import { capital, visible } from "../app/text.ts";
 import { PlainRows } from "../changes/DiffRows.tsx";
 import { sideBySide } from "../changes/diff.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { byline, lineHistoryNote, linesLabel, shortId } from "./model.ts";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 

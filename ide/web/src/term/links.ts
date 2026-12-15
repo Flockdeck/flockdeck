@@ -2,7 +2,7 @@
 // on a Mac) opens an address in a new browser tab, as in other terminals,
 // and a path of the project in the editor.
 import type { IBufferRange, ILinkHandler, Terminal } from "@xterm/xterm";
-import { openLink } from "../app/desktopPost.ts";
+import { openLink } from "../app/links.ts";
 
 export interface Found {
   /** Columns from 0, end not included. */
