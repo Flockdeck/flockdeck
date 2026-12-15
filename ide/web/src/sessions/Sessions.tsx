@@ -10,7 +10,7 @@ import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
 import { MoveBackNotice } from "../limits/MoveBackNotice.tsx";
-import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
+import { ago, checkoutName, dot, endable, filterOf, mayBeStuck, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -62,7 +62,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {s.pinned && <span class="muted"> (pinned)</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
-      <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" && !s.resuming ? "list-line is-bad" : "list-line"}>
+      <span class={s.state === "waiting" || mayBeStuck(s) ? "list-line is-waiting" : s.state === "exited" && !s.resuming ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
         {s.state === "waiting" && <Waited since={s.stateSince} />}
         {p.parent ? `, started by ${p.parent}` : ""}

@@ -23,6 +23,7 @@ import { branchTitle, checkoutName, editedPath, stateLine, waitingCount } from "
 import { versionText } from "../../devices/model.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { LimitNotice } from "../../limits/LimitNotice.tsx";
+import { StuckNotice } from "../../sessions/StuckNotice.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
@@ -239,6 +240,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           </div>
           {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
           <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined }) }} />
+          <StuckNotice session={open} />
           </>
         }
       />

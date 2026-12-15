@@ -1,6 +1,6 @@
 // The roster, ordered needs you, working, idle.
 import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
-import { filterOf, pinnedFirst, stateLine } from "../../sessions/model.ts";
+import { filterOf, mayBeStuck, pinnedFirst, stateLine } from "../../sessions/model.ts";
 import { totalCost } from "../../usage/model.ts";
 
 export interface Group {
@@ -46,6 +46,7 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
     const verb = verbs[s.tool];
     return verb && typeof path === "string" ? `wants to ${verb} ${path.split(/[\\/]/).pop()}` : `wants to use ${s.tool}`;
   }
+  if (mayBeStuck(s)) return stateLine(s);
   if (s.state === "working") {
     const tool = s.tool ?? "working";
     return s.background > 0 ? `${tool}, ${s.background} in background` : tool;

@@ -21,6 +21,7 @@ import { day } from "../app/time.ts";
 import { BranchSummaryView } from "../review/BranchSummary.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { LimitNotice } from "../limits/LimitNotice.tsx";
+import { StuckNotice } from "./StuckNotice.tsx";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppPick("sessions");
@@ -102,6 +103,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           />
         </div>
         <LimitNotice session={s} />
+        <StuckNotice session={s} />
         {queueing && <QueueForm session={s} onDone={() => setQueueing(false)} />}
         <QueuedLine session={s} />
       </div>
