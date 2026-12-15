@@ -163,7 +163,7 @@ type JoinCode struct {
 }
 
 // ErrNoHost is the answer to a command that only a running host can do.
-var ErrNoHost = errors.New("start the host first: flockdeck serve")
+var ErrNoHost = errors.New("start Flockdeck first: flockdeck serve")
 
 // Control does the remote commands, in the running host or, with Remote nil,
 // in a command that holds host.lock itself.

@@ -408,7 +408,7 @@ func (c *Conn) route(method string) (route, error) {
 		if f := c.srv.opts.OnForbidden; f != nil {
 			f(c.role, method)
 		}
-		return route{}, Errorf(proto.CodeForbidden, "this device can only watch")
+		return route{}, WatchOnly("this device can only watch")
 	}
 	c.srv.mu.Lock()
 	r, ok := c.srv.routes[method]

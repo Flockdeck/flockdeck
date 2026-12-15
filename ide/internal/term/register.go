@@ -64,7 +64,7 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 			return res, err
 		}
 		if t.project == noProject && c.Role() != proto.RoleOwner {
-			return res, api.Errorf(proto.CodeForbidden, "a watching device cannot read a shell opened with no project")
+			return res, api.WatchOnly("a watching device cannot read a shell opened with no project")
 		}
 		res.Terminal = t.Info()
 		// What the reader holds is counted as it grows, so that a connection

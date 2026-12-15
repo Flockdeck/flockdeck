@@ -177,7 +177,7 @@ func watchTop(ctx context.Context, c *api.Conn, dir string, p proto.FileAtParams
 	}
 	rel, inside := strings.CutPrefix(p.Path, prefix)
 	if !inside {
-		return p, api.Errorf(proto.CodeForbidden, "this device can only watch, and reads no file outside the project")
+		return p, api.WatchOnly("this device can only watch, and reads no file outside the project")
 	}
 	p.Path = rel
 	return p, nil
@@ -199,7 +199,7 @@ func watchRead(c *api.Conn, dir string, p any) (release func(), err error) {
 	for _, path := range paths {
 		if files.InGit(dir, path) {
 			release()
-			return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+			return nil, api.WatchOnly("this device can only watch, and cannot read inside .git")
 		}
 	}
 	return release, nil

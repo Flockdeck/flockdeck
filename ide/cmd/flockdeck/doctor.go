@@ -25,7 +25,7 @@ import (
 
 const doctorUsage = `usage: flockdeck doctor [--json]
 
-Checks this computer: Claude Code, git, the host, the data folder, disk
+Checks this machine: Claude Code, git, Flockdeck, the data folder, disk
 space, start at sign-in, the relay, updates and each open project. Each
 problem comes with what to do. It exits 1 when a check fails.
 `

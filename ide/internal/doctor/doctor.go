@@ -72,7 +72,7 @@ func late(c Check, answer chan []proto.DoctorCheck) []proto.DoctorCheck {
 	case found := <-answer:
 		return found
 	default:
-		return []proto.DoctorCheck{warn(c.Name(), "did not answer in time", "Run flockdeck doctor again. If it does not answer again, send the host log to support.")}
+		return []proto.DoctorCheck{warn(c.Name(), "did not answer in time", "Run flockdeck doctor again. If it does not answer again, send the Flockdeck log to support.")}
 	}
 }
 

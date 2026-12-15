@@ -55,7 +55,7 @@ func (g *Guard) BeforeStart(running []int) error {
 	if free >= each+Reserve {
 		return nil
 	}
-	return api.Errorf(proto.CodeLowMemory, "This computer has %s GB free. Each Claude Code session uses about %d MB.", gigabytes(free), megabytes(each))
+	return api.Errorf(proto.CodeLowMemory, "This machine has %s GB free. Each Claude Code session uses about %d MB.", gigabytes(free), megabytes(each))
 }
 
 // perSession is the median memory of the running sessions' process trees,

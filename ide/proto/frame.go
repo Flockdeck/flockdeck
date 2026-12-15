@@ -38,9 +38,10 @@ import (
 //   - 16: vcs.worktreeDiff's From, the files that differ between two commits.
 //   - 17: vcs.shelve's Left, the files written while a shelf was made, left
 //     as they are.
+//   - 18: an error's Reason, what a refusal is without reading its words.
 const (
 	Major = 1
-	Minor = 17
+	Minor = 18
 )
 
 // How a local client connects.

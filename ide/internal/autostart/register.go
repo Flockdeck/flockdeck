@@ -31,7 +31,7 @@ func handlers(a *Autostart, local func(context.Context) bool, record func(ctx co
 		}),
 		"host.setAutostart": api.Func(func(ctx context.Context, _ *api.Conn, p proto.AutostartParams) (proto.Autostart, error) {
 			if p.On && !local(ctx) {
-				return proto.Autostart{}, api.ErrAtThisComputer
+				return proto.Autostart{}, api.ErrAtMachine
 			}
 			if err := a.Set(p.On); err != nil {
 				return proto.Autostart{}, api.Errorf(proto.CodeUnavailable, "%v", err)

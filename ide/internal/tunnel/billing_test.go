@@ -57,7 +57,7 @@ func TestBillingLinkFromALocalRelay(t *testing.T) {
 		t.Errorf("an answer that cannot be read: %v", err)
 	}
 	gone := &Remote{set: settings{Relay: "http://127.0.0.1:1", Credential: "cred"}, cfg: Config{Log: log.New(io.Discard, "", 0)}}
-	if _, _, err := gone.BillingLink(ctx); err == nil || err.Error() != "Flockdeck Remote could not be reached. Check that this computer is online, then try again." {
+	if _, _, err := gone.BillingLink(ctx); err == nil || err.Error() != "Flockdeck Remote could not be reached. Check that this machine is online, then try again." {
 		t.Errorf("no answer: %v", err)
 	}
 	for _, status = range []int{http.StatusNotFound, http.StatusMethodNotAllowed} {

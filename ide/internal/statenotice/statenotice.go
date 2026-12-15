@@ -135,7 +135,7 @@ func Register(srv *api.Server, n *Notices, local func(context.Context) bool, sho
 	}))
 	srv.Handle("state.reveal", api.Func(func(ctx context.Context, _ *api.Conn, p proto.StateNoticeParams) (proto.Empty, error) {
 		if !local(ctx) {
-			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from this computer")
+			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from the machine itself")
 		}
 		ok, err := n.pending(p.Path)
 		if err != nil {

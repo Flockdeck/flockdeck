@@ -109,11 +109,23 @@ const (
 	CodeLowMemory    Code = "low_memory"   // a start would leave the computer short of memory; asked again with StartAnyway it goes ahead
 )
 
+// Reason is what a refusal is, for a client to act on without reading the
+// message, whose words may change. From minor 18; older hosts send none.
+type Reason string
+
+// Reasons.
+const (
+	ReasonWatchOnly Reason = "watch_only" // a Watch device asked for what only an Owner may do
+	ReasonAtMachine Reason = "at_machine" // only a window on the machine itself may do it
+	ReasonNotRepo   Reason = "not_repo"   // the folder is in no git repository
+)
+
 // Error is why a method or a stream failed.
 type Error struct {
 	Code    Code   `json:"code"`
 	Message string `json:"message"`
 	Detail  string `json:"detail,omitempty"`
+	Reason  Reason `json:"reason,omitempty"`
 }
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }

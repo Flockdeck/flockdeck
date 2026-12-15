@@ -239,3 +239,22 @@ test("a repository a stopped git left locked says so in Changes and on the phone
     assert.ok(host.calls.some((c) => c.method === "vcs.unlock"), String(width));
   }
 });
+
+test("a folder without git is known by the host's reason, whatever its words, and by its words from a host before minor 18", { timeout: 20000 }, async (t) => {
+  const { HostError } = await import("../src/net/transport.ts");
+  for (const [reason, message, nogit] of [
+    ["not_repo", "this folder has no repository", true],
+    [undefined, "this folder is not a git repository", true],
+    [undefined, "this folder has no repository", false],
+  ] as const) {
+    const host = new FakeHost();
+    host.addProject("orchard", "/work/orchard");
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && typeof app.state.status === "object");
+    const call = app.transport.call.bind(app.transport);
+    app.transport.call = ((m: string, p: unknown) => (m === "vcs.status" ? Promise.reject(new HostError("not_found", message, undefined, reason)) : call(m as never, p as never))) as typeof app.transport.call;
+    await app.refreshStatus();
+    assert.equal(app.state.status === "nogit", nogit, `${reason ?? "no reason"}: ${message}`);
+  }
+});

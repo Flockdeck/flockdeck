@@ -215,13 +215,13 @@ test("Allow pairing by email shows the host's setting, turns it off and on, and 
   await settled(() => toggle()!.click());
 
   // An Owner device refused at the computer is told why, not that it can only watch.
-  await until(() => /only at this computer/.test(view.root.querySelector(".devices-email")?.textContent ?? ""));
+  await until(() => /only at the machine itself/.test(view.root.querySelector(".devices-email")?.textContent ?? ""));
   assert.equal(host.emailPairing, false);
 
   host.local = true;
   await settled(() => toggle()!.click());
   await until(() => host.emailPairing && toggle()?.checked === true);
-  assert.doesNotMatch(view.root.querySelector(".devices-email")!.textContent!, /only at this computer/, "a later success clears the error");
+  assert.doesNotMatch(view.root.querySelector(".devices-email")!.textContent!, /only at the machine itself/, "a later success clears the error");
 });
 
 test("a device paired by email is made an Owner at the machine only with the fingerprint of the code compared", async (t) => {
@@ -233,7 +233,7 @@ test("a device paired by email is made an Owner at the machine only with the fin
 
   // The host's rules: not from another device, and not without the code's fingerprint.
   host.local = false;
-  await assert.rejects(app.transport.call("devices.setRole", { id: d.id, role: "owner", fingerprint: d.fingerprint }), /at the computer/);
+  await assert.rejects(app.transport.call("devices.setRole", { id: d.id, role: "owner", fingerprint: d.fingerprint }), /at the machine/);
   host.local = true;
   await assert.rejects(app.transport.call("devices.setRole", { id: d.id, role: "owner" }), /compare the device's safety code/);
   assert.equal(host.devices[0]!.role, "watch");
@@ -257,7 +257,7 @@ test("a device paired by email is listed as added by email until it is confirmed
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   host.local = false;
-  await assert.rejects(app.transport.call("devices.confirm", { id: d.id, fingerprint: d.fingerprint }), /at the computer/);
+  await assert.rejects(app.transport.call("devices.confirm", { id: d.id, fingerprint: d.fingerprint }), /at the machine/);
   host.local = true;
 
   const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));

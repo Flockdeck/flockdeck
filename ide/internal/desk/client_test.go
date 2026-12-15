@@ -116,7 +116,7 @@ func TestClientDialsOnlyThisComputer(t *testing.T) {
 		PageURL("example.com:80", "secret"),
 		PageURL("localhost.example.com:80", "secret"),
 	} {
-		if _, err := Dial(ctx, page, "test"); err == nil || !strings.Contains(err.Error(), "not on this computer") {
+		if _, err := Dial(ctx, page, "test"); err == nil || !strings.Contains(err.Error(), "not on this machine") {
 			t.Errorf("%s: %v", page, err)
 		}
 	}

@@ -176,7 +176,7 @@ func Open(o Options) *Book {
 		if err := b.load(); err != nil {
 			b.off = err
 			b.entries = nil
-			b.failed("it could not be read, so no version is kept until the host starts again", err)
+			b.failed("it could not be read, so no version is kept until Flockdeck starts again", err)
 		}
 	}()
 	return b
@@ -211,7 +211,7 @@ func (b *Book) lock() {
 }
 
 // errOff is what keeping a version says while history is off.
-var errOff = errors.New("local history could not be read when the host started")
+var errOff = errors.New("local history could not be read when Flockdeck started")
 
 // Text reports whether data is kept: small enough, and with no NUL.
 func Text(data []byte) bool {

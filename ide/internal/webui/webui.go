@@ -23,7 +23,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 	"img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>Flockdeck</title>
-<p>The client is not part of this build. Run <code>npm ci && npm run build</code> in ide/web, then build the host again.</p>
+<p>The client is not part of this build. Run <code>npm ci && npm run build</code> in ide/web, then build Flockdeck again.</p>
 `
 
 // Handler serves the embedded client.

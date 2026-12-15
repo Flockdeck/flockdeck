@@ -502,16 +502,16 @@ func TestARefusalSaysToDoAgainWhatWasBeingDone(t *testing.T) {
 	providers := &fakeProviders{}
 	f.o.Providers, f.o.Limits = providers, &fakeLimits{}
 	s := f.start(t, proto.SessionStartParams{})
-	providers.refuse = &provider.Refusal{Why: "Ollama is not installed on this computer", Fix: "Get it from ollama.com"}
+	providers.refuse = &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
 
 	_, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
 	var coded *proto.Error
 	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable ||
-		coded.Message != "Ollama is not installed on this computer. Get it from ollama.com, then move the session again." {
+		coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then move the session again." {
 		t.Errorf("move: %v", err)
 	}
 	_, err = f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: s.ProjectID}, Provider: "local"})
-	if !errors.As(err, &coded) || coded.Message != "Ollama is not installed on this computer. Get it from ollama.com, then start the session again." {
+	if !errors.As(err, &coded) || coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then start the session again." {
 		t.Errorf("start: %v", err)
 	}
 }

@@ -74,7 +74,7 @@ func (c *remoteCmd) deleteAccount(ctx context.Context) error {
 		return err
 	}
 	if r.Deletable == nil {
-		return errors.New("the host did not say what the account holds, so nothing was deleted. Run flockdeck remote delete-account again")
+		return errors.New("Flockdeck did not say what the account holds, so nothing was deleted. Run flockdeck remote delete-account again")
 	}
 	fmt.Fprintln(c.out, deleteAccountText(*r.Deletable))
 	fmt.Fprintf(c.out, "Type %s to delete the account: ", account.ConfirmDelete)

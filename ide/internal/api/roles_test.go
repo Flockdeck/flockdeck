@@ -45,10 +45,14 @@ func TestWatchRefusedEveryOwnerMethod(t *testing.T) {
 		if m.Name == "hello" {
 			continue
 		}
-		got := code(watch.call(m.Name, nil))
+		res := watch.call(m.Name, nil)
+		got := code(res)
 		if m.Need == proto.RoleOwner {
 			if got != proto.CodeForbidden {
 				t.Errorf("watch calling %s (needs owner): %q", m.Name, got)
+			} else if res.Error.Reason != proto.ReasonWatchOnly {
+				// A client knows the refusal by its reason, not its words.
+				t.Errorf("watch calling %s: reason %q", m.Name, res.Error.Reason)
 			}
 			mu.Lock()
 			if ran[m.Name] || !refused[m.Name] {

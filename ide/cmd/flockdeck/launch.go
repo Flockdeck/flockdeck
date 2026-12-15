@@ -195,7 +195,7 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		// a browser. A host started for it could only be reached with the
 		// token in host.json, so none is started.
 		fmt.Fprintln(stderr, "flockdeck: there is no display here, so no window or browser can be opened.\n"+
-			"Run flockdeck serve to start the host in this shell; it prints the address to open.\n"+
+			"Run flockdeck serve to start Flockdeck in this shell; it prints the address to open.\n"+
 			"To use it from another device, see flockdeck remote.")
 		return 1
 	}

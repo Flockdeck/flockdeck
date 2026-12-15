@@ -67,11 +67,11 @@ func Dial(ctx context.Context, page, clientVersion string) (*Client, error) {
 		return nil, err
 	}
 	if !loopback(u.Host) {
-		return nil, fmt.Errorf("%s is not on this computer, and the token goes nowhere else", u.Host)
+		return nil, fmt.Errorf("%s is not on this machine, and the token goes nowhere else", u.Host)
 	}
 	token, ok := tokenIn(u.Fragment)
 	if !ok {
-		return nil, errors.New("the host's address has no token")
+		return nil, errors.New("Flockdeck's address has no token")
 	}
 	origin := "http://" + u.Host
 	ws, _, err := websocket.Dial(ctx, "ws://"+u.Host+proto.WSPath, &websocket.DialOptions{
@@ -79,7 +79,7 @@ func Dial(ctx context.Context, page, clientVersion string) (*Client, error) {
 		HTTPHeader:   http.Header{"Origin": {origin}},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("connecting to the host: %w", err)
+		return nil, fmt.Errorf("connecting to Flockdeck: %w", err)
 	}
 	ws.SetReadLimit(proto.HeaderSize + proto.MaxControl)
 	c := &Client{ws: ws, events: make(chan proto.Notification, eventBuffer), stale: make(chan struct{}, 1), waiting: map[uint64]chan proto.Response{}, done: make(chan struct{})}
@@ -169,7 +169,7 @@ func (c *Client) read() {
 	defer guard.Recover("reading the desk")
 	err := c.readFrames()
 	c.mu.Lock()
-	c.err = fmt.Errorf("the connection to the host ended: %w", err)
+	c.err = fmt.Errorf("the connection to Flockdeck ended: %w", err)
 	c.mu.Unlock()
 	close(c.done)
 	close(c.events)

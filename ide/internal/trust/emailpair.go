@@ -18,11 +18,11 @@ const Email = "email"
 // Errors of pairing by email.
 var (
 	// ErrLocalOnly: email pairing is turned on only at this computer.
-	ErrLocalOnly = errors.New("pairing by email can be turned on only at this computer")
+	ErrLocalOnly = errors.New("pairing by email can be turned on only at the machine itself")
 	errEmailOff  = errors.New("pairing by email is off")
 	// ErrOwnerAtComputer: a device paired by email becomes an Owner only at
 	// this computer, once its safety code has been compared there.
-	ErrOwnerAtComputer = errors.New("a device paired by email is made an Owner at the computer, after comparing its safety code")
+	ErrOwnerAtComputer = errors.New("a device paired by email is made an Owner at the machine, after comparing its safety code")
 	// ErrEmailOnInTerminal keeps turning pairing by email on out of the IDE's
 	// own terminals, where a session could run it.
 	ErrEmailOnInTerminal = errors.New("pairing by email is not turned on from Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or turn it on in Settings")
@@ -30,7 +30,7 @@ var (
 	ErrCodeUnchecked = errors.New("compare the device's safety code, then make it an Owner")
 	// ErrConfirmAtComputer: the safety code of a device paired by email is
 	// compared at this computer, where the person can see both codes.
-	ErrConfirmAtComputer = errors.New("a device paired by email is confirmed at the computer, after comparing its safety code")
+	ErrConfirmAtComputer = errors.New("a device paired by email is confirmed at the machine, after comparing its safety code")
 	errConfirmed         = errors.New("the device is confirmed already")
 )
 

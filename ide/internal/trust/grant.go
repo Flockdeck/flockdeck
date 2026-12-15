@@ -102,7 +102,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 	}
 	key := s.findLocked(by).Passkey
 	if key == nil {
-		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot approve this. Do it on the computer itself.")
+		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot approve this. Do it on the machine itself.")
 	}
 	held := 0
 	for k, x := range s.nonces {
@@ -294,7 +294,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 			return proto.GrantChallenge{}, err
 		}
 		if by == Shell {
-			return proto.GrantChallenge{}, api.Errorf(proto.CodeInvalid, "this computer needs no confirmation")
+			return proto.GrantChallenge{}, api.Errorf(proto.CodeInvalid, "this machine needs no confirmation")
 		}
 		res, err := s.newChallenge(c, by, p.Method, p.ID, p.Role)
 		return res, grantError(err)

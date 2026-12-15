@@ -42,7 +42,7 @@ func TestAStartThatLeavesTooLittleFreeIsAskedAbout(t *testing.T) {
 	m := machine{free: 1900 * mb, used: map[int]uint64{1: 300 * mb, 2: 700 * mb, 3: 500 * mb, 4: 0}}
 	g := New(m, func() bool { return true })
 	got := asked(t, g.BeforeStart([]int{1, 2, 3, 4}))
-	if want := "This computer has 1.9 GB free. Each Claude Code session uses about 500 MB."; got != want {
+	if want := "This machine has 1.9 GB free. Each Claude Code session uses about 500 MB."; got != want {
 		t.Errorf("%q", got)
 	}
 	m.free = 2036 * mb // 500 MB leaves 1.5 GB
@@ -54,7 +54,7 @@ func TestAStartThatLeavesTooLittleFreeIsAskedAbout(t *testing.T) {
 // With no session to measure, one is taken to use 400 MB.
 func TestASessionIsTakenToUse400MBWithNoneRunning(t *testing.T) {
 	g := New(machine{free: 1800 * mb}, func() bool { return true })
-	if got := asked(t, g.BeforeStart(nil)); got != "This computer has 1.8 GB free. Each Claude Code session uses about 400 MB." {
+	if got := asked(t, g.BeforeStart(nil)); got != "This machine has 1.8 GB free. Each Claude Code session uses about 400 MB." {
 		t.Errorf("%q", got)
 	}
 	if err := New(machine{free: 1936 * mb}, func() bool { return true }).BeforeStart(nil); err != nil {

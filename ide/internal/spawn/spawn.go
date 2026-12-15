@@ -564,7 +564,7 @@ func (t *Team) reserve(parentID string) error {
 	case mine >= maxChildren:
 		return fmt.Errorf("%d helpers of this session are running, which is the limit, and none has finished: wait for one with the wait tool, or ask the user to end one in Team", maxChildren)
 	case all >= maxAll:
-		return fmt.Errorf("%d helpers are running on this computer, which is the limit", maxAll)
+		return fmt.Errorf("%d helpers are running on this machine, which is the limit", maxAll)
 	}
 	t.starting[parentID]++
 	return nil
