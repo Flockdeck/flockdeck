@@ -111,7 +111,7 @@ test("a notice is read from a region that is there before it, an action keeps it
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     act(() => app.store.set({ toast: { title: "Flockdeck", text: "Deleted the file.", action: { label: "Undo", run() {} } } }));
-    assert.equal(view.root.querySelector(".toast-area > [aria-live]"), live);
+    assert.ok(view.root.querySelector(".toast-area > [aria-live]") === live);
     assert.equal(live.textContent, "Flockdeck. Deleted the file.");
     mock.timers.tick(60000);
     assert.ok(app.state.toast, "a notice with an action waits to be dismissed");
@@ -149,7 +149,7 @@ test("a tab whose view has no heading is headed by its title, for a screen reade
   assert.equal(selected.getAttribute("aria-controls"), panel.id);
   // A view with its own heading gets no second one.
   await settled(() => app.store.set({ layout: { ...app.state.layout, groups: [{ ...app.state.layout.groups[0]!, active: 1 }] } }));
-  assert.equal(view.root.querySelector(".group-body > h2.sr"), null);
+  assert.ok(view.root.querySelector(".group-body > h2.sr") === null);
 });
 
 test("a screen over the live window is a modal alert: what is under it is inert, and the focus starts on its first button", async (t) => {
@@ -266,6 +266,9 @@ test("the editor, where Tab indents, tells a screen reader and the shortcuts lis
   assert.ok(said, "the editor is described");
   assert.equal(document.getElementById(said)?.textContent, editorKeysText);
   assert.ok(shortcuts({}, false, false).some(([k]) => k === "Escape, then Tab"), "the shortcuts list has it");
+  // The keys that stand in for a right click and a tab's close button are listed too.
+  assert.ok(shortcuts({}, false, false).some(([k, v]) => k.startsWith("Shift+F10") && /menu/.test(v)));
+  assert.ok(shortcuts({}, false, false).some(([k, v]) => k === "Delete" && /Close the focused tab/.test(v) && /bookmark/.test(v)));
 });
 
 test("a terminal's input is named by what it is the terminal of", () => {

@@ -34,7 +34,7 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   const { host, app, view, has } = await phoneReview(t, { "b‮.txt": file }, "b‮.txt");
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 2);
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
-  assert.equal(view.root.querySelector(".merge-pane"), null, "no merge editor at 320px");
+  assert.ok(view.root.querySelector(".merge-pane") === null, "no merge editor at 320px");
   assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);

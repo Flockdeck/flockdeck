@@ -160,15 +160,15 @@ test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the
   t.after(() => announcer.unmount());
   const said = (text: string) => until(() => announcer.root.textContent === text);
   await press({ key: "F7", ctrlKey: true });
-  assert.equal(document.activeElement, hunks[0]);
+  assert.ok(document.activeElement === hunks[0]);
   await said("Change 1 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
-  assert.equal(document.activeElement, hunks[1]);
+  assert.ok(document.activeElement === hunks[1]);
   await said("Change 2 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
   assert.equal(app.state.toast?.text, "This is the last change.");
   await press({ key: "F7", ctrlKey: true, shiftKey: true });
-  assert.equal(document.activeElement, hunks[0]);
+  assert.ok(document.activeElement === hunks[0]);
 
   await press({ key: "ArrowDown", altKey: true });
   await said("File 2 of 2: b.txt.");
@@ -196,9 +196,9 @@ test("lines are picked with Shift and a click or Shift+Space, and Down and Up go
   for (const b of picks()) if (b.getAttribute("aria-pressed") === "true") await settled(() => b.click());
   picks()[0]!.focus();
   await key(picks()[0]!, { key: "ArrowDown" });
-  assert.equal(document.activeElement, picks()[1]);
+  assert.ok(document.activeElement === picks()[1]);
   await key(picks()[1]!, { key: "ArrowUp" });
-  assert.equal(document.activeElement, picks()[0]);
+  assert.ok(document.activeElement === picks()[0]);
   await settled(() => picks()[0]!.click());
   await key(picks()[2]!, { key: " ", shiftKey: true });
   assert.deepEqual(picks().map((b) => b.getAttribute("aria-pressed")), ["true", "true", "true", "false"]);

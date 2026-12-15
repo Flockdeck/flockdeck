@@ -241,7 +241,7 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   assert.equal(said(), "No matches in the last 10,000 lines");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
-  assert.equal(root.querySelector(".phone-find"), null);
+  assert.ok(root.querySelector(".phone-find") === null);
 });
 
 test("with Select on, a drag selects on the phone, and Copy copies the selection or says the browser refused", { timeout: 20000 }, async (t) => {

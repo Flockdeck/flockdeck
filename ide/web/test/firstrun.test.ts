@@ -71,7 +71,7 @@ test("any key Claude Code signs in with counts as signed in, a project's key onl
   t.after(() => view.unmount());
   await until(() => host.claudeAsked > 0);
   await settled();
-  assert.equal(view.root.querySelector(".banner"), null, "the project with a key is not blocked");
+  assert.ok(view.root.querySelector(".banner") === null, "the project with a key is not blocked");
   await settled(() => app.switchProject(other.id));
   await until(() => /Claude Code isn't signed in on build-01/.test(view.root.querySelector(".banner")?.textContent ?? ""));
   await settled(() => app.switchProject(keyed.id));

@@ -669,7 +669,7 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
   // The tab counts the sessions that wait. The tap reads the devices first.
   await until(() => current() === "Sessions 2 waiting");
-  assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
+  assert.ok(view.root.querySelector(".phone-back") === null, "no session is opened");
 });
 
 test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
@@ -778,7 +778,7 @@ test("a dialog gives the focus back to the button that opened it, though the cli
   await press(opens);
   assert.ok(view.root.querySelector(".dialog")?.contains(document.activeElement), "the dialog has the focus");
   await key("Escape");
-  assert.equal(view.root.querySelector(".dialog"), null);
+  assert.ok(view.root.querySelector(".dialog") === null);
   assert.ok(document.activeElement === opens, "the focus is back on Rename");
 });
 

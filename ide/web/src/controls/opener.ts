@@ -82,3 +82,15 @@ export function beside(el: Element, outside?: Element | null): HTMLElement[] {
   const at = all.indexOf(el as HTMLElement);
   return at < 0 ? [] : [...all.slice(at + 1, at + 21), ...all.slice(Math.max(0, at - 20), at).reverse()];
 }
+
+/**
+ * Call before taking away holder, the notice or row the focused control is
+ * in, as its Dismiss or the Delete key does: once it is gone, the focus goes
+ * to the nearest control left outside it, not to the page. With only, to the
+ * nearest that matches it, as a list's next row.
+ */
+export function focusNearWhenGone(holder: Element | null | undefined, only?: string): void {
+  const at = document.activeElement;
+  if (!holder || !(at instanceof HTMLElement) || !holder.contains(at)) return;
+  refocusWhenGone(holder, ...beside(at).filter((x) => !holder.contains(x) && (!only || x.matches(only))));
+}

@@ -122,7 +122,7 @@ test("a device that may only watch is offered no shelf", { timeout: 20000 }, asy
   const view = await mount(h(App.Provider, { value: app }, h(ChangesTool, {})));
   t.after(() => view.unmount());
   await settled();
-  assert.equal(view.root.querySelector(".shelf"), null);
+  assert.ok(view.root.querySelector(".shelf") === null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Shelve..."));
   assert.ok(!host.calls.some((c) => c.method === "vcs.shelves"));
 });

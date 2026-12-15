@@ -298,7 +298,7 @@ test("a folder the host lists only part of ends in a note that is a treeitem at 
   assert.equal(note.getAttribute("aria-level"), (await row(view.root, "b.ts")).getAttribute("aria-level"));
   assert.equal(note.getAttribute("aria-disabled"), "true");
   assert.match(note.textContent!, /more entries than the tree lists/);
-  assert.equal(view.root.querySelector('[data-path="c.ts"]'), null);
+  assert.ok(view.root.querySelector('[data-path="c.ts"]') === null);
   assert.ok(!note.matches(".tree-row"), "the arrow keys move between rows, and it is not one");
 });
 

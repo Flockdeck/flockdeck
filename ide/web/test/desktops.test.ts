@@ -86,7 +86,7 @@ test("while remote access is on, Pair a device is the way to pair, and makes the
   const pair = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Pair a device");
   for (let i = 0; i < 20 && !pair(); i++) await settled();
   assert.ok(pair(), "Pair a device is on the Remote page");
-  assert.equal(root.querySelector('svg[aria-label="QR code of the remote page"]'), null, "no code that only opens the page");
+  assert.ok(root.querySelector('svg[aria-label="QR code of the remote page"]') === null, "no code that only opens the page");
   assert.ok(text().includes("Paired devices open Flockdeck at https://app.flockdeck.ai."), text());
   await settled(() => pair()!.click());
   await settled(() => button(dialog(), "Make link").click());
