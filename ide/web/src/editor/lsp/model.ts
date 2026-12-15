@@ -124,6 +124,11 @@ export class Lsp {
   // every change to any buffer.
   #tooLarge = new Map<string, string>();
   #offs: (() => void)[];
+  // Diagnostics as they come, by file, applied together: a server sends them
+  // for thousands of files as a project loads, and each change to the store
+  // has every view read the problems again.
+  #arrived = new Map<string, LSPFileDiagnostics>();
+  #applying: ReturnType<typeof setTimeout> | undefined;
 
   constructor(transport: Transport, buffers: Buffers, mayAsk: () => boolean, delay = 300) {
     this.#transport = transport;
@@ -133,18 +138,20 @@ export class Lsp {
     this.#offs = [
       buffers.store.subscribe(() => this.#follow()),
       transport.on("lsp.status", (s) => this.#server(s)),
-      transport.on("lsp.diagnostics", (d) => this.#problems([d])),
+      transport.on("lsp.diagnostics", (d) => this.#arrive(d)),
     ];
   }
 
   dispose(): void {
     this.#timers.forEach((t) => clearTimeout(t));
+    clearTimeout(this.#applying);
     this.#offs.forEach((off) => off());
   }
 
   /** A new connection knows nothing of what the last one was told. */
   async load(projectId: string, checkout: string): Promise<void> {
     this.#sent.clear();
+    this.#arrived.clear();
     this.store.set({ servers: {}, problems: {} });
     try {
       const r = await this.#transport.call("lsp.status", { projectId, checkout });
@@ -158,6 +165,17 @@ export class Lsp {
 
   #server(s: LSPServer): void {
     this.store.set((st) => ({ servers: { ...st.servers, [serverKey(s)]: s } }));
+  }
+
+  /** Within a frame of each other, a file's latest diagnostics count, and all go to the store at once. */
+  #arrive(d: LSPFileDiagnostics): void {
+    this.#arrived.set(fileKey({ projectId: d.projectId, checkout: d.checkout ?? "", path: d.path }), d);
+    this.#applying ??= setTimeout(() => {
+      this.#applying = undefined;
+      const files = [...this.#arrived.values()];
+      this.#arrived.clear();
+      this.#problems(files);
+    }, 16);
   }
 
   #problems(files: LSPFileDiagnostics[]): void {

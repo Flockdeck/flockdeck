@@ -5,7 +5,7 @@ import { Loading } from "../app/bits.tsx";
 import { Changed } from "./Changed.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { locationTab, tabId, type Tab } from "../app/layout.ts";
-import { useSelect, useStore } from "../app/store.ts";
+import { useSelect } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
@@ -305,10 +305,12 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   useAppPick("projectId", "conn", "layout");
   const { key, buffer } = useBuffer(tab);
-  const problems = useStore(app.desk.lsp.store).problems[key]?.list;
-  const marks = useStore(app.desk.nav.store).bookmarks;
-  const debugging = useStore(app.desk.debug.store);
-  const { mine: templates } = useStore(app.desk.templates.store);
+  // Only what is about this file, so that another file's problems or a
+  // debugger step elsewhere does not draw this editor again.
+  const problems = useSelect(app.desk.lsp.store, (s) => s.problems[key]?.list, Object.is);
+  const marks = useSelect(app.desk.nav.store, (s) => s.bookmarks, Object.is);
+  const debugging = useSelect(app.desk.debug.store, (s) => ({ breakpoints: s.breakpoints[tab.path], unplaced: s.unplaced[tab.path], stopped: stoppedLine(s, tab.checkout, tab.path) }));
+  const templates = useSelect(app.desk.templates.store, (s) => s.mine, Object.is);
   const bookmarks = useMemo(() => bookmarksOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
@@ -369,13 +371,13 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           bookmarks={bookmarks}
           onBookmarks={(lines) => app.desk.nav.moveBookmarks(tab, lines)}
-          breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints[tab.path] ?? []).map((b) => b.line)}
+          breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints ?? []).map((b) => b.line)}
           onBreakpoints={(lines) => void app.desk.debug.setLines(tab.path, lines)}
-          breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
+          breakpointLooks={breakpointLooks(debugging.breakpoints ?? [], debugging.unplaced)}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}
           tests={!app.watchOnly && !app.readOnly && !scratch ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
-          stopped={stoppedLine(debugging, tab.checkout, tab.path)}
+          stopped={debugging.stopped}
           line={tab.line}
           col={tab.col}
           onJumped={() => app.landed(tab)}
