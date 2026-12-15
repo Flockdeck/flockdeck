@@ -5,7 +5,8 @@ import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId, type Tab } from "../app/layout.ts";
-import { plural, withDetail } from "../app/text.ts";
+import { plural } from "../app/text.ts";
+import { withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
@@ -61,6 +62,8 @@ export interface GitWindow {
   gitCheckout(): string;
   readOnly(): boolean;
   say(text: string): void;
+  /** The host's name, as a fault on it is said. */
+  machine(): string;
   /** Closes the tab if it is open, without asking. */
   closeTab(id: string): void;
   open(tab: Tab): void;
@@ -117,7 +120,7 @@ export class Git {
       if (!here() || saidByDialog(err, store.get().conn)) return;
       // A folder outside git is an answer, and only the host's words tell it from a missing project.
       if (err.code === "not_found" && /not a git/i.test(err.message)) store.set({ status: "nogit", statusError: undefined });
-      else store.set({ statusError: withDetail(err) });
+      else store.set({ statusError: withDetail(err, this.#w.machine()) });
     }
   }
 
@@ -151,7 +154,7 @@ export class Git {
       if (what !== "fetch" && here()) store.set({ pushRejected: undefined });
     } catch (e) {
       const err = e as HostError;
-      const text = withDetail(err);
+      const text = withDetail(err, this.#w.machine());
       if (!here()) this.#w.say(err.message);
       else if (what === "push" && err.code === "conflict" && err.detail) {
         const risk = err.detail;
@@ -188,7 +191,7 @@ export class Git {
     try {
       await transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
     } catch (e) {
-      if (here()) store.set({ gitError: withDetail(e as HostError) });
+      if (here()) store.set({ gitError: withDetail(e, this.#w.machine()) });
     }
     await this.refreshStatus();
   }
@@ -209,7 +212,7 @@ export class Git {
       store.set({ amending: last, gitError: undefined });
       if (!store.get().commitMessage.trim()) store.set({ commitMessage: last.message });
     } catch (e) {
-      if (here()) store.set({ gitError: withDetail(e as HostError) });
+      if (here()) store.set({ gitError: withDetail(e, this.#w.machine()) });
     }
   }
 
@@ -248,7 +251,7 @@ export class Git {
           ? amending
             ? "The branch moved since amending began. Turn Amend off and on to amend the commit now last."
             : "The branch moved since it was shown. Check the changes and commit again."
-          : withDetail(err);
+          : withDetail(err, this.#w.machine());
       if (here()) store.set({ gitError: text });
     }
     store.set({ gitBusy: undefined });

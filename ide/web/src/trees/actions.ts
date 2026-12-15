@@ -10,6 +10,7 @@ import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { discardText, ignoredText, treeName } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
+import { errorText } from "../app/errors.ts";
 
 /** The project's branch names, for the worktree actions, which are an owner's: none until read. */
 export const useBranches = (app: Controller, projectId: string | undefined): string[] => useBranchList(app, projectId, app.watchOnly).value?.branches ?? [];
@@ -265,8 +266,8 @@ export function treeActions(app: Controller, c: TreeContext) {
           const kept: string[] = [];
           // One at a time: each repository's git takes one change at a time.
           for (const w of trees) {
-            await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, deleteBranch: true }).catch((e: Error) => {
-              kept.push(`${treeName(w)}: ${e.message}`);
+            await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, deleteBranch: true }).catch((e: unknown) => {
+              kept.push(`${treeName(w)}: ${errorText(e, app.machine)}`);
             });
           }
           await closeRemoved(trees);

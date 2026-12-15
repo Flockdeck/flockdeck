@@ -534,7 +534,7 @@ test("a commit that fails in one repository says which repositories it went to, 
   await x.app.commitAll(repoChanges(x.app.repoReads.order(), x.app.state.repoStatus));
   assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 2);
   assert.equal(x.app.state.commitMessage, "Both");
-  assert.equal(x.app.state.gitError, "Committed to api.\nweb: this folder is not a git repository");
+  assert.equal(x.app.state.gitError, "Committed to api.\nweb: This folder is not a git repository");
 });
 
 test("a diff of a repository's file takes its sides from that repository's status, not from the one git works on", { timeout: 20000 }, async (t) => {

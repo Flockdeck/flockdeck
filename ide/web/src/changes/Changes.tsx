@@ -34,6 +34,7 @@ import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
 import { ShelfList, shelve } from "./Shelf.tsx";
 import { remoteFailure } from "./remotefail.ts";
+import { errorText } from "../app/errors.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -342,7 +343,7 @@ export function ChangesTool() {
             small
             variant="link"
             disabledReason={op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined}
-            onClick={() => void undoLastCommit(app, { projectId: projectId!, checkout }, setMessage).catch((e) => app.store.set({ gitError: (e as Error).message }))}
+            onClick={() => void undoLastCommit(app, { projectId: projectId!, checkout }, setMessage).catch((e) => app.store.set({ gitError: errorText(e, app.machine) }))}
           >
             Undo last commit...
           </OwnerButton>

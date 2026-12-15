@@ -31,6 +31,7 @@ import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
+import { errorText } from "../app/errors.ts";
 
 /** What Checks says with none: what a check is, and where checks are listed. */
 export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. List them in .flockdeck/checks.json.";
@@ -71,7 +72,7 @@ function Checks({ checkout }: { checkout: string }) {
       await app.transport.call("checks.run", at);
       await again();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, app.machine));
     }
   };
 
@@ -96,7 +97,7 @@ function Checks({ checkout }: { checkout: string }) {
     try {
       setShown({ name, output: await app.transport.call("checks.output", { projectId: projectId!, logFile }) });
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, app.machine));
     }
   };
 

@@ -35,8 +35,8 @@ import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/stat
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, versionName, visible, withDetail } from "./text.ts";
-import { errorText, saidByDialog } from "./errors.ts";
+import { plural, versionName, visible } from "./text.ts";
+import { errorText, withDetail, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
@@ -301,6 +301,7 @@ export class Controller {
       store, transport,
       root: () => this.project?.root ?? "",
       shown: () => this.#showingAll > 0,
+      machine: () => this.machine,
       // The status git's own repository is shown with.
       read: (repo, status) => {
         if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
@@ -308,7 +309,7 @@ export class Controller {
     });
     this.#gitOf = () =>
       (this.#gitLoaded ??= import("../changes/git.ts").then(
-        ({ Git }) => new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) }),
+        ({ Git }) => new Git({ store, transport, storage, readOnly, say, machine: () => this.machine, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) }),
       ));
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
@@ -1093,7 +1094,7 @@ export class Controller {
         committed.push(repo);
       } catch (e) {
         const err = e as HostError;
-        failed.push(`${visible(repo)}: ${err.code === "conflict" ? "the branch moved since it was shown. Check the changes and commit again." : withDetail(err)}`);
+        failed.push(`${visible(repo)}: ${err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : withDetail(err, this.machine)}`);
       }
       this.repoReads.actedOn(repo);
     }
@@ -1130,7 +1131,7 @@ export class Controller {
       try {
         await this.transport.call(`vcs.${what}`, { projectId, checkout: repoFolder(root, repo) });
       } catch (e) {
-        failed.push(`${visible(repo)}: ${withDetail(e)}`);
+        failed.push(`${visible(repo)}: ${withDetail(e, this.machine)}`);
       }
       this.repoReads.actedOn(repo);
     }
@@ -1226,7 +1227,7 @@ export class Controller {
   #failed(what: string, e: unknown): void {
     const err = e as HostError;
     if (saidByDialog(err, this.state.conn)) return;
-    this.#sayFailure(err, `${what}: ${err.message}`);
+    this.#sayFailure(err, `${what}: ${errorText(err, this.machine)}`);
   }
 
   // Failures held while the project open last is read before the project
@@ -1650,7 +1651,7 @@ export class Controller {
       this.switchProject(project.id);
       return undefined;
     } catch (e) {
-      return (e as Error).message;
+      return errorText(e, this.machine);
     }
   }
 

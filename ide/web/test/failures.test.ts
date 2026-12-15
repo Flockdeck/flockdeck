@@ -30,7 +30,8 @@ async function window(...methods: string[]) {
 test("a failed git status is shown, and goes once it works", async () => {
   const x = await window("vcs.status");
   assert.equal(x.app.state.status, undefined);
-  assert.match(x.app.state.statusError ?? "", /vcs\.status broke/);
+  // A fault on the host, said as one: what to do, not its log line.
+  assert.match(x.app.state.statusError ?? "", /^Something went wrong on .+\. Try again\./);
   x.failing.clear();
   await x.app.refreshStatus();
   assert.equal(x.app.state.statusError, undefined);
