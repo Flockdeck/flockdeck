@@ -203,3 +203,19 @@ test("an older host has Create a git repository disabled, with why", { timeout: 
   assert.ok(button(v.root, "Create a git repository").getAttribute("aria-disabled") === "true" || button(v.root, "Create a git repository").disabled);
   assert.match(v.root.textContent!, /Update Flockdeck on .* to make this folder a git repository\./);
 });
+
+test("Worktrees in a folder without git says what it needs, with the way on, not git's refusal", { timeout: 20000 }, async (t) => {
+  const { Trees } = await import("../src/trees/Trees.tsx");
+  const host = new FakeHost();
+  host.notGit = true;
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  await app.refreshStatus();
+  const v = await mount(h(App.Provider, { value: app }, h(Trees, {})));
+  t.after(() => v.unmount());
+  await until(() => v.root.textContent!.includes("This folder is not a git repository"));
+  assert.ok(button(v.root, "Create a git repository"));
+  assert.doesNotMatch(v.root.textContent!, /fatal/);
+});
