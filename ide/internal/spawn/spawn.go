@@ -242,7 +242,7 @@ func (t *Team) changed() {
 
 // state is the helpers and the questions open. The caller holds t.mu.
 func (t *Team) state() proto.TeamState {
-	s := proto.TeamState{Helpers: []proto.Helper{}, Pending: []proto.SpawnRequest{}}
+	s := proto.TeamState{Helpers: []proto.Helper{}, Pending: []proto.SpawnRequest{}, PerSession: maxChildren, OnComputer: maxAll}
 	for _, c := range t.children {
 		s.Helpers = append(s.Helpers, proto.Helper{
 			SessionID: c.SessionID, ParentID: c.ParentID, Name: c.Name, State: t.stateOf(c),

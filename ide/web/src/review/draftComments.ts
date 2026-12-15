@@ -128,14 +128,36 @@ const quoted = 3;
 export function reviewPrompt(comments: ReviewComment[], outdated: ReadonlySet<string>, moved: ReadonlyMap<string, number> = new Map()): string {
   // Lines a commit moved are named where they are now.
   const sorted = comments.map((c) => placedAt(c, moved)).sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
-  const parts = sorted.map((c) => {
+  const many = comments.length > 1;
+  const parts = sorted.map((c, i) => {
     const quote = c.lines.slice(0, quoted).map((l) => `> ${l}`);
     if (c.lines.length > quoted) quote.push("> ...");
     const changed = outdated.has(c.id) ? " (these lines have changed since)" : "";
-    return [`${commentPlace(c)}${changed}`, ...quote, c.body].join("\n");
+    // Numbered, so that the reply can say which it dealt with.
+    return [`${many ? `${i + 1}. ` : ""}${commentPlace(c)}${changed}`, ...quote, c.body].join("\n");
   });
-  const one = comments.length === 1;
-  return [`I reviewed the diff of this worktree and left ${one ? "a comment" : `${comments.length} comments`}. Please address ${one ? "it" : "each one"}.`, ...parts].join("\n\n");
+  const ask = many
+    ? `left ${comments.length} comments. Please address each one, then say by number which you changed, and for any you did not, why.`
+    : "left a comment. Please address it, then say what you changed, or why you did not.";
+  return [`I reviewed the diff of this worktree and ${ask}`, ...parts].join("\n\n");
+}
+
+/**
+ * What became of the open comments sent to a session, from the session as it
+ * is now: it has them queued, works on them, waits for the person, or has
+ * ended the turn they were sent for and is to be read. "" when none is open
+ * or the session is gone.
+ */
+export function sentProgress(open: readonly ReviewComment[], sessions: readonly Session[]): string {
+  const last = open.reduce<ReviewComment | undefined>((a, c) => (!a || c.sentAt! > a.sentAt! ? c : a), undefined);
+  const s = last && sessions.find((x) => x.name === last.sentTo);
+  if (!s) return "";
+  const name = visible(s.name);
+  if (s.queued) return `${name} gets them once it is at its prompt`;
+  if (s.state === "working" || s.state === "starting") return `${name} is working on them`;
+  if (s.state === "waiting" || s.state === "limited") return `${name} is waiting for you`;
+  // A turn that ended after they were sent is the one they were sent for.
+  return s.stateSince > last!.sentAt! ? `${name} has finished: read its reply, then resolve each one it dealt with` : "";
 }
 
 /** The sessions that work in a checkout, running or not, oldest first. */

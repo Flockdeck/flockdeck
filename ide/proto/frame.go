@@ -33,9 +33,10 @@ import (
 //   - 12: vcs.init, a project folder in no repository made one.
 //   - 13: vcs.status's StaleLock and vcs.unlock, an index.lock a stopped
 //     git left removed.
+//   - 14: team.tree's PerSession and OnComputer, the helper limits.
 const (
 	Major = 1
-	Minor = 13
+	Minor = 14
 )
 
 // How a local client connects.

@@ -104,7 +104,7 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
 });
 
 test("the branch diff folds a viewed file, counts the files viewed, and marks one changed since", async (t) => {
-  const { mount, settled, until } = await import("./dom.ts");
+  const { button, mount, settled, until } = await import("./dom.ts");
   const { h } = await import("preact");
   const { App } = await import("../src/app/ctx.ts");
   const { createClient } = await import("../src/net/client.ts");
@@ -144,6 +144,11 @@ test("the branch diff folds a viewed file, counts the files viewed, and marks on
   await until(() => view.root.textContent!.includes("0 of 2 files viewed, 1 changed since it was"));
   assert.equal(view.root.querySelectorAll(".review-changed").length, 1);
   assert.equal(view.root.querySelector("section .review-changed")?.textContent, "Changed since viewed");
+  // Next changed takes the person to it, at its Viewed box, to mark it again once read.
+  await settled(() => button(view.root, "Next changed").click());
+  await until(() => document.activeElement === view.root.querySelector('section[data-file="0"] .diff-file-head input'));
+  await settled(() => (document.activeElement as HTMLInputElement).click());
+  await until(() => view.root.textContent!.includes("1 of 2 files viewed") && !view.root.textContent!.includes("Next changed"));
 });
 
 test("a branch diff's hunks are read with their bodies as git writes them", async () => {

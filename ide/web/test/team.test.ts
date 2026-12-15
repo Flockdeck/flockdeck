@@ -303,7 +303,7 @@ test("Send to the manager now queues the prompt that hands it its helpers' answe
 });
 
 test("Next finished reviews the finished helpers' branches one after another", { timeout: 20000 }, async (t) => {
-  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], waitingOn: [], running: 0, holding: [], ...patch });
+  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], waitingOn: [], running: 0, holding: [], places: "", ...patch });
   const list = finishedBranches([node("lead", { depth: 0 }), node("a", {}), node("busy", { finished: false }), node("set", { checkout: "/w/set", worktrees: ["/w/set/api", "/w/set/web"] }), node("shared", { checkout: "" })]);
   assert.deepEqual(list.map((b) => b.label), ["a", "set, api", "set, web"]);
   assert.equal(nextFinished(list, "")!.checkout, "/w/a");
@@ -479,4 +479,22 @@ test("on the desk a helper still running has End in Team, which frees its place"
   assert.ok(end, "End is in Team, not only in the menu");
   await settled(() => end.click());
   assert.equal(app.state.dialog?.kind === "confirm" && app.state.dialog.title, 'End "api"?');
+});
+
+test("the limits are the host's, and the computer's is said only when it is the one that binds", () => {
+  const two = [session("lead"), session("a", { parentId: "lead", state: "working" }), session("b", { parentId: "lead", state: "working" })];
+  const helpers2 = [helper("a", "lead"), helper("b", "lead")];
+  assert.match(nodeLine(tree(two, helpers2, "p", { perSession: 2, onComputer: 8 })[0]!, "manager"), /2 of 2 helpers running, the most at once/);
+  assert.doesNotMatch(nodeLine(tree(two, helpers2, "p")[0]!, "manager"), /helpers running/, "an older host's 4");
+  // Eight helpers on the computer, three of them this lead's, five another project's.
+  const others = Array.from({ length: 5 }, (_, i) => ({ ...session(`o${i}`, { parentId: "far", state: "working" }), projectId: "q" }));
+  const mine = [session("lead"), ...["a", "b", "c"].map((id) => session(id, { parentId: "lead", state: "working" }))];
+  const all = [...mine, { ...session("far"), projectId: "q" }, ...others];
+  const helpers8 = [...["a", "b", "c"].map((id) => helper(id, "lead")), ...others.map((o) => helper(o.id, "far"))];
+  const lead = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 })[0]!;
+  assert.match(nodeLine(lead, "manager"), /, 8 of 8 helpers on this computer, the most at once: another starts when one is ended$/);
+  // At its own limit too, its own is said: that one names what to end.
+  assert.match(nodeLine(tree(all, helpers8, "p", { perSession: 3, onComputer: 8 })[0]!, "manager"), /3 of 3 helpers running/);
+  // One fewer on the computer, nothing.
+  assert.doesNotMatch(nodeLine(tree(all, helpers8.slice(0, 7), "p", { perSession: 4, onComputer: 8 })[0]!, "manager"), /on this computer/);
 });
