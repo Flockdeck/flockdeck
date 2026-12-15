@@ -298,6 +298,11 @@ test("the focus ring is white on every selected fill, where blue would not stand
     assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
 });
 
+test("a picked diff line and the chosen accent, whose own outline would hide it, still show the focus ring", () => {
+  for (const selector of [".diff-pick.is-on:focus-visible", '.swatch[aria-pressed="true"]:focus-visible'])
+    assert.match(ruleOf("src/styles/base.css", selector), /outline: var\(--ring\);/, selector);
+});
+
 async function treesPage(t: { after: (f: () => unknown) => void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });

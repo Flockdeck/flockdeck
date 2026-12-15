@@ -27,6 +27,12 @@ textarea {
   outline: var(--ring);
   outline-offset: var(--ring-offset);
 }
+/* A chosen look of its own drawn as an outline would hide the ring: the ring wins. */
+.diff-pick.is-on:focus-visible,
+.swatch[aria-pressed="true"]:focus-visible {
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
+}
 /* White on blue and selected fills, dark on yellow. */
 .row.is-selected:focus-visible,
 .seg [aria-pressed="true"]:focus-visible,
