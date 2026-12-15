@@ -12,6 +12,7 @@ import (
 // checkout then fails. A fan-out task that could not be prepared left a branch
 // with no worktree and nothing on it.
 func TestAddNewBranchLeavesNoBranchWhenTheCheckoutFails(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	occupied := filepath.Join(t.TempDir(), "occupied")
 	if err := os.MkdirAll(occupied, 0o700); err != nil {
@@ -37,6 +38,7 @@ func TestAddNewBranchLeavesNoBranchWhenTheCheckoutFails(t *testing.T) {
 // cleaned up as though it were a failed -b of the fan-out's own, it would be
 // their branch deleted outright.
 func TestAddNewBranchLeavesAnExistingBranchAlone(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	cmd := exec.Command("git", "branch", "agent/theirs")
 	cmd.Dir = repo

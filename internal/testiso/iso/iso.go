@@ -47,6 +47,7 @@ var (
 
 	realConfig string
 	realHome   string
+	testHome   string
 )
 
 // RealConfigDir is the user's actual config directory, as it was before Main
@@ -56,6 +57,11 @@ func RealConfigDir() string { return realConfig }
 
 // RealHomeDir is the user's actual home directory, as it was before Main.
 func RealHomeDir() string { return realHome }
+
+// TestHomeDir is the home directory Main made for the tests, as it was when
+// they started: a test may point HOME elsewhere for itself. It is empty
+// before Main.
+func TestHomeDir() string { return testHome }
 
 // Violations lists what the guards refused so far.
 func Violations() []string {
@@ -90,6 +96,7 @@ func Main(m *testing.M) int {
 		// A test binary a test started, with the environment it chose for it:
 		// that environment stays, and "real" is still what the first one found.
 		realConfig, realHome = cfg, os.Getenv(realHomeEnv)
+		testHome, _ = os.UserHomeDir()
 	} else {
 		realConfig, _ = os.UserConfigDir()
 		realHome, _ = os.UserHomeDir()
@@ -114,6 +121,7 @@ func Main(m *testing.M) int {
 			prependPath(stubs)
 		}
 		redirect(dir)
+		testHome = dir
 		clearKeys()
 		clearOwnEnv()
 	}

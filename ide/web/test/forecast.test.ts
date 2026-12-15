@@ -1,7 +1,7 @@
 // The conflict forecast where sessions are watched: on a session's row, in
 // the status bar and on the phone, read once for the window.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { WorktreeList } from "../../proto/ts/proto.ts";
@@ -15,9 +15,7 @@ import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
 import { clashCount, clashesOf, clashText, Forecast } from "../src/trees/forecast.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const list: WorktreeList = {
   order: [],

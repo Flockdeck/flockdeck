@@ -17,8 +17,9 @@ const until = async (ok: () => boolean) => {
 import { clearNotices, forgetPush, noPushText, pushScope, subscribe, syncPush, unsubscribe } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import { fakeBrowser, vapid } from "./fakepush.ts";
-import { answerAsks, askMessage, pushTapIn, takePushTap, tapIsFor, tapMessage, tapOf, tapTarget } from "../src/phone/app/pushTap.ts";
-import type { Session } from "../../proto/ts/proto.ts";
+import { answerAsks, askMessage, pushTapIn, takePushTap, tapIsFor, tapMessage, tapOf } from "../src/phone/app/pushTap.ts";
+import { tapTarget } from "../src/phone/app/tapTarget.ts";
+import type { Device, Session } from "../../proto/ts/proto.ts";
 
 const source = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
 
@@ -283,3 +284,13 @@ test("forgetting a machine has its host drop the subscription first, and goes on
   assert.equal(registrations.size, 0, "a host that refuses does not keep the browser subscribed");
 });
 
+
+test("a tap opens the devices when a device was added by email in the last few minutes and is not confirmed", () => {
+  const now = Date.parse("2026-12-12T10:00:00Z");
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const waiting = [{ id: "a", state: "waiting" } as Session];
+  const added = (extra: Partial<Device>) => ({ id: "d1", needsCode: true, addedAt: ago(2), ...extra }) as Device;
+  assert.deepEqual(tapTarget(waiting, now, [added({})]), { kind: "devices" }, "before the session waiting");
+  assert.deepEqual(tapTarget(waiting, now, [added({ needsCode: false })]), { kind: "session", sessionId: "a" }, "once confirmed");
+  assert.deepEqual(tapTarget(waiting, now, [added({ addedAt: ago(60) })]), { kind: "session", sessionId: "a" }, "an hour later");
+});

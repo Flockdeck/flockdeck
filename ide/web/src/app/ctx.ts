@@ -4,7 +4,7 @@ import type { Controller, State } from "./controller.ts";
 import { latest } from "./latest.ts";
 import { viewportOf } from "./layout.ts";
 import { useSelect } from "./store.ts";
-import { bindingOf, changedOn, comboLabel, onMac, type Shortcut } from "../settings/model.ts";
+import { onMac } from "../settings/defaults.ts";
 
 export const App = createContext<Controller>(null as unknown as Controller);
 export const useApp = (): Controller => useContext(App);
@@ -83,11 +83,5 @@ export function onConnection(was: State["conn"]["status"], now: State["conn"]["s
  */
 export const nextEpoch = (epoch: number, was: State["conn"], now: State["conn"]): number =>
   now.status === "connected" && was.status !== "connected" ? epoch + 1 : epoch;
-
-/** The keys an action has now, as written on screen. */
-export function useKeys() {
-  const { settings } = useAppPick("settings");
-  return (id: Shortcut) => comboLabel(bindingOf(id, changedOn(settings)), isMac());
-}
 
 export const isMac = onMac;

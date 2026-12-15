@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -27,6 +28,10 @@ var (
 	ErrEmailOnInTerminal = errors.New("pairing by email is not turned on from Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or turn it on in Settings")
 	// ErrCodeUnchecked: the code compared is not the device's.
 	ErrCodeUnchecked = errors.New("compare the device's safety code, then make it an Owner")
+	// ErrConfirmAtComputer: the safety code of a device paired by email is
+	// compared at this computer, where the person can see both codes.
+	ErrConfirmAtComputer = errors.New("a device paired by email is confirmed at the computer, after comparing its safety code")
+	errConfirmed         = errors.New("the device is confirmed already")
 )
 
 // EmailPairing reports whether this machine takes devices paired by email.
@@ -115,6 +120,12 @@ func (s *Store) ServeEmailPairing(ctx context.Context, c Channel) {
 		return
 	}
 	s.changed()
+	s.relayV.Lock()
+	told := s.o.EmailPaired
+	s.relayV.Unlock()
+	if told != nil {
+		told()
+	}
 	s.syncRoutes()
 	if send(ctx, c, map[string]any{"pending": reply}) != nil {
 		return
@@ -182,4 +193,43 @@ func (s *Store) emailPair(c Channel, m pairRequest) (pendingReply, error) {
 	fp := d.keys().Fingerprint()
 	s.audit.Write(Entry{DeviceID: Email, Action: ActionPair, Target: fmt.Sprintf("%s (key %x)", d.Name, fp[:8]), Outcome: OutcomeOK})
 	return pendingReply{RouteID: d.RouteID, RouteToken: b64.EncodeToString(token), Machine: s.o.Machine}, nil
+}
+
+// Confirm records that the person at this computer (by is Shell) compared
+// the safety code of a device paired by email, whose fingerprint is the one
+// listed with that code. The device keeps its role and is no longer listed
+// as added by email.
+func (s *Store) Confirm(id, by, fingerprint string) error {
+	s.mu.Lock()
+	err := s.usableLocked()
+	d := s.findLocked(id)
+	switch {
+	case err != nil:
+	case by != Shell:
+		err = ErrConfirmAtComputer
+	case d == nil || !d.verified():
+		err = ErrNoDevice
+	case d.codeChecked():
+		err = errConfirmed
+	case fingerprint != s.infoLocked(d).Fingerprint:
+		err = ErrCodeUnchecked
+	}
+	if err != nil {
+		s.mu.Unlock()
+		if errors.Is(err, errConfirmed) {
+			return nil
+		}
+		return err
+	}
+	d.CodeCheckedAt = s.now().UTC()
+	if err := s.saveLocked(); err != nil {
+		d.CodeCheckedAt = time.Time{}
+		s.mu.Unlock()
+		return err
+	}
+	name := d.Name
+	s.mu.Unlock()
+	s.audit.Write(Entry{DeviceID: by, Action: ActionConfirm, Target: name, Outcome: OutcomeOK})
+	s.changed()
+	return nil
 }

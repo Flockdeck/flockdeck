@@ -15,6 +15,7 @@ func watch(name string, params, result any) Method { return Method{name, RoleWat
 // Methods is every method there is, with the role it needs.
 var Methods = []Method{
 	watch("hello", HelloParams{}, HelloResult{}),
+	watch("events.want", EventsWantParams{}, Empty{}),
 
 	watch("projects.list", Empty{}, ProjectList{}),
 	owner("projects.open", ProjectOpenParams{}, Project{}),
@@ -227,6 +228,7 @@ var Methods = []Method{
 	watch("devices.list", Empty{}, DeviceList{}),
 	owner("devices.rename", RenameParams{}, Empty{}),
 	owner("devices.setRole", SetRoleParams{}, Empty{}),
+	owner("devices.confirm", ConfirmParams{}, Empty{}),
 	owner("devices.revoke", IDParams{}, RevokeResult{}),
 	owner("devices.startPairing", StartPairingParams{}, PairingLink{}),
 	owner("devices.verify", VerifyParams{}, Empty{}),

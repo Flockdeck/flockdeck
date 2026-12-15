@@ -9,7 +9,7 @@ import { App } from "../app/ctx.ts";
 import { viewportOf, widthClass } from "../app/layout.ts";
 import { createStore, useCurrent, useSelect, useStore, type Store } from "../app/store.ts";
 import { backEntry, type BackEntry } from "../phone/app/back.ts";
-import { Banner, Button, Input, Dialog } from "../controls/index.ts";
+import { Banner, Button, Input, Dialog, ErrorText } from "../controls/index.ts";
 import { ForgetMachine, RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { retryHelps, unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
@@ -22,7 +22,7 @@ import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
 import { parseEmailFragment, parseFragment, parseLink, type PairLink } from "./link.ts";
-import { askForLink, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "./emailpair.ts";
+import { askForLink, emailRelayText, linkSentText, machineCode, openEmailLink, unconfirmedText, type EmailPairing, type EmailState } from "./emailpair.ts";
 import { enrolPasskey } from "./passkey.ts";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { onPushTap, tapIsFor, type Tap } from "../phone/app/pushTap.ts";
@@ -128,6 +128,7 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
             const machine = await remote.vault.machine(id);
             if (machine) open(machine);
           }}
+          onConfirm={(id) => remote.vault.confirm(id)}
         />
       );
     case "pairing":
@@ -159,6 +160,8 @@ function Machines(p: {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [forgetting, setForgetting] = useState<Machine>();
+  const [comparing, setComparing] = useState<{ machine: Machine; code: string[] }>();
+  const [forgetFailed, setForgetFailed] = useState<string>();
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => (setHeld({ machines, pending }), machines),
@@ -190,8 +193,25 @@ function Machines(p: {
             Open {m.name}
           </Button>
           <Button onClick={() => setForgetting(m)}>Forget {m.name}</Button>
+          {m.unconfirmed && (
+            <>
+              <p class="is-waiting">{unconfirmedText}</p>
+              <Button onClick={() => void machineCode(p.remote, m).then((code) => setComparing({ machine: m, code }))}>Compare the safety code</Button>
+            </>
+          )}
         </div>
       ))}
+      {comparing && (
+        <Banner tone="info" title={`The safety code for ${comparing.machine.name}`}>
+          <SafetyCode code={comparing.code} />
+          <div class="remote-actions">
+            <Button variant="primary" onClick={() => void p.remote.vault.confirm(comparing.machine.id).then(() => (setComparing(undefined), load()))}>
+              The codes match
+            </Button>
+            <Button onClick={() => setComparing(undefined)}>Cancel</Button>
+          </div>
+        </Banner>
+      )}
       {held?.pending
         // One already matched may have been verified while the page was away.
         .filter((m) => m.matched || !m.expiresAt || Date.parse(m.expiresAt) > Date.now())
@@ -202,11 +222,21 @@ function Machines(p: {
         ))}
       {forgetting && (
         <Banner tone="warning" title={`Forget ${forgetting.name}? You will need a new pairing link.`}>
+          {forgetFailed && <ErrorText as="span">{forgetFailed}</ErrorText>}
           <div class="remote-actions">
-            <Button variant="danger" onClick={() => void forgetMachine(p.remote, forgetting.id).then(() => (setForgetting(undefined), load()))}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setForgetFailed(undefined);
+                forgetMachine(p.remote, forgetting.id).then(
+                  () => (setForgetting(undefined), load()),
+                  (e: unknown) => setForgetFailed(forgetFailedText(forgetting.name, e)),
+                );
+              }}
+            >
               Forget
             </Button>
-            <Button onClick={() => setForgetting(undefined)}>Cancel</Button>
+            <Button onClick={() => (setForgetting(undefined), setForgetFailed(undefined))}>Cancel</Button>
           </div>
         </Banner>
       )}
@@ -256,8 +286,9 @@ function EmailLink({ remote }: { remote: Remote }) {
 }
 
 /** Pairing by an emailed link: each desktop it names, and its safety code. */
-export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void; onOpen: (id: string) => Promise<void> }) {
+export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void; onOpen: (id: string) => Promise<void>; onConfirm: (id: string) => Promise<void> }) {
   const [state, setState] = useState<EmailState>(p.pairing.state);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
   useEffect(() => {
     const off = p.pairing.watch(setState);
     setState(p.pairing.state);
@@ -294,6 +325,15 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
             {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
             {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
             {d.state.step === "done" && <SafetyCode code={d.state.code} />}
+            {d.state.step === "done" &&
+              (confirmed.includes(d.state.id) ? (
+                <p class="muted">Confirmed.</p>
+              ) : (
+                <>
+                  <p class="is-waiting">{unconfirmedText}</p>
+                  <Button onClick={() => void p.onConfirm(id!).then(() => setConfirmed((was) => [...was, id!]))}>The codes match</Button>
+                </>
+              ))}
             {id && (
               <Button variant="primary" onClick={() => void p.onOpen(id)}>
                 Open {d.name}
@@ -394,7 +434,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page(
         `Waiting to be verified on ${state.machine}`,
         <p>
-          On {state.machine}, verify it under Settings, Devices, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
+          On {state.machine}, verify it under {"Settings > Devices"}, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
         </p>,
         <div class="remote-actions">
           <Button onClick={p.onLeave}>Cancel</Button>
@@ -438,6 +478,9 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page("Update this page to continue", <Button onClick={() => location.reload()}>Reload</Button>);
   }
 }
+
+/** What a forget that did not happen says: the machine is still kept here. */
+export const forgetFailedText = (name: string, e: unknown) => `${name} is still paired with this device: ${(e as Error).message}`;
 
 /**
  * Forgets a machine here, and ends its push subscription, so it can no longer
@@ -489,13 +532,15 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     [],
   );
   const name = machine.name;
-  const forget = () =>
-    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave) });
+  // One that does not happen asks again, saying why.
+  const askForget = (text: string): void =>
+    setAsking({ title: `Forget ${name}?`, text, action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave, (e: unknown) => askForget(forgetFailedText(name, e))) });
+  const forget = () => askForget("You will need a new pairing link.");
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "pending"
-      ? [`Waiting to be verified on ${name}`, "Verify it there under Settings, Devices, or run flockdeck remote verify."]
+      ? [`Waiting to be verified on ${name}`, "Verify it there under Settings > Devices, or run flockdeck remote verify."]
       : is || conn.status === "disconnected"
         ? unreachableText(name, undefined, is)
         : [`Connecting to ${name}...`, ""];

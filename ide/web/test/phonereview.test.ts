@@ -2,7 +2,7 @@
 // text that survives the browser reloading the page, a phone on its side, and
 // the page added to the home screen.
 import { button, mount, settled, until, window } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { h } from "preact";
@@ -19,8 +19,6 @@ import { draftKey } from "../src/phone/app/draft.ts";
 import { backEntry, followBack } from "../src/phone/app/back.ts";
 import { createNav } from "../src/phone/app/nav.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 const ask = (host: FakeHost, id: string, sessionId: string, openedAt: string) => {
   const r = { id, sessionId, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt, outcome: "open" } as const;
@@ -216,4 +214,15 @@ test("added to the home screen, the page has icons the phone can shape and that 
   for (const file of [maskable.src.slice(1), touch]) assert.equal(readFileSync(`public/${file}`)[25], 2, `${file} is opaque`);
   // The dark page runs under the status bar, as phone.css pads for.
   assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
+});
+
+test("a long diff on the phone is read with the page's scroll: lines wrap, no box scrolls inside, and its file's row stays on top", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const css = readFileSync(join(process.cwd(), "src", "phone", "review", "review.css"), "utf8");
+  const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
+  const diff = rule(".phone-diff");
+  assert.match(diff, /white-space: pre-wrap/);
+  assert.doesNotMatch(diff, /max-height|overflow: auto/);
+  assert.match(rule("div.phone-change"), /position: sticky/);
 });

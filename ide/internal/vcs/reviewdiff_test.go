@@ -14,6 +14,7 @@ import (
 // A diff over the cap keeps the hunks of the first files and lists the rest
 // with their counts, cut, rather than nothing at all.
 func TestALargeBranchDiffIsCutFileByFile(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
@@ -50,6 +51,7 @@ func TestALargeBranchDiffIsCutFileByFile(t *testing.T) {
 // A lockfile is listed with its counts but no hunks, so a large one does not
 // use up the patch and leave the files after it cut.
 func TestALockfileSpendsNoneOfTheBranchDiff(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
@@ -78,6 +80,7 @@ func TestALockfileSpendsNoneOfTheBranchDiff(t *testing.T) {
 }
 
 func TestGeneratedFilesAreKnownByName(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]bool{
 		"go.sum": true, "web/yarn.lock": true, "dist/app.min.js": true, "api/v1/user.pb.go": true, "app.js.map": true,
 		"go.mod": false, "src/lock.go": false, "package.json": false, "notes/yarn.lock.md": false,
@@ -118,6 +121,7 @@ func TestTheBranchDiffShowsWorkNotCommittedYet(t *testing.T) {
 }
 
 func TestNumstatAndChunksAreReadAsGitWritesThem(t *testing.T) {
+	t.Parallel()
 	list := parseNumstat("1\t2\ta b.txt\x00-\t-\tpic.png\x003\t0\t\x00old.txt\x00new.txt\x004\t4\tpart", true)
 	if len(list) != 3 || list[0].Path != "a b.txt" || list[0].Removed != 2 || !list[1].Binary || list[2].From != "old.txt" || list[2].Path != "new.txt" || list[2].Added != 3 {
 		t.Fatalf("%+v", list)
@@ -135,6 +139,7 @@ func TestNumstatAndChunksAreReadAsGitWritesThem(t *testing.T) {
 // A renamed file is one file with its old name, its hunks its own, whatever
 // diff.renames says: the counts and the patch find renames alike.
 func TestARenamedFileIsOneFileOfTheReviewDiff(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	commitAll(t, main, "twenty")
@@ -167,6 +172,7 @@ func TestARenamedFileIsOneFileOfTheReviewDiff(t *testing.T) {
 // its files, only its uncommitted work is left out, saying why: the branch's
 // diff, and so the merge, still go ahead.
 func TestUncommittedWorkIsLeftOutWhenItsReadWouldRunAProgram(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	git(t, main, "config", "extensions.worktreeConfig", "true")
 	side := filepath.Join(t.TempDir(), "side")
@@ -188,6 +194,7 @@ func TestUncommittedWorkIsLeftOutWhenItsReadWouldRunAProgram(t *testing.T) {
 // Reading the agent's worktree leaves its index alone: a refresh of stale
 // stat data would take index.lock under the agent's own git commands.
 func TestThePreviewDoesNotWriteTheAgentsIndex(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
@@ -256,6 +263,7 @@ func TestTheStateFolderIsLeftOutFromASubfolderCheckout(t *testing.T) {
 // A review that hides whitespace changes leaves out the files changed only in
 // whitespace, committed or not, and pairs each file left with its own hunks.
 func TestAReviewCanLeaveOutChangesOfWhitespaceAlone(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "b.txt", "x = 1\ny = 2\n")
 	commitAll(t, main, "b")

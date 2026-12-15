@@ -65,6 +65,7 @@ func account(ctx context.Context, name, goos string, saved []string) proto.Claud
 	if version != "" {
 		st.Version = shorten(version)
 	}
+	markTooOld(&st)
 	var auth struct {
 		LoggedIn *bool `json:"loggedIn"`
 	}
@@ -72,6 +73,14 @@ func account(ctx context.Context, name, goos string, saved []string) proto.Claud
 		st.SignedIn = auth.LoggedIn
 	}
 	return st
+}
+
+// markTooOld names the version Flockdeck needs in st when its Claude Code is
+// known to be older.
+func markTooOld(st *proto.ClaudeStatus) {
+	if st.Version != "" && !Supports(st.Version) {
+		st.Needs = MinVersion
+	}
 }
 
 // credentialVars are the variables Claude Code signs in with.

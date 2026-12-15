@@ -36,8 +36,9 @@ func (f *fakeRelay) count() int {
 }
 
 type fakeDevices struct {
-	mu   sync.Mutex
-	subs map[string]trust.PushSub
+	mu     sync.Mutex
+	subs   map[string]trust.PushSub
+	owners []string
 }
 
 func (f *fakeDevices) PushDevices() []trust.PushDevice {
@@ -61,7 +62,11 @@ func (f *fakeDevices) SetPush(id string, sub *trust.PushSub) error {
 	return nil
 }
 
-func (f *fakeDevices) IsOwner(string) bool { return false }
+func (f *fakeDevices) IsOwner(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.owners, id)
+}
 
 const endpoint = "https://fcm.googleapis.com/fcm/send/abc"
 
@@ -380,5 +385,42 @@ func TestASessionThatRanOutIsPushed(t *testing.T) {
 	}
 	if k := (proto.PushKinds{}).Said(); k.Limited == nil || !*k.Limited {
 		t.Fatalf("an old subscription shows %+v", k)
+	}
+}
+
+// A device added by email is pushed to every Owner device, whatever its
+// switches say, and to no Watch device.
+func TestADeviceAddedByEmailIsPushedToTheOwners(t *testing.T) {
+	s, relay, devices, _ := service(proto.PushKinds{Waiting: true, Finished: true, Error: true})
+	const ownerEndpoint = "https://fcm.googleapis.com/fcm/send/owner"
+	devices.subs["laptop"] = trust.PushSub{Endpoint: ownerEndpoint}
+	devices.owners = []string{"laptop"}
+	s.EmailPaired()
+	s.Wait()
+	relay.mu.Lock()
+	defer relay.mu.Unlock()
+	if !slices.Equal(relay.got, []string{ownerEndpoint}) {
+		t.Errorf("pushed to %v, want only the Owner's endpoint", relay.got)
+	}
+}
+
+// A device that is gone takes what was sent to it, and when a test was, with
+// it: the next notification forgets them.
+func TestARemovedDeviceIsForgotten(t *testing.T) {
+	s, _, devices, _ := service(proto.PushKinds{Waiting: true, Finished: true})
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	s.mu.Lock()
+	s.tested["phone"] = s.now()
+	s.mu.Unlock()
+	if err := devices.SetPush("phone", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateFinished})
+	s.Wait()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.sent) != 0 || len(s.tested) != 0 {
+		t.Fatalf("still kept for a removed device: sent %v, tested %v", s.sent, s.tested)
 	}
 }

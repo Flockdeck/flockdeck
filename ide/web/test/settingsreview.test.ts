@@ -2,7 +2,7 @@
 // device is told, words Search finds on the page, and screen reader mode as
 // each device's own.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -18,9 +18,7 @@ import { button } from "./dom.ts";
 import { KeptBy, readOnlyText } from "../src/settings/Settings.tsx";
 import { pages } from "../src/settings/pages.tsx";
 import { fakeDesk } from "./fakedesk.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
 const switchNamed = (root: HTMLElement, name: string) =>

@@ -31,12 +31,14 @@ const (
 	ActionPair     = "pair"
 	ActionVerify   = "verify"
 	ActionRole     = "role"
-	ActionRevoke   = "revoke"
-	ActionConnect  = "connect"
-	ActionRefused  = "refused"
-	ActionExpire   = "expire"
-	ActionEnable   = "enable"
-	ActionDisable  = "disable"
+	// ActionConfirm is a device paired by email confirmed at the computer.
+	ActionConfirm = "confirm"
+	ActionRevoke  = "revoke"
+	ActionConnect = "connect"
+	ActionRefused = "refused"
+	ActionExpire  = "expire"
+	ActionEnable  = "enable"
+	ActionDisable = "disable"
 	// ActionEmailPairing is the email pairing setting changed; its outcome
 	// is "on" or "off".
 	ActionEmailPairing = "email_pairing"

@@ -20,6 +20,7 @@ func read(t *testing.T, dir, name string) string {
 
 // A folder's copy holds its files and folders, but none of git's own.
 func TestCopyAFolderLeavesGitOut(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "src/a.txt", "a")
 	put(t, dir, "src/deep/b.txt", "b")
@@ -45,6 +46,7 @@ func TestCopyAFolderLeavesGitOut(t *testing.T) {
 }
 
 func TestCopyRefuses(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.txt", "a")
 	put(t, dir, "taken.txt", "t")
@@ -70,6 +72,7 @@ func TestCopyRefuses(t *testing.T) {
 
 // A link inside a folder refuses the whole copy, before anything is made.
 func TestCopyRefusesALink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "src/a.txt", "a")
 	if err := os.Symlink("a.txt", filepath.Join(dir, "src", "z-link")); err != nil {
@@ -83,6 +86,7 @@ func TestCopyRefusesALink(t *testing.T) {
 
 // A link given as what to copy is not followed, to a folder or to git's own.
 func TestCopyRefusesALinkAsTheSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "d/a.txt", "a")
 	put(t, dir, ".git/config", "[core]")
@@ -100,6 +104,7 @@ func TestCopyRefusesALinkAsTheSource(t *testing.T) {
 // A file that grew after the copy was planned is refused, not copied past
 // the size the plan counted.
 func TestCopyRefusesAFileThatGrew(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "a.txt", "abc")
 	root, err := os.OpenRoot(dir)
@@ -114,6 +119,7 @@ func TestCopyRefusesAFileThatGrew(t *testing.T) {
 }
 
 func TestCreateStartsAFileWithItsContent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Create(dir, "a.go", proto.KindFile, []byte("package a\n")); err != nil {
 		t.Fatal(err)
@@ -126,6 +132,7 @@ func TestCreateStartsAFileWithItsContent(t *testing.T) {
 }
 
 func TestUnderListsTheFilesOfAFolderOrOneFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "d/a.txt", "a")
 	put(t, dir, "d/e/b.txt", "b")
@@ -146,6 +153,7 @@ func TestUnderListsTheFilesOfAFolderOrOneFile(t *testing.T) {
 // Local history keeps every file of a folder before it is moved or deleted,
 // and after it is moved or copied, so each one can be put back.
 func TestHistoryKeepsEachFileOfAFolderThatMovesOrIsCopied(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "d/a.txt", "a")
 	put(t, root, "d/e/b.txt", "b")

@@ -13,6 +13,9 @@ import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 
+/** When a saved key is used: sessions read their keys as they start. */
+export const keyTakesEffect = "Sessions started after you save use it. Running sessions keep the key they had until they restart.";
+
 function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void }) {
   const app = useApp();
   const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
@@ -44,7 +47,7 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
         onInput={setProject}
         disabled={!!p.replace}
       />
-      <span class="muted">Stored on {app.machine}. It is not shown again.</span>
+      <span class="muted">Stored on {app.machine}. It is not shown again. {keyTakesEffect}</span>
       {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </Dialog>
   );

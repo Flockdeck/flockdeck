@@ -2,7 +2,7 @@
 // the older host does not have is left out, or says why it cannot be used,
 // and nothing it would refuse is sent.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Minor } from "../../proto/ts/proto.ts";
@@ -19,8 +19,6 @@ import { Cards } from "../src/phone/cards/Cards.tsx";
 import { General } from "../src/settings/General.tsx";
 import { deskController } from "./deskapp.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 /** A host of the first minor version: v1.0.14 and before. */
 function olderHost(): FakeHost {

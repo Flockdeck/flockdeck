@@ -14,6 +14,7 @@ import (
 // connect to the share, signed in as the user. The name is one no network
 // answers for.
 func TestAGitFileNamingANetworkShareIsRefused(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows reads a path as naming another machine")
 	}
@@ -37,6 +38,7 @@ func TestAGitFileNamingANetworkShareIsRefused(t *testing.T) {
 // What counts as another machine on Windows, and a repository kept on the
 // same share as its working tree, which is not refused.
 func TestWhatIsFar(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows reads a path as naming another machine")
 	}

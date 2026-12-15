@@ -1,7 +1,7 @@
 // Live templates: Tab after an abbreviation writes the template, with its
 // fields; the person's own come from the host and are added in Settings.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -15,8 +15,6 @@ import { templateFor } from "../src/templates/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function setUp(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
   const host = new FakeHost();

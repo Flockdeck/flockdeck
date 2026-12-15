@@ -19,6 +19,7 @@ import (
 // own. It waits for no session to start unless a test says so.
 func (f *fixture) reopen(t *testing.T) (*Manager, *fakeTerms) {
 	t.Helper()
+	f.written()
 	o := f.o
 	terms := &fakeTerms{}
 	o.Terminals = terms
@@ -28,6 +29,8 @@ func (f *fixture) reopen(t *testing.T) (*Manager, *fakeTerms) {
 	}
 	m.version.exe, m.version.stamp, m.version.version = f.version.exe, f.version.stamp, f.version.version
 	m.again = time.Millisecond
+	t.Cleanup(m.flush)
+	f.hosts = append(f.hosts, m)
 	return m, terms
 }
 
@@ -581,7 +584,7 @@ func TestASessionWhoseClaudeEndsUnexpectedlyIsStartedAgain(t *testing.T) {
 		started(t, f.Manager, s.ID)
 		end(i, 1)
 		waitFor(t, "the session to read as starting again", func() bool { return f.get(t, s.ID).Resuming })
-		waitFor(t, "the session to start again", func() bool { return len(f.terms.started) == i+2 })
+		waitFor(t, "the session to start again", func() bool { return f.terms.launches() == i+2 })
 		waitFor(t, "the notice", func() bool { return strings.Contains(f.get(t, s.ID).Notice, "started it again") })
 		if got := f.get(t, s.ID); got.Resuming || got.State != proto.StateStarting {
 			t.Fatalf("started again as %+v", got)
@@ -672,5 +675,83 @@ func TestASessionStartedAgainAsTheHostStopsIsLeftToTheNextHost(t *testing.T) {
 	next.StartAgain(context.Background())
 	if got := startedIDs(terms); len(terms.started) != 1 {
 		t.Errorf("the next host started %v", got)
+	}
+}
+
+// A session whose folder was removed while it ran, as by git worktree remove
+// or by hand, is not started in a folder that is gone: after an unexpected
+// end it is left stopped, saying why, and a restart by hand is refused,
+// saying why, where both said only that Claude could not be started.
+func TestASessionWhoseFolderIsGoneIsNotStartedInIt(t *testing.T) {
+	f := newFixtureAt(t, filepath.Join(t.TempDir(), "tree"))
+	if err := os.Mkdir(f.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.reviveAfter = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{Name: "in a removed tree"})
+	started(t, f.Manager, s.ID)
+	if err := os.RemoveAll(f.root); err != nil {
+		t.Fatal(err)
+	}
+	f.terms.started[0].code = 1
+	f.terms.started[0].Close()
+	want := "Flockdeck did not start this session again: its folder is gone."
+	waitFor(t, "the notice", func() bool { return f.get(t, s.ID).Notice == want })
+	if n := f.terms.launches(); n != 1 {
+		t.Fatalf("%d launches, want only the first", n)
+	}
+	_, err := f.Restart(context.Background(), s.ID)
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeNotFound || pe.Message != "its folder is gone" {
+		t.Fatalf("the restart gave %v", err)
+	}
+	if n := f.terms.launches(); n != 1 {
+		t.Fatalf("%d launches after the restart, want only the first", n)
+	}
+}
+
+// Sessions whose Claude Code ended together, as when the computer ran out of
+// memory and ended them, start again one at a time, each once the last has
+// begun, and not when the computer has no memory for them: they are left
+// stopped, saying why. (A host starting its sessions again after a restart
+// does not ask: see TestSessionsStartAgainAfterARestartWhenMemoryIsLow.)
+func TestSessionsThatEndTogetherStartAgainOneAtATime(t *testing.T) {
+	f := newFixture(t)
+	f.reviveAfter = 10 * time.Millisecond
+	f.again = time.Hour
+	a := f.start(t, proto.SessionStartParams{Name: "a"})
+	b := f.start(t, proto.SessionStartParams{Name: "b"})
+	for i, id := range []string{a.ID, b.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[i].code = 1
+	}
+	f.terms.started[0].Close()
+	f.terms.started[1].Close()
+	waitFor(t, "the first to start again", func() bool { return f.terms.launches() == 3 })
+	time.Sleep(200 * time.Millisecond)
+	if n := f.terms.launches(); n != 3 {
+		t.Fatalf("%d launches before the first started again had begun, want 3", n)
+	}
+	first := a.ID
+	if f.get(t, b.ID).TermID == f.terms.started[2].ID() {
+		first = b.ID
+	}
+	started(t, f.Manager, first)
+	waitFor(t, "the second to start again", func() bool { return f.terms.launches() == 4 })
+
+	// With no memory for them, neither starts.
+	low := &lowMemory{}
+	f.o.Memory = low
+	for i, id := range []string{a.ID, b.ID} {
+		started(t, f.Manager, id)
+		f.terms.started[2+i].code = 1
+	}
+	f.terms.started[2].Close()
+	f.terms.started[3].Close()
+	want := "Flockdeck did not start this session again: This computer has 1.0 GB free. Each Claude Code session uses about 400 MB."
+	for _, id := range []string{a.ID, b.ID} {
+		waitFor(t, "the memory notice", func() bool { return f.get(t, id).Notice == want })
+	}
+	if n := f.terms.launches(); n != 4 {
+		t.Fatalf("%d launches with no memory for them, want the four before", n)
 	}
 }

@@ -2,7 +2,7 @@
 // of packages, tests and subtests, the output of the one chosen with its
 // files linked, reruns, and the run mark beside a test function.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -19,10 +19,8 @@ import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, new
 import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { isOff, mount, settled, until, window } from "./dom.ts";
 import { fileKey } from "../src/files/buffers.ts";
-
-after(() => window.happyDOM.close());
 
 const testFile = ["package a", "", 'import "testing"', "", "func TestOK(t *testing.T) {}", "", "func helper() {}", "", "func TestTable(t *testing.T) {", "\tt.Run(\"empty\", nil)", "}", "", "func TestMain(m *testing.M) {}"].join("\n");
 
@@ -562,6 +560,6 @@ test("before any run the Tests view opens Run configurations, and its boxes are 
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "runs")));
   const rerun = [...dock.root.querySelectorAll<HTMLLabelElement>("label.check")].find((l) => l.textContent === "Rerun on save")!;
   assert.ok(rerun, "Rerun on save is the shared box");
-  assert.ok(rerun.querySelector("input")!.disabled);
+  assert.ok(isOff(rerun.querySelector("input")!));
   assert.equal(rerun.title, app.whyReadOnly);
 });

@@ -1,7 +1,7 @@
 // Components in a browser DOM (happy-dom): what needs effects, events and
 // re-renders to show.
 import "./dom.ts";
-import { after, test, mock } from "node:test";
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -38,8 +38,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
 import { button, isOff, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 /** Waits, letting renders and effects run, until ok() holds. */
 test("a notice held when it went does not hold the next one", { timeout: 20000 }, async (t) => {
@@ -600,7 +598,7 @@ test("a pairing that reached another machine, or a desktop that did not pair by 
   t.after(() => wrong.unmount());
   assert.match(wrong.root.textContent!, /Nothing was sent\. Make a new link on your desktop/);
   const email: EmailPairing = { state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "failed" } }] }, watch: () => () => {}, stop() {} };
-  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {} }));
+  const failed = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {}, onConfirm: async () => {} }));
   t.after(() => failed.unmount());
   assert.match(failed.root.textContent!, /This desktop did not pair\. Check that Flockdeck is running on it, then ask for a new link\./);
 });
@@ -663,8 +661,8 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   assert.equal(current(), "Files");
   // The page is open when the notification is tapped.
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
-  // The tab counts the sessions that wait.
-  assert.equal(current(), "Sessions 2 waiting");
+  // The tab counts the sessions that wait. The tap reads the devices first.
+  await until(() => current() === "Sessions 2 waiting");
   assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
 });
 
@@ -683,6 +681,7 @@ test("the usage popover says it is open, keeps Esc after its switch saves, and l
   await settled(() => chip.click());
   assert.equal(chip.getAttribute("aria-expanded"), "true");
   const pop = () => view.root.querySelector<HTMLElement>(".usage-pop");
+  await until(() => !!pop());
 
   // The switch is disabled while it saves; the browser then drops its focus.
   let release = () => {};
@@ -857,16 +856,101 @@ test("push is turned off at the host even where the browser cannot push", { time
 
 // Start refused an effort level on an older Claude Code, after the form had
 // shown the command as if it would run.
-test("the new session form says beside the command why a start would be refused", { timeout: 20000 }, async (t) => {
+for (const where of ["desk", "phone"] as const) {
+  test(`on the ${where}, a start the host would refuse dims Start with why, beside it`, { timeout: 20000 }, async (t) => {
+    const { Start } = await import("../src/phone/start/Start.tsx");
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/work/orchard");
+    host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => !!app.state.sessions);
+    app.switchProject(p.id);
+    const form = where === "desk" ? h(NewSession, { checkout: "/work/orchard" }) : h(Start, { onStarted: () => {} });
+    const view = await mount(h(App.Provider, { value: app }, form));
+    t.after(() => view.unmount());
+    const start = () => [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Start session")!;
+    await until(() => start()?.getAttribute("aria-disabled") === "true");
+    assert.equal(start().parentElement!.textContent!.includes(host.previewNote), true, "said beside Start");
+    await settled(() => start().click());
+    assert.ok(!host.calls.some((c) => c.method === "sessions.start"), "nothing is started");
+    host.previewNote = undefined;
+    // Changing a field reads the preview again.
+    const first = view.root.querySelector<HTMLTextAreaElement>("textarea")!;
+    await settled(() => {
+      first.value = "Fix the login";
+      first.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await until(() => start().getAttribute("aria-disabled") !== "true");
+  });
+}
+
+test("on the remote page, a Forget that fails keeps the desktop and says why, in place", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machines = [{ id: "a", name: "jim-pc", token: "a" }] as unknown as Machine[];
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => machines, pending: async () => [], forget: () => Promise.reject(new Error("storage is closed to this page")) },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined) }));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Forget jim-pc"));
+  await settled(() => button(view.root, "Forget jim-pc")!.click());
+  await settled(() => button(view.root, "Forget")!.click());
+  await until(() => !!view.root.querySelector('[role="alert"]'));
+  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device: storage is closed to this page");
+  assert.ok(button(view.root, "Open jim-pc"), "it is still listed");
+  assert.ok(button(view.root, "Forget"), "and Forget can be tried again");
+});
+
+test("adding or replacing an API key says which sessions use it", { timeout: 20000 }, async (t) => {
+  const { ClaudeSettings, keyTakesEffect } = await import("../src/settings/claude/ClaudeSettings.tsx");
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
   const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  await until(() => !!app.state.sessions);
-  app.switchProject(p.id);
-  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(ClaudeSettings, {})));
   t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector("pre.runs"));
-  await until(() => view.root.querySelector(".field-error")?.textContent === host.previewNote);
+  await until(() => view.root.textContent!.includes("Add key"));
+  await settled(() => button(view.root, "Add key").click());
+  assert.match(document.querySelector('[role="dialog"]')!.textContent!, new RegExp(keyTakesEffect.replace(/\./g, "\\.")));
+});
+
+test("a desktop paired by email is unconfirmed on this device until the codes are said to match", async (t) => {
+  const email: EmailPairing = {
+    state: { step: "desktops", desktops: [{ name: "build-01", state: { step: "done", id: "m1", code: ["11111", "22222"], sameName: false } }] },
+    watch: () => () => {},
+    stop() {},
+  };
+  const confirmed: string[] = [];
+  const view = await mount(h(EmailPairingView, { pairing: email, onLeave: () => {}, onOpen: async () => {}, onConfirm: async (id: string) => void confirmed.push(id) }));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /Not confirmed\./);
+  await settled(() => button(view.root, "The codes match").click());
+  await until(() => view.root.textContent!.includes("Confirmed."));
+  assert.deepEqual(confirmed, ["m1"]);
+  assert.doesNotMatch(view.root.textContent!, /Not confirmed/);
+});
+
+test("a push tap for a permission opens its card even when the requests are read after the sessions", { timeout: 20000 }, async (t) => {
+  fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.requests.push({ id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "rm -rf build" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  // On a slow link the list of requests comes after the sessions.
+  host.holding.add("requests.list");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions?.length);
+  await settled();
+  await settled(() => host.release());
+  await until(() => view.root.querySelector("h1")?.textContent === "Prunes");
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Allow"), 5000);
 });

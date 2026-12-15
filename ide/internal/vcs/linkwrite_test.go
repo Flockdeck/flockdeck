@@ -28,6 +28,7 @@ func swapForLink(t *testing.T, work, text string) string {
 // made through a folder swapped for a link: git for Windows follows a
 // junction as if it were a folder, and writes the file behind it.
 func TestGitWritesDoNotGoThroughALink(t *testing.T) {
+	t.Parallel()
 	t.Run("revert", func(t *testing.T) {
 		work, _ := repos(t)
 		write(t, work, "sub/a.txt", "one\n")

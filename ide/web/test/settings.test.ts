@@ -1,5 +1,5 @@
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -8,7 +8,7 @@ import { Help } from "../src/settings/Help.tsx";
 import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { isOff, mount, settled, until, window } from "./dom.ts";
 import { deskController } from "./deskapp.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
@@ -18,8 +18,6 @@ import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboO
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
-
-after(() => window.happyDOM.close());
 
 test("combos are read by key code, with Cmd as Mod on a Mac", () => {
   assert.equal(comboOf(key("KeyP", { ctrlKey: true }), false), "Mod+KeyP");
@@ -284,14 +282,14 @@ test("Start Flockdeck when you sign in is on by default, and only the host's com
   host.local = false;
   await settled(() => toggle()!.click());
   await until(() => !host.autostart && toggle()?.checked === false);
-  assert.equal(toggle()!.disabled, true);
+  assert.ok(isOff(toggle()!));
   assert.equal(toggle()!.parentElement!.title, turnOnAtComputer);
 
   host.local = true;
   const again = await mount(h(App.Provider, { value: app }, h(General, null)));
   t.after(() => again.unmount());
   const there = () => signIn(again.root);
-  await until(() => there()?.disabled === false);
+  await until(() => !!there() && !isOff(there()!));
   await settled(() => there()!.click());
   await until(() => host.autostart);
 });

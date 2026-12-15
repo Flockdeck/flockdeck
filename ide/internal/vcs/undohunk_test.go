@@ -31,6 +31,7 @@ func twenty(with map[int]string) string {
 // branch's diff: the hunk is taken back out of the file in the worktree, as a
 // change the agent sees, and nothing else moves.
 func TestAHunkOfABranchIsUndoneInItsWorktree(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -61,6 +62,7 @@ func TestAHunkOfABranchIsUndoneInItsWorktree(t *testing.T) {
 // What was shown must still be what is there: the branch's commit, and the
 // hunk's lines.
 func TestAHunkIsUndoneOnlyAsItWasShown(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -88,6 +90,7 @@ func TestAHunkIsUndoneOnlyAsItWasShown(t *testing.T) {
 // Through the channel: the file's version before is kept in local history,
 // and a Watch device cannot undo anything.
 func TestUndoingAHunkIsKeptInHistoryAndRefusedToWatchers(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -121,6 +124,7 @@ func TestUndoingAHunkIsKeptInHistoryAndRefusedToWatchers(t *testing.T) {
 // it is undone in the file at its new name: the name stays as the agent made
 // it. The hunk the preview shows is the one the host checks.
 func TestAHunkOfARenamedFileIsUndoneAtItsNewName(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -152,6 +156,7 @@ func TestAHunkOfARenamedFileIsUndoneAtItsNewName(t *testing.T) {
 // A hunk of a link's diff is refused: undone, it would write a link to the
 // target the base had. The link is made in the index, which any system allows.
 func TestAHunkOfALinkIsNotUndone(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	link := func(dir, to string) {
 		f := filepath.Join(t.TempDir(), "target")
@@ -194,6 +199,7 @@ func TestAHunkInTheStateFolderIsNotUndone(t *testing.T) {
 // Commits are named in full: a branch the agent names after a short id
 // cannot stand in for the base or the commit shown.
 func TestUndoNamesCommitsInFull(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -214,6 +220,7 @@ func TestUndoNamesCommitsInFull(t *testing.T) {
 // shows is undone in the file there. The preview names files from the top of
 // the repository, as git apply reads them; the undo takes the name as shown.
 func TestAHunkIsUndoneInASubfolderCheckout(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "sub/n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
@@ -245,6 +252,7 @@ func TestAHunkIsUndoneInASubfolderCheckout(t *testing.T) {
 // git exits 0 for a patch whose paths lie outside the folder it runs in; an
 // apply that changed nothing is an error, not success.
 func TestAnApplyThatChangesNothingFails(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/s.txt", "s\n")
 	commitAll(t, work, "sub")

@@ -1,6 +1,6 @@
 // A new user's first steps: what blocks a session and the next step, the
 // empty states that say what to do, and the defaults of the first session.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -18,8 +18,6 @@ import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
-after(() => window.happyDOM.close());
-
 async function desk(t: { after(f: () => unknown): void }, host = new FakeHost(), px = 1440) {
   const app = deskController(createClient(host.connect), memoryStorage(), px);
   t.after(() => app.dispose());
@@ -36,10 +34,24 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
   assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
+  // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
+  assert.match(missing.text, /If it is still not found, restart Flockdeck so that it reads the new PATH\.$/);
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
   assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
+});
+
+test("a Claude Code too old to run is said before New session, with claude update, signed in or not", () => {
+  for (const signedIn of [true, false]) {
+    const old = claudeBlocker({ installed: true, version: "2.1.100", signedIn, needs: "2.1.269" }, "box")!;
+    assert.equal(old?.kind, "update", `signed in: ${signedIn}`);
+    assert.equal(old.title, "Claude Code 2.1.100 is too old on box");
+    assert.equal(old.text, "Flockdeck needs 2.1.269 or later. Run claude update in a terminal on box, then choose Check again.");
+  }
+  assert.equal(statusText({ installed: true, version: "2.1.100", signedIn: true, needs: "2.1.269" }), "2.1.100, too old: needs 2.1.269, signed in");
+  // On another provider it still runs Claude Code, so it still has to be new enough.
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.100", needs: "2.1.269" }, "box", true, "Local")?.kind, "update");
 });
 
 test("any key Claude Code signs in with counts as signed in, a project's key only for that project", { timeout: 20000 }, async (t) => {
@@ -155,6 +167,7 @@ test("New session needs only Start: the options are folded and say what is set, 
   assert.match(options.querySelector("summary")!.textContent!, /Options\s*defaults/);
   assert.ok(options.querySelector("select"), "model, mode and effort are inside");
   assert.match(view.root.textContent!, /Optional\. Left empty, Claude starts and waits for you in its terminal\./);
+  assert.match(view.root.textContent!, /(Ctrl|Cmd)\+Enter starts the session/, "the key that starts it is said");
   assert.ok(view.root.textContent!.includes(notGitText), "a folder that is not a repository says why there is no worktree");
   for (const m of ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]) assert.ok(modeHint(m), m);
 });

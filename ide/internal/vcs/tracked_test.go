@@ -10,6 +10,7 @@ import (
 // of the repository and from a subfolder project, and none from a folder that
 // is not a repository.
 func TestTrackedUnderListsTheFilesOfAFolder(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/.flockdeck/attachments/0123456789abcdef/image-a.png", "a")
 	write(t, work, "sub/.flockdeck/attachments/untracked/b.png", "b")

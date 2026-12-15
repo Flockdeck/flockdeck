@@ -8,6 +8,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -41,6 +42,14 @@ type Conn struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	greeted atomic.Bool
+	// events guards wants and unsent.
+	events sync.Mutex
+	// wants is the events the client named with events.want; nil, every one.
+	wants map[string]bool
+	// unsent is the events not sent lately, the oldest first, for an
+	// events.want that names them.
+	unsent    []heldEvent
+	unsentLen int
 	// dropping is set once drop has started closing the socket.
 	dropping atomic.Bool
 
@@ -178,9 +187,48 @@ func (c *Conn) Role() proto.Role { return c.role }
 // Context ends when the connection does.
 func (c *Conn) Context() context.Context { return c.ctx }
 
+// maxBatch bounds what one write to a batching transport takes.
+const maxBatch = 64 << 10
+
+// WritesAll is a transport that can send several messages in one write, as a
+// tunnel does, where each write is a relay message.
+type WritesAll interface {
+	WriteAll(ctx context.Context, msgs [][]byte) error
+}
+
 func (c *Conn) write() {
+	batch, _ := c.t.(WritesAll)
 	for {
-		c.mu.Lock()
+		msgs := c.next(batch != nil)
+		if msgs == nil {
+			select {
+			case <-c.wake:
+				continue
+			case <-c.ctx.Done():
+				return
+			}
+		}
+		var err error
+		if len(msgs) == 1 {
+			err = c.t.Write(c.ctx, msgs[0])
+		} else {
+			err = batch.WriteAll(c.ctx, msgs)
+		}
+		if err != nil {
+			c.drop()
+			return
+		}
+	}
+}
+
+// next takes the next message to write, control frames first, or with many
+// those queued up to maxBatch.
+func (c *Conn) next(many bool) [][]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var msgs [][]byte
+	size := 0
+	for size < maxBatch && (many || len(msgs) == 0) {
 		var msg []byte
 		switch {
 		case len(c.control) > 0:
@@ -194,21 +242,13 @@ func (c *Conn) write() {
 				close(c.space)
 				c.space = nil
 			}
+		default:
+			return msgs
 		}
-		c.mu.Unlock()
-		if msg == nil {
-			select {
-			case <-c.wake:
-				continue
-			case <-c.ctx.Done():
-				return
-			}
-		}
-		if err := c.t.Write(c.ctx, msg); err != nil {
-			c.drop()
-			return
-		}
+		msgs = append(msgs, msg)
+		size += len(msg)
 	}
+	return msgs
 }
 
 // drop ends the connection without waiting for its socket to close: a
@@ -286,8 +326,13 @@ func (c *Conn) read(ordered chan<- func()) error {
 		if err := json.Unmarshal(f.Payload, &req); err != nil || req.ID == 0 || req.Method == "" {
 			return errors.New("api: bad request")
 		}
-		if req.Method == "hello" {
+		switch req.Method {
+		case "hello":
 			c.hello(req)
+			continue
+		case "events.want":
+			// Here, so that the requests after it see it.
+			c.want(req)
 			continue
 		}
 		r, err := c.route(req.Method)
@@ -358,6 +403,79 @@ func (c *Conn) hello(req proto.Request) {
 	c.greeted.Store(true)
 }
 
+// maxWanted bounds the events a client may name.
+const maxWanted = 256
+
+// An event not sent is held this long, and up to this much, for an
+// events.want that names it: a client names an event as it adds its first
+// listener, and what the host sent meanwhile would otherwise be lost. A
+// round trip over the relay is well under holdEvents.
+const (
+	holdEvents    = 10 * time.Second
+	maxHeldEvents = 256 << 10
+)
+
+type heldEvent struct {
+	at   time.Time
+	name string
+	msg  []byte
+}
+
+// want keeps the events the client reads, for Broadcast, and sends the unsent
+// ones it now names before the answer, so that they come ahead of the
+// answers to the requests after it.
+func (c *Conn) want(req proto.Request) {
+	var p proto.EventsWantParams
+	if err := json.Unmarshal(req.Params, &p); err != nil || len(p.Events) > maxWanted {
+		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "name at most %d events", maxWanted), nil, asked{})
+		return
+	}
+	wants := make(map[string]bool, len(p.Events))
+	for _, e := range p.Events {
+		wants[e] = true
+	}
+	c.events.Lock()
+	c.wants = wants
+	c.dropUnsent(time.Now())
+	kept := c.unsent[:0]
+	for _, h := range c.unsent {
+		if wants[h.name] {
+			c.unsentLen -= len(h.msg)
+			c.sendControl(h.msg)
+		} else {
+			kept = append(kept, h)
+		}
+	}
+	c.unsent = kept
+	c.events.Unlock()
+	c.respond(req.ID, proto.Empty{}, nil, nil, asked{})
+}
+
+// event sends an event to the client if it reads it, and holds it if not.
+func (c *Conn) event(name string, msg []byte) {
+	c.events.Lock()
+	defer c.events.Unlock()
+	if c.wants == nil || c.wants[name] {
+		c.sendControl(msg)
+		return
+	}
+	now := time.Now()
+	c.unsent = append(c.unsent, heldEvent{at: now, name: name, msg: msg})
+	c.unsentLen += len(msg)
+	c.dropUnsent(now)
+}
+
+// dropUnsent lets go of the unsent events past holdEvents or maxHeldEvents. The
+// caller holds c.events.
+func (c *Conn) dropUnsent(now time.Time) {
+	i := 0
+	for i < len(c.unsent) && (c.unsentLen > maxHeldEvents || now.Sub(c.unsent[i].at) > holdEvents) {
+		c.unsentLen -= len(c.unsent[i].msg)
+		i++
+	}
+	c.unsent = c.unsent[i:]
+}
+
 // call is what one request has opened and not yet announced.
 type call struct{ start []*Stream }
 
@@ -405,6 +523,14 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 		case cl != nil && len(cl.start) == 0 && len(raw) >= proto.DigestFrom:
 			resp.Digest = proto.Digest(raw)
 			was := c.sent.swap(q.key, resp.Digest, raw)
+			// What a device holds may have come on an earlier connection.
+			earlier := string(c.role) + "\x00" + q.key + "\x00"
+			if q.have != "" && was.digest != q.have {
+				if e, ok := c.srv.earlier.get(earlier + q.have); ok {
+					was = e
+				}
+			}
+			c.srv.earlier.swap(earlier+resp.Digest, resp.Digest, raw)
 			switch {
 			case resp.Digest == q.have:
 				resp.Same = true

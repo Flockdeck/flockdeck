@@ -10,6 +10,7 @@ import (
 // A branch is compared with what is already committed on main, not only with
 // what is uncommitted.
 func TestAConflictingBranchIsSaidBeforeTheMerge(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
@@ -28,6 +29,7 @@ func TestAConflictingBranchIsSaidBeforeTheMerge(t *testing.T) {
 }
 
 func TestAConflictedMergeCanBeAbandoned(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
@@ -52,6 +54,7 @@ func TestAConflictedMergeCanBeAbandoned(t *testing.T) {
 // Resolving everything to "ours" leaves nothing changed; the merge must still
 // be committable.
 func TestAMergeResolvedAllToOursCanBeCommitted(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")
@@ -77,6 +80,7 @@ func TestAMergeResolvedAllToOursCanBeCommitted(t *testing.T) {
 // the chosen files first. They then had to go into the merge, since a merge is
 // committed whole and nothing here unstages.
 func TestARefusedMergeCommitStagesNothing(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, side, "s.txt", "s\n")
 	git(t, side, "add", "s.txt")
@@ -99,6 +103,7 @@ func TestARefusedMergeCommitStagesNothing(t *testing.T) {
 // Staging a conflicted file marks it resolved, markers and all, which Resolve
 // refuses to do.
 func TestAConflictedFileIsNotStaged(t *testing.T) {
+	t.Parallel()
 	work := conflicted(t)
 	code(t, Stage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
 	if l, _ := Conflicts(ctx, work); len(l.Files) != 2 {
@@ -109,6 +114,7 @@ func TestAConflictedFileIsNotStaged(t *testing.T) {
 // A second merge while one is under way was blocked as "uncommitted changes",
 // which does not say what to do.
 func TestAPreviewSaysAMergeIsUnderWay(t *testing.T) {
+	t.Parallel()
 	main, side := branched(t)
 	write(t, main, "a.txt", "main\n")
 	git(t, main, "commit", "-q", "-a", "-m", "main")

@@ -11,6 +11,7 @@ import (
 // files: where each is in the file as it is on the branch merged into, and
 // what each side has there.
 func TestAMergePreviewNamesTheConflictingRegions(t *testing.T) {
+	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "ten.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n")
 	commitAll(t, main, "ten lines")

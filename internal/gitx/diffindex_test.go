@@ -13,6 +13,7 @@ import (
 // rewrites it on finding stale stat data, taking index.lock under an agent's
 // own git commands in the same working tree.
 func TestDiffLeavesTheIndexAlone(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	for _, name := range []string{"a.txt", "b.txt"} {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(name+"\n"), 0o600); err != nil {

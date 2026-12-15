@@ -52,7 +52,7 @@ branch.
 
 ## Pair your phone by QR code or email
 
-In Settings, under **Devices**, press **Pair a device** and scan the QR code
+In **Settings > Devices**, press **Pair a device** and scan the QR code
 with your phone, or open its one-time link. Check that the 40-digit safety
 code on the phone matches the one on your computer, and the phone is paired.
 A phone can also ask for a link by email under **Other ways to pair**; it

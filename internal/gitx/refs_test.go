@@ -9,6 +9,7 @@ import (
 )
 
 func TestHasRefReadsLooseAndPackedRefsWithoutGit(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	gitRun(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 	gitRun(t, repo, "update-ref", "refs/remotes/origin/feature/x", "HEAD")
@@ -46,6 +47,7 @@ func TestHasRefReadsLooseAndPackedRefsWithoutGit(t *testing.T) {
 // A status of the worktree list ran with the index lock git may take to
 // write back what it refreshed, and so could collide with an agent's commit.
 func TestStatusOfLeavesTheIndexAlone(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	readme := filepath.Join(repo, "README.md")
 	// Same content, new time: a status that may write refreshes the index.

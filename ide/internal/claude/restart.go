@@ -26,8 +26,11 @@ const endedWithHost = 3 * time.Second
 // sign-out or shutdown, or a restart for an update. It may be called more than
 // once. The sessions whose processes end then stay saved as running, and the
 // next host starts them again, as it does after a crash. So does a session
-// whose process ended within endedWithHost before the stop.
+// whose process ended within endedWithHost before the stop. Each call writes
+// what is still to be written, so a change made between the first call and
+// the last is kept.
 func (m *Manager) Stop() {
+	defer m.flush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.stopping {
@@ -66,18 +69,31 @@ func (m *Manager) StartAgain(ctx context.Context) {
 			}
 			return
 		}
-		begun, ended, ok := m.startAgain(ctx, id)
-		if !ok {
-			continue
-		}
-		timer := time.NewTimer(m.again)
-		select {
-		case <-begun:
-		case <-ended:
-		case <-timer.C:
-		case <-ctx.Done():
-		}
-		timer.Stop()
+		m.startOneAgain(ctx, func() (begun, ended <-chan struct{}, ok bool) { return m.startAgain(ctx, id) })
+	}
+}
+
+// startOneAgain starts a session again with start, which says whether it did,
+// and waits until it has begun or ended, or for m.again. Sessions are started
+// again one at a time, those of StartAgain and those whose Claude Code ended
+// unexpectedly alike: Claude Code takes its memory as it starts, so several
+// that end together, as when the computer ran out of memory and ended them,
+// would otherwise all start at once, each finding the memory the others are
+// about to take still free.
+func (m *Manager) startOneAgain(ctx context.Context, start func() (begun, ended <-chan struct{}, ok bool)) {
+	m.startingAgain.Lock()
+	defer m.startingAgain.Unlock()
+	begun, ended, ok := start()
+	if !ok {
+		return
+	}
+	timer := time.NewTimer(m.again)
+	defer timer.Stop()
+	select {
+	case <-begun:
+	case <-ended:
+	case <-timer.C:
+	case <-ctx.Done():
 	}
 }
 
@@ -108,8 +124,6 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 		// Started by hand meanwhile, so it runs already.
 	case !m.projectOpen(s.ProjectID):
 		why = "its project is closed"
-	case !isDir(s.Checkout):
-		why = "its folder is gone"
 	default:
 		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
 			if ctx.Err() != nil {
@@ -234,32 +248,51 @@ func (m *Manager) revive(s *session, t Terminal, code int) {
 	s.revived = append(s.revived, now)
 	s.resume = true
 	time.AfterFunc(m.reviveAfter, func() {
-		m.mu.Lock()
-		if m.stopping || s.term != t || s.busy || !s.resume || !slices.Contains(m.sessions, s) {
-			// The host is stopping, or the user restarted or ended it.
-			m.mu.Unlock()
-			return
-		}
-		s.busy = true
-		// Set by the launch as it starts, so that an end right after it is
-		// not followed by this notice. A launch that finds the conversation
-		// gone says that instead.
-		s.launchNotice = fmt.Sprintf("Claude Code ended unexpectedly, with exit code %d, so Flockdeck started it again, resuming its conversation.", code)
+		m.startOneAgain(context.Background(), func() (begun, ended <-chan struct{}, ok bool) {
+			return m.startAfterEnd(s, t, code)
+		})
+	})
+}
+
+// startAfterEnd starts s again after its process t ended unexpectedly with
+// code, as revive arranged, unless the host is stopping, the user restarted or
+// ended it meanwhile, or the computer has no memory for it now. It gives what
+// closes once it has begun or ended, and whether it started.
+func (m *Manager) startAfterEnd(s *session, t Terminal, code int) (begun, ended <-chan struct{}, ok bool) {
+	m.mu.Lock()
+	if m.stopping || s.term != t || s.busy || !s.resume || !slices.Contains(m.sessions, s) {
 		m.mu.Unlock()
-		if _, err := m.restart(context.Background(), s, nil, 0, 0); err != nil {
-			m.mu.Lock()
-			s.launchNotice = ""
-			// The host stopped meanwhile, as at a quit or sign-out: the
-			// session is still saved to start again, by the next host.
-			stopping := m.stopping
-			m.mu.Unlock()
-			if stopping {
-				return
-			}
+		return nil, nil, false
+	}
+	s.busy = true
+	m.mu.Unlock()
+	if err := m.roomFor(); err != nil {
+		m.o.Log.Printf("claude: not starting %s again after it ended: %v", s.Name, err)
+		m.keepStopped(s, true, notStarted(reason(err)))
+		return nil, nil, false
+	}
+	m.mu.Lock()
+	// Set by the launch as it starts, so that an end right after it is not
+	// followed by this notice. A launch that finds the conversation gone
+	// says that instead.
+	s.launchNotice = fmt.Sprintf("Claude Code ended unexpectedly, with exit code %d, so Flockdeck started it again, resuming its conversation.", code)
+	m.mu.Unlock()
+	if _, err := m.restart(context.Background(), s, nil, 0, 0); err != nil {
+		m.mu.Lock()
+		s.launchNotice = ""
+		// The host stopped meanwhile, as at a quit or sign-out: the session
+		// is still saved to start again, by the next host.
+		stopping := m.stopping
+		m.mu.Unlock()
+		if !stopping {
 			m.o.Log.Printf("claude: starting %s again after it ended: %v", s.Name, err)
 			m.keepStopped(s, false, notStarted(reason(err)))
 		}
-	})
+		return nil, nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return s.begun, s.term.Done(), true
 }
 
 // hasBegun reports whether the launch has started, or is held at a question.

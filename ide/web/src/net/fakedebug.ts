@@ -26,7 +26,7 @@ interface Running {
   pass: number;
 }
 
-const noJSDebug = "to debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging";
+const noJSDebug = "to debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings > Editor, under Debugging";
 
 export class FakeDebug {
   /** The variables set, as debug.setVariable was asked. */

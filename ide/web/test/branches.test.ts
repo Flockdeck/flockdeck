@@ -1,7 +1,7 @@
 // The Branches popup, cherry-pick, revert and reset from the git log, the
 // stash, and the card for an operation under way.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h, render } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -17,9 +17,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { rebaseRange } from "../src/gitlog/rebaseplan.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until, isOff } from "./dom.ts";
 
 const id = "a".repeat(40);
 
@@ -234,6 +232,37 @@ test("a commit is reverted from the git log, and the branch is reset to an older
   assert.deepEqual(sent(host, "vcs.revertCommit").map((p) => p.commits), [[older]]);
   await until(() => view.root.textContent!.includes("Revert in progress"));
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+});
+
+test("a reword whose whole message cannot be read says so, and reads it again when chosen again", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const [c1, base] = ["1", "0"].map((n) => n.repeat(40)) as [string, string];
+  host.commits = [{ id: c1, parents: [base], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "One" }, { id: base, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject: "Base" }];
+  host.bodies.set(c1, "One\n\nWith a body");
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  await settled(() => [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === "Rebase the commits after this...")!.click());
+  await until(() => !!view.root.querySelector(".rebase-steps"));
+  const field = <T extends HTMLElement>(label: string) => {
+    const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label)!;
+    return dialog(view.root).querySelector(`[id="${l.htmlFor}"]`) as T;
+  };
+  const choose = (value: string) =>
+    settled(() => {
+      const el = field<HTMLSelectElement>("What to do with One");
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  host.failing.add("vcs.show");
+  await choose("reword");
+  await until(() => dialog(view.root).textContent!.includes("The rest of its message could not be read"));
+  host.failing.delete("vcs.show");
+  await choose("pick");
+  await choose("reword");
+  await until(() => field<HTMLTextAreaElement>("New message for One").value === "One\n\nWith a body");
+  assert.ok(!dialog(view.root).textContent!.includes("could not be read"));
 });
 
 test("commits are reordered, reworded and dropped in the rebase dialog, and pushed ones are rewritten only after a second question", { timeout: 20000 }, async (t) => {

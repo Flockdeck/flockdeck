@@ -10,6 +10,7 @@ import (
 func foldsCase() bool { return runtime.GOOS == "windows" || runtime.GOOS == "darwin" }
 
 func TestGitFolderIsHiddenInAnyLetterCase(t *testing.T) {
+	t.Parallel()
 	if !foldsCase() {
 		t.Skip("names are matched exactly on this system")
 	}
@@ -49,6 +50,7 @@ func TestGitFolderIsHiddenInAnyLetterCase(t *testing.T) {
 }
 
 func TestGitNameIsMatchedExactlyOnLinux(t *testing.T) {
+	t.Parallel()
 	if foldsCase() {
 		t.Skip("names fold on this system")
 	}

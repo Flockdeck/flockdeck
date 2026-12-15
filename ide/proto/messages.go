@@ -7,6 +7,13 @@ type HelloParams struct {
 	ClientVersion string `json:"clientVersion"`
 }
 
+// EventsWantParams names the events a connection reads. Until it sends them
+// it gets every event; after, only those named. A phone reads none of the
+// editor's, for one.
+type EventsWantParams struct {
+	Events []string `json:"events"`
+}
+
 // HelloResult tells the client what it is connected to.
 type HelloResult struct {
 	Major   int    `json:"major"`
@@ -1256,6 +1263,14 @@ type VerifyParams struct {
 	Grant       *GrantProof `json:"grant,omitempty"`
 }
 
+// ConfirmParams confirms a device paired by email at the computer.
+// Fingerprint is the device's, as listed with the safety code the person
+// compared.
+type ConfirmParams struct {
+	ID          string `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+}
+
 // SetRoleParams changes a role. Only a raise needs proof.
 type SetRoleParams struct {
 	ID    string      `json:"id"`
@@ -1588,6 +1603,9 @@ type ClaudeStatus struct {
 	// Provider is the name of the provider the project's sessions start on,
 	// when it is not Anthropic: they need no Anthropic sign-in.
 	Provider string `json:"provider,omitempty"`
+	// Needs is the oldest Claude Code Flockdeck runs, set only when the
+	// installed one is older: sessions are refused until it is updated.
+	Needs string `json:"needs,omitempty"`
 }
 
 // ClaudeStatusParams names the project a status is for, whose saved keys

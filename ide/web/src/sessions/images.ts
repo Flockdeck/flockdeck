@@ -1,0 +1,52 @@
+// Images for a session, on the desk and the phone alike: those attached to a
+// session about to start, each uploaded as it is picked, the session starting
+// only once they are all there; and one sent to a running session.
+import { useState } from "preact/hooks";
+import type { Session } from "../../../proto/ts/proto.ts";
+import { useApp } from "../app/ctx.ts";
+import { attachToSession, upload } from "./actions.ts";
+
+export interface Attached {
+  name: string;
+  path: string;
+}
+
+export function useImageUploads(projectId: string | undefined) {
+  const app = useApp();
+  const [images, setImages] = useState<Attached[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const [problem, setProblem] = useState<string>();
+  return {
+    images,
+    /** Whether an image is still on its way, which the session would start without. */
+    uploading: uploading > 0,
+    problem,
+    remove: (i: Attached) => setImages((list) => list.filter((x) => x !== i)),
+    async attach(files: File[]) {
+      setProblem(undefined);
+      setUploading((n) => n + files.length);
+      for (const f of files) {
+        try {
+          const path = await upload(app, projectId!, f);
+          setImages((list) => [...list, { name: f.name, path }]);
+        } catch (e) {
+          setProblem((e as Error).message);
+        }
+        setUploading((n) => n - 1);
+      }
+    },
+  };
+}
+
+/** An image sent to a running session, and whether it is still on its way: over the relay that takes a while. */
+export function useSessionAttach() {
+  const app = useApp();
+  const [attaching, setAttaching] = useState(false);
+  return {
+    attaching,
+    attach(session: Session, file: File) {
+      setAttaching(true);
+      void attachToSession(app, session, file).finally(() => setAttaching(false));
+    },
+  };
+}

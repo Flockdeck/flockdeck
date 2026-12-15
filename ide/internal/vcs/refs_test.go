@@ -13,6 +13,7 @@ import (
 // ref. A name the window sends that git could read two ways is refused by
 // every method that takes one, and the full id still works.
 func TestANameThatCouldLeadElsewhereIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "r.txt", "first\n")
 	one := commitAll(t, work, "one")

@@ -8,7 +8,8 @@ import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
-import { compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { addedByEmail, compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { DevicesButton } from "../src/devices/DevicesButton.tsx";
 import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -238,4 +239,74 @@ test("a device paired by email is made an Owner at the computer only with the fi
   await settled(() => button(view.root, "Grant access").click());
   await until(() => host.devices[0]!.role === "owner");
   assert.equal(host.devices[0]!.needsCode, undefined, "the code counts as compared");
+});
+
+test("a device paired by email is listed as added by email until it is confirmed at the computer, and stays Watch", async (t) => {
+  const host = new FakeHost();
+  const d = host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  host.local = false;
+  await assert.rejects(app.transport.call("devices.confirm", { id: d.id, fingerprint: d.fingerprint }), /at the computer/);
+  host.local = true;
+
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes(`(${addedByEmail})`));
+  await settled(() => button(view.root, "Confirm...").click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === `Confirm "Pixel"?`);
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /24680/, "its safety code is shown to compare");
+  await settled(() => button(view.root, "Confirm").click());
+  assert.equal(host.devices[0]!.needsCode, true, "nothing is confirmed before the box is ticked");
+  await settled(() => view.root.querySelector<HTMLInputElement>('.dialog input[type="checkbox"]')!.click());
+  await settled(() => button(view.root, "Confirm").click());
+  await until(() => host.devices[0]!.needsCode === undefined);
+  assert.equal(host.devices[0]!.role, "watch");
+  await until(() => !view.root.textContent?.includes(`(${addedByEmail})`));
+});
+
+test("the notice of a device added by email offers Remove, which asks to revoke that device", async (t) => {
+  const host = new FakeHost();
+  host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesButton, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("Pixel was added by email."));
+  await settled(() => button(view.root, "Remove...").click());
+  await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
+});
+
+test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, enabled: false, connected: false };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Remote access is off"));
+  const pair = button(view.root, "Pair a device");
+  assert.equal(pair.getAttribute("aria-disabled"), "true");
+  assert.match(view.root.querySelector(`[id="${pair.getAttribute("aria-describedby")}"]`)!.textContent!, /Settings > Remote and account/);
+  await settled(() => button(view.root, "Remote and account").click());
+  assert.equal(app.state.settingsPage, "remote");
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
+});
+
+test("a device notice is read out from a region on the page before it", async (t) => {
+  const host = new FakeHost();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesButton, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const region = view.root.querySelector('[role="status"]')!;
+  assert.equal(region.textContent, "", "an empty region waits");
+  await settled(() => host.emailDevice("Pixel"));
+  await until(() => region.textContent === "Pixel was added by email.", 5000);
+  assert.ok(region.isConnected);
 });

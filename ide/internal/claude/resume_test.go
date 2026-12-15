@@ -47,6 +47,35 @@ func TestResumeAndEarlier(t *testing.T) {
 	}
 }
 
+// Titles are kept between lists, and read again once the file changes: a
+// title given later replaces the first thing asked.
+func TestAnEarlierConversationsTitleFollowsItsFile(t *testing.T) {
+	f := newFixture(t)
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "bbbb.jsonl")
+	write := func(body string) string {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.Earlier("p")
+		if err != nil || len(list.Conversations) != 1 {
+			t.Fatalf("%+v %v", list, err)
+		}
+		return list.Conversations[0].Title
+	}
+	asked := `{"type":"user","message":{"content":"Fix the login"}}` + "\n"
+	if got := write(asked); got != "Fix the login" {
+		t.Errorf("first title %q", got)
+	}
+	if got := write(asked + `{"type":"custom-title","customTitle":"Login fix"}` + "\n"); got != "Login fix" {
+		t.Errorf("after a title was given: %q", got)
+	}
+}
+
 // After /clear a session holds a new conversation under its old id. The one it
 // cleared is listed as earlier and must still open.
 func TestTheConversationBeforeAClearCanBeResumed(t *testing.T) {

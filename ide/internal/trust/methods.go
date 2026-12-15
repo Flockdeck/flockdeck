@@ -51,7 +51,7 @@ func apiError(err error) error {
 	switch {
 	case errors.Is(err, ErrNoDevice):
 		return api.Errorf(proto.CodeNotFound, "%v", err)
-	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrLocalOnly), errors.Is(err, ErrOwnerAtComputer), errors.Is(err, ErrCodeUnchecked):
+	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrLocalOnly), errors.Is(err, ErrOwnerAtComputer), errors.Is(err, ErrCodeUnchecked), errors.Is(err, ErrConfirmAtComputer):
 		return api.Errorf(proto.CodeForbidden, "%v", err)
 	case errors.Is(err, ErrUnreadable):
 		return api.Errorf(proto.CodeUnavailable, "%v", err)
@@ -111,6 +111,13 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 			return proto.Empty{}, err
 		}
 		return proto.Empty{}, apiError(s.Rename(p.ID, p.Name))
+	}))
+	srv.Handle("devices.confirm", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ConfirmParams) (proto.Empty, error) {
+		by, err := Caller(ctx)
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		return proto.Empty{}, apiError(s.Confirm(p.ID, by, p.Fingerprint))
 	}))
 	srv.Handle("devices.revoke", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.RevokeResult, error) {
 		var res proto.RevokeResult

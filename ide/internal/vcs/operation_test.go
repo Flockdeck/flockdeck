@@ -34,6 +34,7 @@ func operationOf(t *testing.T, dir string) proto.Operation {
 // A commit from the log is applied as a new commit. One whose changes are here
 // already fails with nothing left under way.
 func TestACherryPickAppliesOneCommit(t *testing.T) {
+	t.Parallel()
 	work, tip := diverged(t, "", "theirs\n")
 	res, err := CherryPick(ctx, work, tip)
 	if err != nil || len(res.Conflicts) != 0 {
@@ -54,6 +55,7 @@ func TestACherryPickAppliesOneCommit(t *testing.T) {
 // committed whole once they are resolved, and refuses another operation until
 // then.
 func TestAConflictedCherryPickIsResolvedAndCommitted(t *testing.T) {
+	t.Parallel()
 	work, tip := diverged(t, "ours\n", "theirs\n")
 	res, err := CherryPick(ctx, work, tip)
 	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
@@ -81,6 +83,7 @@ func TestAConflictedCherryPickIsResolvedAndCommitted(t *testing.T) {
 // A merge of a branch into the checkout's branch, and a rebase onto it, which
 // replays the checkout's commits on top of the branch.
 func TestABranchIsMergedOrRebasedOnto(t *testing.T) {
+	t.Parallel()
 	work, tip := diverged(t, "", "theirs\n")
 	write(t, work, "c.txt", "main only\n")
 	commitAll(t, work, "main's own")
@@ -106,6 +109,7 @@ func TestABranchIsMergedOrRebasedOnto(t *testing.T) {
 // A rebase that conflicts stops; it is not committed through the commit box
 // but continued once resolved, and an abort puts the branch back.
 func TestAConflictedRebaseIsContinuedOrAborted(t *testing.T) {
+	t.Parallel()
 	work, _ := diverged(t, "ours\n", "theirs\n")
 	before := git(t, work, "rev-parse", "HEAD")
 	res, err := Integrate(ctx, work, "other", true)
@@ -144,6 +148,7 @@ func TestAConflictedRebaseIsContinuedOrAborted(t *testing.T) {
 // repository's own configuration names, as comparing the tree with the index
 // would.
 func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
+	t.Parallel()
 	work, tip := diverged(t, "", "theirs\n")
 	write(t, work, ".gitattributes", "*.txt filter=x\n")
 	commitAll(t, work, "attributes")
@@ -177,6 +182,7 @@ func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
 // which a status read lets through. Checking out, merging in and merging a
 // checkout are refused while the repository's own config names one.
 func TestASmudgeFilterOrMergeDriverStopsWhatWritesFiles(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"filter.x.smudge", "merge.x.driver"} {
 		work, _ := diverged(t, "", "theirs\n")
 		git(t, work, "config", key, "cat")
@@ -192,6 +198,7 @@ func TestASmudgeFilterOrMergeDriverStopsWhatWritesFiles(t *testing.T) {
 // A conflict block holds what both sides started from, between ||||||| and
 // =======, for the conflict view to show beside them.
 func TestAConflictBlockHoldsWhatBothSidesStartedFrom(t *testing.T) {
+	t.Parallel()
 	work, _ := diverged(t, "ours\n", "theirs\n")
 	before := git(t, work, "show", "HEAD~1:a.txt")
 	if res, err := Integrate(ctx, work, "other", false); err != nil || len(res.Conflicts) != 1 {
@@ -207,6 +214,7 @@ func TestAConflictBlockHoldsWhatBothSidesStartedFrom(t *testing.T) {
 // file, so a smudge filter the repository names stops them as it stops a
 // checkout. Staging a hunk writes no file and goes ahead.
 func TestASmudgeFilterStopsEveryOtherWriteOfAFile(t *testing.T) {
+	t.Parallel()
 	work, _ := diverged(t, "ours\n", "theirs\n")
 	if res, err := Integrate(ctx, work, "other", false); err != nil || len(res.Conflicts) != 1 {
 		t.Fatal(res, err)
@@ -237,6 +245,7 @@ func TestASmudgeFilterStopsEveryOtherWriteOfAFile(t *testing.T) {
 // name, so integrate names the branch in full: the merge and the rebase take
 // the branch, not an agent-made tag.
 func TestIntegrateTakesTheBranchNotATagOfItsName(t *testing.T) {
+	t.Parallel()
 	for _, rebase := range []bool{false, true} {
 		work, tip := diverged(t, "", "theirs\n")
 		git(t, work, "tag", "other", "HEAD")

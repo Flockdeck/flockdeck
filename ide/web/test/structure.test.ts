@@ -1,6 +1,6 @@
 // The Structure tool window: a file's symbols as a tree that follows the caret.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { LSPDocumentSymbol } from "../../proto/ts/proto.ts";
@@ -11,9 +11,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { StructureTool } from "../src/structure/Structure.tsx";
 import { caretRow, filterRows, holderText, maxHolderText, symbolsAt, treeRows } from "../src/structure/model.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 const span = (line: number, from: number, toLine: number, to: number) => ({ start: { line, character: from }, end: { line: toLine, character: to } });
 const sym = (name: string, kind: string, range: ReturnType<typeof span>, selection: ReturnType<typeof span>, children?: LSPDocumentSymbol[]): LSPDocumentSymbol => ({

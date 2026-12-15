@@ -12,6 +12,7 @@ import (
 )
 
 func TestAmendReplacesTheLastCommitWithTheChosenFiles(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "b\n")
 	head := commitAll(t, work, "add b")
@@ -36,6 +37,7 @@ func TestAmendReplacesTheLastCommitWithTheChosenFiles(t *testing.T) {
 }
 
 func TestAnAmendWithNoFilesChangesOnlyTheMessage(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "staged\n")
@@ -53,6 +55,7 @@ func TestAnAmendWithNoFilesChangesOnlyTheMessage(t *testing.T) {
 }
 
 func TestAmendRefusals(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	_, err := Amend(ctx, work, nil, "m", "")
@@ -82,6 +85,7 @@ func TestAmendRefusals(t *testing.T) {
 }
 
 func TestTheLastCommitSaysWhereItWasPushed(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	last, err := LastCommitOf(ctx, work)
 	if err != nil || last.Subject != "first" || last.Message != "first" || !slices.Equal(last.Pushed, []string{"origin/main"}) {
@@ -129,6 +133,7 @@ func TestAnAmendOfACommitThatArrivedMeanwhileIsUndone(t *testing.T) {
 
 // A root commit, and a merge commit, are amended with their parents kept.
 func TestAmendKeepsTheParentsOfARootOrAMergeCommit(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	git(t, root, "init", "-q", "-b", "main")
 	git(t, root, "config", "user.email", "t@example.com")
@@ -161,6 +166,7 @@ func TestAmendKeepsTheParentsOfARootOrAMergeCommit(t *testing.T) {
 }
 
 func TestASigningProgramTheRepositoryNamesStopsACommit(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	head := git(t, work, "rev-parse", "HEAD")
 	bin := t.TempDir()

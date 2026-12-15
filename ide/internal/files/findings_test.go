@@ -14,6 +14,7 @@ import (
 )
 
 func TestChangesCannotReachGitThroughAFolderLink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, ".git/hooks/keep", "k")
 	put(t, dir, "plain.txt", "p")
@@ -42,6 +43,7 @@ func TestChangesCannotReachGitThroughAFolderLink(t *testing.T) {
 }
 
 func TestReopeningAProjectKeepsItsID(t *testing.T) {
+	t.Parallel()
 	state, root := t.TempDir(), t.TempDir()
 	p, err := OpenProjects(state)
 	if err != nil {
@@ -97,6 +99,7 @@ func blockConfig(t *testing.T, state string) (unblock func()) {
 // Opening or closing a project that cannot be saved changes nothing, so the
 // next save, of anything, neither loses a closed project nor lists one twice.
 func TestAProjectChangeThatCannotBeSavedIsNotWrittenLater(t *testing.T) {
+	t.Parallel()
 	state, closedRoot, openRoot := t.TempDir(), t.TempDir(), t.TempDir()
 	p, err := OpenProjects(state)
 	if err != nil {
@@ -155,6 +158,7 @@ func mustOpenProjects(t *testing.T, state string) *Projects {
 // A closed project's sessions can keep running. The client lists them under
 // the project's name and offers to open its folder, which it reads here.
 func TestClosedProjectsAreListedUntilReopened(t *testing.T) {
+	t.Parallel()
 	state, root := t.TempDir(), t.TempDir()
 	p, err := OpenProjects(state)
 	if err != nil {
@@ -188,6 +192,7 @@ func TestClosedProjectsAreListedUntilReopened(t *testing.T) {
 // A junction was listed as an empty file, so clicking it failed with "that is
 // not a file". It is a link to a folder, as a symlink is.
 func TestAJunctionIsListedAsALink(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("junctions are Windows")
 	}
@@ -209,6 +214,7 @@ func TestAJunctionIsListedAsALink(t *testing.T) {
 
 // Moving a folder into itself gave the system's "The parameter is incorrect".
 func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "d/f.txt", "f")
 	for _, to := range []string{"d/sub", "d/a/b"} {
@@ -233,6 +239,7 @@ func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
 // A link to a folder inside the checkout says so, and lists through the link.
 // One leading outside, or into git's own folder, does not.
 func TestALinkToAFolderCanBeListed(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	dir := filepath.Join(base, "project")
 	put(t, dir, "real/f.txt", "f")
@@ -282,6 +289,7 @@ func TestALinkToAFolderCanBeListed(t *testing.T) {
 // inside it names its target by the real path, which was read as outside the
 // project, so the folder it leads to could not be opened.
 func TestAnInnerJunctionWorksInAProjectOpenedThroughOne(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "windows" {
 		t.Skip("junctions are Windows")
 	}
@@ -345,6 +353,7 @@ func TestTheGitFilterAgreesWithInGitAndResolvesEachFolderOnce(t *testing.T) {
 // Moving a folder into itself through a link to it gave the system's "The
 // parameter is incorrect", as the plain case did before it was checked.
 func TestAFolderCannotBeMovedIntoItselfThroughALink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	put(t, dir, "d/f.txt", "f")
 	if runtime.GOOS == "windows" {

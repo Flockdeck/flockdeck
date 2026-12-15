@@ -718,6 +718,13 @@ test("a link asked for by email pairs this device with each desktop it names, as
   assert.equal(pin.routeId, "r1");
   assert.deepEqual(pin.host, { mldsa: hostKeys.mldsa, ed25519: hostKeys.ed25519 });
   assert.ok(!JSON.stringify([...db.data.values()]).includes("tok-secret"));
+  // The relay joined the connection the host's keys came from: the pin is
+  // unconfirmed until the codes are compared here.
+  assert.equal(pin.unconfirmed, true);
+  await remote.vault.confirm(pin.id);
+  const confirmed = (await db.get("machines", hostId(print))) as Machine;
+  assert.equal(confirmed.unconfirmed, undefined);
+  assert.equal(confirmed.routeId, "r1", "the rest of the pin stays");
 });
 
 /** Gives remote a pin for the rig's desktop, with an identity of its own. */
@@ -814,7 +821,7 @@ test("the relay's email-pair socket answers once, and a close without an answer 
 
 test("a device paired by email is listed as added by email", () => {
   assert.equal(who("email", []), "email");
-  assert.equal(noticeText({ id: "n1", kind: "email", device: "phone", by: "email", at: "" } as any, []), "phone paired by email, as Watch.");
+  assert.equal(noticeText({ id: "n1", kind: "email", device: "phone", by: "email", at: "" } as any, []), "phone was added by email.");
 });
 
 test("the pairing spec quotes what a pairing by email says", () => {

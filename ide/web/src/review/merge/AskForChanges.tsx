@@ -2,13 +2,14 @@
 // request is queued: the host types it once Claude waits at its prompt, which
 // is at once if it already does, and never answers a question with it.
 import { useState } from "preact/hooks";
-import { useApp } from "../../app/ctx.ts";
+import { isMac, useApp } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { useAction } from "../../app/action.ts";
 import { Button, ErrorText, TextArea } from "../../controls/index.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { askTarget, resolvePrompt, whyNotAsk } from "../model.ts";
 import { queueAfter } from "../../sessions/actions.ts";
+import { isMergeKey } from "./keys.ts";
 
 /** The session to ask about checkout's branch, as much of it as asking shows, so another session's change does not draw it again. */
 function useAskTarget(checkout: string) {
@@ -62,8 +63,18 @@ export function AskForChanges({ checkout }: { checkout: string }) {
       setOpen(false);
     });
   return (
-    <form class="ask-changes" onSubmit={(e) => (e.preventDefault(), void send())}>
-      <TextArea label={`What should ${target?.name ?? "the session"} change?`} value={text} onInput={setText} rows={3} />
+    <form
+      class="ask-changes"
+      onSubmit={(e) => (e.preventDefault(), void send())}
+      onKeyDown={(e) => {
+        // Sends here, rather than opening the merge, which the same key does elsewhere on the page.
+        if (!isMergeKey(e, isMac())) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!why && !action.busy && text.trim()) void send();
+      }}
+    >
+      <TextArea label={`What should ${target?.name ?? "the session"} change?`} hint={`${isMac() ? "Cmd" : "Ctrl"}+Enter sends it.`} value={text} onInput={setText} rows={3} />
       <div class="actions">
         <OwnerButton submit variant="primary" disabledReason={why ?? (action.busy ? "Sending..." : !text.trim() ? "Say what to change" : undefined)}>
           {action.busy ? "Sending..." : "Send"}

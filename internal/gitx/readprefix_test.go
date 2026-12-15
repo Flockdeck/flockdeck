@@ -12,6 +12,7 @@ import (
 // Past the cap, the start of what git wrote is kept and said to be cut;
 // under it, all of it, not cut.
 func TestReadOnlyPrefixKeepsTheStart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)

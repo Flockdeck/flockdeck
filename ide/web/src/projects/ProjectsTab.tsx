@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { FolderBrowser } from "./FolderBrowser.tsx";
 import { chooseNativeFolder } from "./folders.ts";
-import { desktopPost } from "../app/desktop.ts";
+import { desktopPost } from "../app/desktopPost.ts";
 import { Button, ErrorText, Input } from "../controls/index.ts";
 import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
@@ -224,6 +224,12 @@ export function FirstOpen() {
       <ClaudeBlockerBanner />
       <OpenFolder label="Folder path" />
       <RecentlyClosed />
+      <p class="muted">
+        <Button variant="link" onClick={() => void app.openPairing()}>
+          Use Flockdeck from your phone
+        </Button>
+        : answer Claude and review changes away from {app.machine}.
+      </p>
       {/* It leaves the window, so it says where it goes. */}
       <p class="muted">
         <a class="link" href={webApp} target="_blank" rel="noreferrer">

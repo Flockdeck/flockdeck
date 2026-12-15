@@ -6,7 +6,8 @@ import { escapesToEditor, focusEditor } from "./dockfocus.ts";
 import { perform } from "./perform.ts";
 import { useDesktopApp } from "./desktopBridge.ts";
 import { Loading, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppPick, useWindow, useKeys } from "./ctx.ts";
+import { isMac, useApp, useAppPick, useWindow } from "./ctx.ts";
+import { useKeys } from "./keyLabels.ts";
 import { activeTab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { Announcer } from "./announce.tsx";
@@ -20,8 +21,6 @@ import { StatusBar } from "./StatusBar.tsx";
 import { Stripe } from "./ToolWindow.tsx";
 import { DebugKeys } from "../debug/keys.tsx";
 import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
-import { FirstOpen } from "../projects/ProjectsTab.tsx";
-import { CommandBox } from "../search/CommandBox.tsx";
 import { inDesktopWindow } from "../devices/model.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
@@ -30,6 +29,11 @@ import { SpawnAsk } from "../team/SpawnQuestion.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
 import { plural, visible } from "./text.ts";
 import { useSelect, useStore } from "./store.ts";
+import { lazy } from "./lazy.tsx";
+
+// Shown only on demand, or before any project is open, so loaded then.
+const CommandBox = lazy(() => import("../search/CommandBox.tsx").then((m) => m.CommandBox));
+const FirstOpen = lazy(() => import("../projects/ProjectsTab.tsx").then((m) => m.FirstOpen));
 
 function useShortcuts() {
   const app = useApp();

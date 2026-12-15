@@ -2,7 +2,7 @@
 // and a folder's log, ignore, partial stash and stash to a branch, comparing
 // the working tree with a branch, patches, and bisect.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -19,9 +19,7 @@ import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, isOff, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, isOff, mount, settled, until } from "./dom.ts";
 
 async function setup(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.txt": "a\n" }) {
   const host = new FakeHost();
@@ -81,12 +79,14 @@ test("the git log is filtered by author, message and path, and a filtered log of
       el.value = value;
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  // What a filter finds is said by a region that was there before, so it is read out.
+  const regions = [...log.root.querySelectorAll("[role=status]")];
   await type("Filter by author", "grace");
   await type("Filter by message", "two");
   await type("Filter by path", "lib");
   const last = sent(host, "vcs.log").at(-1)!;
   assert.deepEqual([last.author, last.text, last.path], ["grace", "two", "lib"]);
-  await until(() => [...log.root.querySelectorAll("[role=status]")].some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
+  await until(() => regions.some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
   await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const items = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(!items.includes("Reset branch to here..."), "the first commit of a filtered log need not be HEAD");

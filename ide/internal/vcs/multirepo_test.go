@@ -38,6 +38,7 @@ func multiRepoServer(t *testing.T) (root string, c *apitest.Client) {
 // In a folder of repositories each git method acts on the repository its
 // request names: status, commit and the worktrees are each repository's own.
 func TestEachRepositoryOfAFolderHasItsOwnGit(t *testing.T) {
+	t.Parallel()
 	root, c := multiRepoServer(t)
 	var repos proto.RepoList
 	if e := c.Call("vcs.repos", proto.ProjectParams{ProjectID: "p"}, &repos); e != nil {
@@ -102,6 +103,7 @@ func TestEachRepositoryOfAFolderHasItsOwnGit(t *testing.T) {
 // for that repository, and a repository cloned into the folder is noticed
 // once the folder is looked through again.
 func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	var moved []proto.CheckoutParams
 	var regrouped []string
@@ -137,6 +139,7 @@ func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
 // repoRescan, which runs git twice, while that repository is still there;
 // once it is gone, the folder is looked through.
 func TestRefWatcherLooksForNoOtherRepositoriesOfOneRepository(t *testing.T) {
+	t.Parallel()
 	work := filepath.Join(gittest.MultiRepo(t), "api")
 	var regrouped []string
 	clock := time.Now()
@@ -169,6 +172,7 @@ func TestRefWatcherLooksForNoOtherRepositoriesOfOneRepository(t *testing.T) {
 // a folder could hold several repositories, and not into the checkout's top,
 // which clients do not know as the project's.
 func TestABranchMergesIntoAProjectFolderInsideItsRepository(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	project := filepath.Join(work, "sub")
 	write(t, project, "s.txt", "s\n")
@@ -194,6 +198,7 @@ func TestABranchMergesIntoAProjectFolderInsideItsRepository(t *testing.T) {
 // not looked through again every repoRescan, which for one repository runs
 // git twice, while a folder of repositories still is.
 func TestRefWatcherLooksAgainOnlyThroughAFolderOfRepositories(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	folder := gittest.MultiRepo(t)
 	looked := map[string]int{}
@@ -220,6 +225,7 @@ func TestRefWatcherLooksAgainOnlyThroughAFolderOfRepositories(t *testing.T) {
 // A repository that leaves the folder is reported as gone, by vcs.repos, and
 // not also as one whose branches moved.
 func TestRefWatcherReportsNoMoveForARepositoryThatWent(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	var moved []proto.CheckoutParams
 	var regrouped []string
@@ -253,6 +259,7 @@ func (*gitRuns) CommitSession(string) string { return "" }
 // threw away and the change git made is credited to git. A worktree is a
 // checkout of its own.
 func TestGitWorkInARepositoryOfAFolderIsKeptInTheProjectFolderHistory(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	resolve := func(p proto.CheckoutParams) (string, error) {
 		dir, err := files.RepoDir(root, p.Repo)
@@ -294,6 +301,7 @@ func resolveOr(t *testing.T, resolve func(proto.CheckoutParams) (string, error),
 // Where case is ignored, a repository named in another case is answered
 // and reported by its name on disk, as vcs.repos lists it.
 func TestARepositoryNamedInAnotherCaseIsAnsweredByItsOwnName(t *testing.T) {
+	t.Parallel()
 	root, c := multiRepoServer(t)
 	if _, err := os.Lstat(filepath.Join(root, "API")); err != nil {
 		t.Skip("this file system tells case apart")
@@ -333,6 +341,7 @@ func TestARepositoryNamedInAnotherCaseIsAnsweredByItsOwnName(t *testing.T) {
 // project that is one repository, has vcs.repos sent again, and the list
 // names the new branch without the folder being looked through again.
 func TestRefWatcherReportsABranchSwitch(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	for _, c := range []struct{ root, repo, dir string }{
 		{root, "web", filepath.Join(root, "web")},
@@ -366,6 +375,7 @@ func TestRefWatcherReportsABranchSwitch(t *testing.T) {
 // often, up to maxRepoRescan apart, and every repoRescan again once one is
 // found there.
 func TestRefWatcherBacksOffAFolderWithNoRepository(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	clock := time.Now()
 	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
@@ -400,6 +410,7 @@ func TestRefWatcherBacksOffAFolderWithNoRepository(t *testing.T) {
 // back once the look ends, and a project tracked while another is being
 // added does not take the watcher past maxRefProjects.
 func TestRefWatcherKeepsForgottenProjectsAndItsLimit(t *testing.T) {
+	t.Parallel()
 	root := gittest.MultiRepo(t)
 	clock := time.Now()
 	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})

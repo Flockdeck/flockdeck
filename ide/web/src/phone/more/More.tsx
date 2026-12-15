@@ -5,7 +5,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
-import { deviceName } from "../../devices/model.ts";
+import { addedByEmail, deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
 import { StateDot, Loading } from "../../app/bits.tsx";
@@ -17,7 +17,7 @@ import { day } from "../../app/time.ts";
 const seen = (at: string | undefined) => (at ? day(new Date(at)) : "never");
 
 const describe = (d: Device, self: string | undefined) =>
-  [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.pending ? "" : d.connected ? "now" : seen(d.lastSeen)]
+  [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.needsCode ? addedByEmail : "", d.pending ? "" : d.connected ? "now" : seen(d.lastSeen)]
     .filter(Boolean)
     .join(", ");
 
@@ -50,10 +50,10 @@ export function More(p: { onWhatsNew: () => void }) {
               </span>
               <span aria-hidden="true">›</span>
             </button>
-            {d.pending && owner && (
+            {(d.pending || d.needsCode) && owner && (
               <div class="more-pad">
                 <Button variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
-                  Revoke...
+                  {d.pending ? "Revoke..." : "Remove..."}
                 </Button>
               </div>
             )}

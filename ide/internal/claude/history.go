@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -21,9 +22,15 @@ import (
 // the folder named after the directory it ran in. It is only ever read here.
 
 const (
-	maxSlug     = 200
-	maxEarlier  = 100
-	titleWindow = 256 << 10
+	maxSlug    = 200
+	maxEarlier = 100
+	// titleHead is how much of the start of a conversation is read for the
+	// first thing asked, and titleTail how much of its end for the title
+	// Claude or the user gave it, which is one short line.
+	titleHead = 256 << 10
+	titleTail = 64 << 10
+	// maxTitles is how many titles are kept before the cache starts over.
+	maxTitles = 4096
 )
 
 func projectsDir() string {
@@ -175,7 +182,7 @@ func (m *Manager) conversation(projectID, id string) (found, error) {
 	}
 	for _, f := range all {
 		if f.id == id {
-			f.title = title(f.path)
+			f.title = m.titles.title(f.path)
 			return f, nil
 		}
 	}
@@ -199,7 +206,7 @@ func (m *Manager) Earlier(projectID string) (proto.EarlierList, error) {
 		if open[f.id] {
 			continue
 		}
-		t := title(f.path)
+		t := m.titles.title(f.path)
 		if t == "" {
 			continue // nothing was ever said in it
 		}
@@ -213,9 +220,63 @@ func (m *Manager) Earlier(projectID string) (proto.EarlierList, error) {
 	return list, nil
 }
 
-// title is the conversation's title if Claude or the user gave it one, else the
-// first thing asked. It reads the two ends of the file only.
-func title(path string) string {
+// titles keeps each conversation's title with the size and modification
+// time of its file when it was read, so a list of earlier conversations reads
+// only those that changed.
+type titles struct {
+	mu   sync.Mutex
+	kept map[string]keptTitle
+}
+
+type keptTitle struct {
+	size  int64
+	mod   time.Time
+	title string
+}
+
+// title is the conversation's title if Claude or the user gave it one, else
+// the first thing asked, from the cache while the file is as it was.
+func (c *titles) title(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	c.mu.Lock()
+	k, ok := c.kept[path]
+	c.mu.Unlock()
+	if ok && k.size == info.Size() && k.mod.Equal(info.ModTime()) {
+		return k.title
+	}
+	t := readTitle(path)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.kept == nil || len(c.kept) >= maxTitles {
+		c.kept = map[string]keptTitle{}
+	}
+	c.kept[path] = keptTitle{info.Size(), info.ModTime(), t}
+	return t
+}
+
+// titleLine is a transcript line that can hold a title. Lines are checked
+// for these words before they are parsed, so tool results are skipped.
+type titleLine struct {
+	Type    string `json:"type"`
+	Custom  string `json:"customTitle"`
+	AI      string `json:"aiTitle"`
+	Summary string `json:"summary"`
+	Meta    bool   `json:"isMeta"`
+	Message struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+var (
+	titleWords = [][]byte{[]byte(`"custom-title"`), []byte(`"ai-title"`), []byte(`"summary"`)}
+	userWord   = []byte(`"user"`)
+)
+
+// readTitle reads a conversation's title from the two ends of its file.
+func readTitle(path string) string {
 	f, err := openRegular(path)
 	if err != nil {
 		return ""
@@ -226,17 +287,10 @@ func title(path string) string {
 		br := bufio.NewReaderSize(r, 64<<10)
 		for {
 			line, err := br.ReadBytes('\n')
-			var entry struct {
-				Type    string `json:"type"`
-				Custom  string `json:"customTitle"`
-				AI      string `json:"aiTitle"`
-				Summary string `json:"summary"`
-				Meta    bool   `json:"isMeta"`
-				Message struct {
-					Content json.RawMessage `json:"content"`
-				} `json:"message"`
-			}
-			if json.Unmarshal(bytes.TrimSpace(line), &entry) == nil {
+			wanted := asked == "" && bytes.Contains(line, userWord) ||
+				slices.ContainsFunc(titleWords, func(w []byte) bool { return bytes.Contains(line, w) })
+			var entry titleLine
+			if wanted && json.Unmarshal(bytes.TrimSpace(line), &entry) == nil {
 				switch entry.Type {
 				case "custom-title":
 					custom = entry.Custom
@@ -259,9 +313,9 @@ func title(path string) string {
 			}
 		}
 	}
-	scan(io.LimitReader(f, titleWindow))
-	if fi, err := f.Stat(); err == nil && fi.Size() > titleWindow {
-		if _, err := f.Seek(max(titleWindow, fi.Size()-titleWindow), io.SeekStart); err == nil {
+	scan(io.LimitReader(f, titleHead))
+	if fi, err := f.Stat(); err == nil && fi.Size() > titleHead {
+		if _, err := f.Seek(max(titleHead, fi.Size()-titleTail), io.SeekStart); err == nil {
 			scan(f)
 		}
 	}

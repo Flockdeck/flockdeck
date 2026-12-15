@@ -88,19 +88,21 @@ type Session struct {
 	Effort         string `json:"effort,omitempty"` // --effort it was started with
 	// ForkOf is the conversation a fork was copied from, for as long as
 	// the copy may not be stored yet.
-	ForkOf       string       `json:"forkOf,omitempty"`
-	ParentID     string       `json:"parentId,omitempty"`
-	State        SessionState `json:"state"`
-	WaitingFor   WaitKind     `json:"waitingFor,omitempty"`
-	ExitCode     *int         `json:"exitCode,omitempty"`
-	StateSince   string       `json:"stateSince"`
-	Tool         string       `json:"tool,omitempty"`
-	Background   int          `json:"background"`
-	StartedBy    string       `json:"startedBy"`
-	LaunchID     string       `json:"launchId"`
-	PID          int          `json:"pid,omitempty"`
-	TermID       string       `json:"termId,omitempty"` // terminal the CLI runs in
-	FilesTouched []string     `json:"filesTouched"`     // from hook events
+	ForkOf     string       `json:"forkOf,omitempty"`
+	ParentID   string       `json:"parentId,omitempty"`
+	State      SessionState `json:"state"`
+	WaitingFor WaitKind     `json:"waitingFor,omitempty"`
+	ExitCode   *int         `json:"exitCode,omitempty"`
+	StateSince string       `json:"stateSince"`
+	Tool       string       `json:"tool,omitempty"`
+	Background int          `json:"background"`
+	StartedBy  string       `json:"startedBy"`
+	LaunchID   string       `json:"launchId"`
+	PID        int          `json:"pid,omitempty"`
+	TermID     string       `json:"termId,omitempty"` // terminal the CLI runs in
+	// FilesTouched is from hook events. It only grows, so session.changed
+	// leaves it out while it is as it was in the last one.
+	FilesTouched []string `json:"filesTouched,omitempty"`
 	// Mode is the permission mode the session is in now, as its last hook
 	// said; PermissionMode is the one it was started with.
 	Mode string `json:"mode,omitempty"`
@@ -272,21 +274,50 @@ type Device struct {
 	// Fingerprint names both public keys; devices.verify takes it back.
 	Fingerprint string `json:"fingerprint"`
 	// NeedsCode is set for a device paired by email whose safety code has not
-	// been compared: it is made an Owner only at the computer, with the
+	// been compared: it is listed as added by email until it is confirmed
+	// (devices.confirm) or made an Owner, both only at the computer, with the
 	// fingerprint of the code compared.
 	NeedsCode bool `json:"needsCode,omitempty"`
 }
+
+// DeviceNoticeEmail is the kind of notice of a device added by email.
+const DeviceNoticeEmail = "email"
 
 // DeviceNotice records a new pending device, a verified one or a role raise.
 // Each client shows it until its user dismisses it there.
 type DeviceNotice struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"` // pending, verified or role
+	Kind     string `json:"kind"` // pending, verified, role or DeviceNoticeEmail
 	DeviceID string `json:"deviceId"`
 	Device   string `json:"device"` // its name then
 	By       string `json:"by"`     // "shell" or a device id
 	At       string `json:"at"`
 }
+
+// AuditGroups are the actions the audit log records, by kind, in the order
+// the audit log page offers them as filters. Every action the host writes is
+// listed: a test reads each call that writes one.
+var AuditGroups = []struct {
+	Name    string
+	Actions []string
+}{
+	{"devices", []string{"pair_link", "pair", "email_pairing", "verify", "confirm", "role", "revoke", "connect", "refused", "expire", "enable", "disable", "remote on", "remote off"}},
+	{"account", []string{"billing link", "join code", "remove desktop", "delete account"}},
+	{"flockdeck", []string{"update", "restart", "quit", "autostart_on", "autostart_off"}},
+	{"git", []string{"merge", "checks_allow", "delete branch", "discard branch", "discard detached tree"}},
+	{"keys and providers", []string{"key_set", "key_remove", "provider_set", "provider_remove", "provider_pull"}},
+	{"roles and helpers", []string{"role_save", "role_delete", "spawn_ask", "spawn_unasked", "spawn_allow", "spawn_refuse"}},
+	{"runs and debugging", []string{"run save", "run delete", "run start", "tests start", "tests start with coverage", "debug start", "debug stop", "debug set variable", "debug breakpoints"}},
+}
+
+// AuditActions are AuditGroups' actions, in order.
+var AuditActions = func() []string {
+	var all []string
+	for _, g := range AuditGroups {
+		all = append(all, g.Actions...)
+	}
+	return all
+}()
 
 // AuditEntry is one line of the audit log.
 type AuditEntry struct {

@@ -13,7 +13,7 @@ import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsDialog } from "./views.ts";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
-import { goToLine } from "../search/CommandBox.tsx";
+import { goToLine } from "../search/open.ts";
 import type { Selected } from "./controller.ts";
 
 export function StatusBar() {

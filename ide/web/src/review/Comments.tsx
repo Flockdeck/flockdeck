@@ -7,6 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LineRange, ReviewComment } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { useSelect } from "../app/store.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
@@ -275,7 +276,8 @@ export function LineComments({ at }: { at: DiffLineAt }) {
 export function CommentsBar() {
   const app = useApp();
   const c = useContext(Context);
-  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "projects");
+  const { projectId } = useAppPick("projectId", "projects");
+  const working = useSelect(app.store, (st) => (c ? sessionsIn(st.sessions ?? [], { projectId: st.projectId!, checkout: c.checkout }, app.project?.root ?? "") : []));
   const [chosen, setChosen] = useState<string>();
   const sending = useAction();
   const busy = sending.busy;
@@ -283,7 +285,6 @@ export function CommentsBar() {
   const sendRow = useRef<HTMLDivElement>(null);
   if (!c || (c.comments.length === 0 && !c.error)) return null;
   const at = { projectId: projectId!, checkout: c.checkout };
-  const working = sessionsIn(sessions, at, app.project?.root ?? "");
   const target = working.find((s) => s.id === chosen) ?? working[0];
   // Sent comments wait in the session's queue until Claude is at its prompt.
   const why = c.why ?? (!target ? "No session works in this worktree" : undefined);

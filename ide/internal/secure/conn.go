@@ -123,7 +123,7 @@ func (c *Conn) keepalive(period time.Duration) {
 		wait := period - time.Since(c.lastSent)
 		c.mu.Unlock()
 		if wait <= 0 {
-			if c.write(nil) != nil {
+			if c.write() != nil {
 				c.Close()
 				return
 			}
@@ -183,13 +183,23 @@ func (c *Conn) whenClosed(f func()) {
 	f()
 }
 
-func (c *Conn) write(msg []byte) error {
-	rec, err := encodeRecord(msg, c.limit)
-	if err != nil {
-		return err
+// write sends msgs, a record each, in one write to the TLS connection, so
+// that records sent together travel as one TLS record, and one relay
+// message, where they fit. None sends a keepalive.
+func (c *Conn) write(msgs ...[]byte) error {
+	var rec []byte
+	for _, msg := range msgs {
+		r, err := encodeRecord(msg, c.limit)
+		if err != nil {
+			return err
+		}
+		rec = append(rec, r...)
+	}
+	if len(msgs) == 0 {
+		rec, _ = encodeRecord(nil, c.limit)
 	}
 	c.writeMu.Lock()
-	_, err = c.tc.Write(rec)
+	_, err := c.tc.Write(rec)
 	c.writeMu.Unlock()
 	if err != nil {
 		return err
@@ -204,12 +214,20 @@ func (c *Conn) write(msg []byte) error {
 // Write sends one message. An error, and the end of ctx, closes the
 // connection.
 func (c *Conn) Write(ctx context.Context, msg []byte) error {
-	if len(msg) == 0 {
-		return errors.New("secure: an empty message is a keepalive")
+	return c.WriteAll(ctx, [][]byte{msg})
+}
+
+// WriteAll sends msgs in order, together. An error, and the end of ctx,
+// closes the connection.
+func (c *Conn) WriteAll(ctx context.Context, msgs [][]byte) error {
+	for _, msg := range msgs {
+		if len(msg) == 0 {
+			return errors.New("secure: an empty message is a keepalive")
+		}
 	}
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
-	if err := c.write(msg); err != nil {
+	if err := c.write(msgs...); err != nil {
 		c.Close()
 		return err
 	}

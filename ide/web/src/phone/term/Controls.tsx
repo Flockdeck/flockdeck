@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
-import { attachToSession } from "../../sessions/actions.ts";
+import { Button, Status } from "../../controls/index.ts";
+import { useSessionAttach } from "../../sessions/images.ts";
 import { imageTypes, queueHelps } from "../../sessions/model.ts";
 import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import { queuePrompt } from "../../sessions/actions.ts";
@@ -53,6 +53,7 @@ export function Controls(p: {
   tools?: ComponentChildren;
 }) {
   const app = useApp();
+  const photo = useSessionAttach();
   const { conn } = useAppPick("conn");
   const { t } = p;
   const picker = useRef<HTMLInputElement>(null);
@@ -121,8 +122,16 @@ export function Controls(p: {
 
   const online = conn.status === "connected";
   const [sending, setSending] = useState(false);
+  // Queueing takes a round trip; on a slow link it says so, and nothing else goes meanwhile.
+  const [queueing, setQueueing] = useState(false);
+  const queue = () => {
+    setQueueing(true);
+    void queuePrompt(app, p.session, text)
+      .then((ok) => ok && setText(""))
+      .finally(() => setQueueing(false));
+  };
   const send = async () => {
-    if (!text || !online || sending) return;
+    if (!text || !online || sending || queueing) return;
     p.onError(undefined);
     setSending(true);
     const said = text;
@@ -213,11 +222,11 @@ export function Controls(p: {
             />
             {/* While Claude works or asks, what is typed can wait for its prompt. One is queued at a time. */}
             {queueHelps(p.session) && (
-              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : undefined} onClick={() => void queuePrompt(app, p.session, text).then((ok) => ok && setText(""))}>
+              <Button disabledReason={!online ? "Not connected" : !text.trim() ? "Type what to queue" : sending ? "Sending..." : undefined} busyLabel={queueing ? "Queueing..." : undefined} onClick={queue}>
                 {p.session.queued ? "Replace queued" : "Queue"}
               </Button>
             )}
-            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : undefined} busyLabel={sending ? "Sending..." : undefined}>
+            <Button submit variant="primary" disabledReason={!online ? "Not connected" : !text ? "Type what to send" : queueing ? "Queueing..." : undefined} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>
@@ -249,14 +258,10 @@ export function Controls(p: {
         >
           Text size
         </Button>
-        {copied && (
-          <span class="muted" role="status">
-            {copied}
-          </span>
-        )}
+        <Status as="span" class="muted" text={copied || undefined} />
         {!app.watchOnly && (
           <>
-            <Button variant="link" onClick={() => picker.current?.click()}>
+            <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>
               Attach photo
             </Button>
             <input
@@ -267,7 +272,7 @@ export function Controls(p: {
               onChange={(e) => {
                 const file = e.currentTarget.files?.[0];
                 e.currentTarget.value = "";
-                if (file) void attachToSession(app, p.session, file);
+                if (file) photo.attach(p.session, file);
               }}
             />
           </>

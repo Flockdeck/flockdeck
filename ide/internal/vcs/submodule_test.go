@@ -48,6 +48,7 @@ func stagedModule(t *testing.T, work string) string {
 // which has no text to merge, and is resolved by taking a side: that side's
 // commit is staged, and the submodule's own folder is left as it is.
 func TestASubmoduleConflictIsListedAsOne(t *testing.T) {
+	t.Parallel()
 	work, x, y := submoduleConflict(t)
 	list, err := Conflicts(ctx, work)
 	if err != nil || len(list.Files) != 1 || !list.Files[0].Submodule || !list.Files[0].Ours || !list.Files[0].Theirs {

@@ -4,7 +4,7 @@
 // with many conflicts. Counts are of component renders and editor work, not
 // times.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -25,8 +25,6 @@ import { fileKey } from "../src/files/buffers.ts";
 import type { CoverSpan, LSPDiagnostic, TestNode, TestTree } from "../../proto/ts/proto.ts";
 import { mount, settled, until, window } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
-
-after(() => window.happyDOM.close());
 
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = {}) {
   const host = new FakeHost();

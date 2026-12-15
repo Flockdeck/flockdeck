@@ -1,7 +1,7 @@
 // The shelf: files shelved from Changes, a hunk from its diff, and the Shelf
 // list that brings them back, shows them and deletes them.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -14,9 +14,7 @@ import { shelfName } from "../src/changes/Shelf.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until } from "./dom.ts";
 
 const modified = (path: string, index = ".", worktree = "M"): Change => ({ path, index, worktree, conflict: false });
 

@@ -1,11 +1,9 @@
 // A disabled Button stays where the keyboard can reach it, says why, and does nothing.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Button } from "../src/controls/Button.tsx";
-import { button, mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled } from "./dom.ts";
 
 test("a button with a reason can take the focus, is described by the reason, and a click does nothing", async (t) => {
   let clicks = 0;

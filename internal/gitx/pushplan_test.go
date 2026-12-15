@@ -8,6 +8,7 @@ import (
 )
 
 func TestPushSettingsRiskSaysWhenAPushWouldSendMore(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		set  [][]string
@@ -54,6 +55,7 @@ func TestPushSettingsRiskSaysWhenAPushWouldSendMore(t *testing.T) {
 // With no upstream the push names its remote and refspec, so push.default, a push
 // refspec, pushRemote and pushDefault do not decide anything and are not refused.
 func TestPushSettingsRiskSkipsWhatAnExplicitPushIgnores(t *testing.T) {
+	t.Parallel()
 	repo := newRepo(t)
 	gitRun(t, repo, "remote", "add", "origin", "https://example.com/t/one.git")
 	gitRun(t, repo, "remote", "add", "fork", "https://example.com/t/two.git")

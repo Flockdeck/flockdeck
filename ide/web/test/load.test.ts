@@ -1,6 +1,6 @@
 // What a view reads from the host: late replies, failures and skipping.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -12,9 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
 import { deferred, type Deferred } from "./deferred.ts";
-import { mount, settled, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled } from "./dom.ts";
 
 /** A connected window, and a view whose reads are whatever read returns. */
 async function view(read: () => Promise<string>, options?: LoadOptions) {

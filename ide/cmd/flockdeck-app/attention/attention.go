@@ -75,6 +75,9 @@ type Notice struct {
 const (
 	noticeTitle = "Flockdeck"
 	waitingBody = "Something needs you"
+	// emailBody names no device: whoever paired chose its name, and the
+	// notice can show on a locked screen.
+	emailBody = "A device was added by email"
 )
 
 // Sample is the notice Send test shows: the text a real one has, about no
@@ -139,6 +142,9 @@ type Desk struct {
 	startAtSignIn *bool
 	// restart says the app is to restart into an update's version.
 	restart bool
+	// notices are the device notices already known, nil until the first
+	// list since the host connected: that list notifies of nothing.
+	notices map[string]bool
 }
 
 // New returns a Desk with the default prefs and no sessions, and shows its
@@ -175,6 +181,25 @@ func (d *Desk) Sessions(all []proto.Session) {
 	d.notifier.Notify(notices[len(notices)-1])
 }
 
+// DeviceNotices is told the host's device notices each time they change. A
+// device added by email is shown as a notification whatever the Prefs say,
+// so that the person hears of it at once and can remove it in the window.
+func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
+	d.mu.Lock()
+	first := d.notices == nil
+	added := false
+	known := make(map[string]bool, len(all))
+	for _, n := range all {
+		known[n.ID] = true
+		added = added || !first && !d.notices[n.ID] && n.Kind == proto.DeviceNoticeEmail
+	}
+	d.notices = known
+	d.mu.Unlock()
+	if added && !d.window.Focused() {
+		d.notifier.Notify(Notice{Title: noticeTitle, Body: emailBody})
+	}
+}
+
 // notable reports whether a change of state is one to notify of: a session
 // that starts waiting, or, when asked for, one that finishes its turn, which
 // for a helper is asked for unless turned off.
@@ -196,6 +221,7 @@ func (d *Desk) notable(was proto.SessionState, s proto.Session) bool {
 func (d *Desk) Disconnected() {
 	d.mu.Lock()
 	d.states = nil
+	d.notices = nil
 	d.waiting = nil
 	d.mu.Unlock()
 	d.redraw()

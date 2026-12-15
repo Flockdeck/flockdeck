@@ -12,6 +12,7 @@ import (
 // of files, takes as long as reading them, not that squared: each path is
 // found once.
 func TestPickingManyChangesIsNotQuadratic(t *testing.T) {
+	t.Parallel()
 	const n = 40000
 	changes := make([]proto.Change, 0, n+1)
 	paths := make([]string, 0, n+2)

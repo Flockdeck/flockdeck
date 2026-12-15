@@ -1,6 +1,6 @@
 // One Tab stop for a list, and the tool windows' shortcuts.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -9,9 +9,7 @@ import { toolShortcut, worktreesShortcut } from "../src/app/dockfocus.ts";
 import { Trees } from "../src/trees/Trees.tsx";
 import { placeTabStop, typeAheadTarget } from "../src/app/roving.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { mount, settled, until } from "./dom.ts";
 
 function list(...rows: { name: string; key: string; disabled?: boolean; current?: boolean }[]) {
   const box = document.createElement("div");

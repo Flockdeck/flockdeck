@@ -147,6 +147,7 @@ func TestGitNeverOpensAnEditor(t *testing.T) {
 // A rebase's todo is the file the caller wrote, and a path git could not be
 // given in its shell is refused before git starts.
 func TestARebaseTakesItsTodoFromTheCallersFile(t *testing.T) {
+	t.Parallel()
 	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
@@ -168,5 +169,21 @@ func TestARebaseTakesItsTodoFromTheCallersFile(t *testing.T) {
 	}
 	if err := WriteIndexWithTodo(dir, filepath.Join(t.TempDir(), "it's"), "rebase", "--interactive", "HEAD"); err == nil {
 		t.Error("a path with a quote was given to git")
+	}
+}
+
+// With no git on PATH every command failed with Go's own words, `exec: "git":
+// executable file not found in %PATH%`, which a new user saw on the first
+// project they opened. It says what is missing and what to do.
+func TestNoGitOnPathSaysToInstallIt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	_, err := run(t.TempDir(), "status")
+
+	if err == nil {
+		t.Fatal("git ran with no git on PATH")
+	}
+	if msg := err.Error(); msg != "git status: "+NoGitFix || strings.Contains(msg, "exec:") {
+		t.Errorf("err = %q", msg)
 	}
 }

@@ -20,6 +20,7 @@ import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
+import { goToLine } from "./open.ts";
 import { MaskField } from "./MaskField.tsx";
 import { ModeBoxes } from "./ModeBoxes.tsx";
 import { useStore } from "../app/store.ts";
@@ -64,8 +65,6 @@ function hitRow(app: Controller, h: SearchHit, q: Parameters<typeof hitMatch>[2]
 }
 
 /** Search, opened to take a line number of the file on screen. */
-export const goToLine = (app: Controller) => app.store.set({ command: { chip: "Everything", query: ":" } });
-
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });

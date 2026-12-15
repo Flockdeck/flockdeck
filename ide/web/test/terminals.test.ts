@@ -1,7 +1,8 @@
 // A terminal: what it does when the connection under it changes, while its
-// replay is written, and once its font has loaded.
-import "./dom.ts";
-import { after, test } from "node:test";
+// replay is written and once its font has loaded, its zoom, copy and paste
+// keys, and the colours it takes from the editor.
+import { until, window } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nextEpoch, onConnection } from "../src/app/ctx.ts";
 import type { ConnectionState } from "../src/net/transport.ts";
@@ -14,9 +15,9 @@ import { FakeHost } from "../src/net/fake.ts";
 import { keptHidden, terminal } from "../src/term/terminals.ts";
 import { FileNames } from "../src/term/files.ts";
 import { all } from "../src/term/held.ts";
-import { until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { clipboardKey, zoomAfter, zoomMax, zoomMin, zoomsBy } from "../src/term/zoom.ts";
+import { terminalTheme } from "../src/term/theme.ts";
+import { terminalItems } from "../src/term/menu.ts";
 
 const connected = (): ConnectionState => ({ status: "connected", hello: {} as never });
 const away: ConnectionState = { status: "disconnected", attempt: 1, lastSeen: undefined, retryAt: new Date() };
@@ -131,4 +132,39 @@ test("a window keeps the hidden terminals it showed last, never a shown one, and
   const b = again.held.term.buffer.active;
   await until(() => Array.from({ length: b.length }, (_, i) => b.getLine(i)!.translateToString(true)).some((l) => l.includes("later")));
   again.hide();
+});
+
+test("Ctrl and the wheel zoom a terminal within its limits, and Ctrl+Shift+C and V copy and paste off a Mac", () => {
+  assert.equal(zoomAfter(0, 14, -100), 1, "up is bigger");
+  assert.equal(zoomAfter(0, 14, 100), -1);
+  assert.equal(zoomAfter(zoomMax - 14, 14, -100), zoomMax - 14, "no bigger than the largest");
+  assert.equal(zoomAfter(zoomMin - 14, 14, 100), zoomMin - 14);
+  assert.ok(zoomsBy({ ctrlKey: true, metaKey: false }, false));
+  assert.ok(zoomsBy({ ctrlKey: false, metaKey: true }, true));
+  assert.ok(!zoomsBy({ ctrlKey: false, metaKey: true }, false));
+  const k = (code: string, shift = true) => ({ code, ctrlKey: true, shiftKey: shift, altKey: false, metaKey: false });
+  assert.equal(clipboardKey(k("KeyC"), false), "copy");
+  assert.equal(clipboardKey(k("KeyV"), false), "paste");
+  assert.equal(clipboardKey(k("KeyC", false), false), undefined, "Ctrl+C is the program's");
+  assert.equal(clipboardKey(k("KeyC"), true), undefined, "a Mac copies with Cmd");
+});
+
+test("a terminal zoomed in its window offers to reset its text size", () => {
+  const term = { getSelection: () => "", paste: () => {}, selectAll: () => {}, clear: () => {}, focus: () => {} };
+  const app = { readOnly: false, say: () => {} };
+  let reset = 0;
+  assert.ok(!terminalItems(app, { term, zoomed: () => false, resetZoom: () => reset++ }).some((i) => i.label === "Reset text size"));
+  const item = terminalItems(app, { term, zoomed: () => true, resetZoom: () => reset++ }).find((i) => i.label === "Reset text size")!;
+  item.run();
+  assert.equal(reset, 1);
+});
+
+test("a terminal names its colours from the editor's: errors red, success green, links blue", () => {
+  const tokens: Record<string, string> = { "--tty": "#0c0d0f", "--term": "#d6d6d2", "--bad": "#ff8a7c", "--ok": "#7fd1a3", "--y": "#ffd21f", "--bl": "#5b83ff", "--lk": "#9fb6ff", "--com": "#8e9198", "--tx": "#e9e9e6", "--sel": "#2f3d6b" };
+  const theme = terminalTheme((n) => tokens[n]!, "--tty");
+  assert.equal(theme.background, "#0c0d0f");
+  assert.equal(theme.red, tokens["--bad"]);
+  assert.equal(theme.green, tokens["--ok"]);
+  assert.equal(theme.brightBlue, tokens["--lk"]);
+  assert.equal(theme.brightBlack, tokens["--com"]);
 });

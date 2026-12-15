@@ -1,7 +1,7 @@
 // Run configurations: running one in a shell of the dock, running the last one
 // again, and never typing a command that changed since it was seen.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -10,10 +10,8 @@ import { abilities, RunsTab } from "../src/runs/RunsTab.tsx";
 import { isGoMain, makeOffers, scriptOffers } from "../src/runs/scripts.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
-import { button, isOff, mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until } from "./dom.ts";
 import { deskController } from "./deskapp.ts";
-
-after(() => window.happyDOM.close());
 
 const dialog = (root: HTMLElement) => root.querySelector<HTMLElement>('[role="dialog"]')!;
 /** The field labelled label in root. */

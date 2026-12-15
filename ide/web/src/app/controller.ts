@@ -16,7 +16,7 @@ import type { ResetSpec } from "../gitlog/Reset.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
-import { defaults } from "../settings/model.ts";
+import { defaults } from "../settings/defaults.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
@@ -28,7 +28,7 @@ import { Forecast, newClashes, newClashText, type ForecastState } from "../trees
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
-import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
+import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/state.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
@@ -165,6 +165,8 @@ export interface State {
   selectInFiles: { path: string; n: number; scratch?: boolean } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
+  /** Whether requests has been read since connecting, so that an empty list means none. */
+  requestsRead: boolean;
   /** What this window answered, by request id. */
   answers: Record<string, Answered>;
   notify: NotifySettings;
@@ -288,7 +290,7 @@ export class Controller {
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
-      requests: [], answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
+      requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
       cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
@@ -625,8 +627,10 @@ export class Controller {
     if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
 
-  #session(s: Session): void {
-    const old = this.state.sessions?.find((x) => x.id === s.id);
+  #session(changed: Session): void {
+    const old = this.state.sessions?.find((x) => x.id === changed.id);
+    // The host leaves the files touched out while they are as they were.
+    const s = changed.filesTouched || !old ? changed : { ...changed, filesTouched: old.filesTouched };
     this.store.set((state) => ({
       sessions: old ? state.sessions!.map((x) => (x.id === s.id ? s : x)) : [...(state.sessions ?? []), s],
     }));
@@ -1057,6 +1061,16 @@ export class Controller {
     const asked = this.#quitAsked;
     this.#quitAsked = false;
     return asked;
+  }
+
+  /**
+   * Opens where a device is paired: Devices, or Remote and account while
+   * remote access is off, since no device can pair until it is on. When the
+   * host cannot say, Devices, which says so too.
+   */
+  async openPairing(): Promise<void> {
+    const on = await this.transport.call("remote.get", {}).then((r) => r.enabled, () => true);
+    this.openSettings(on ? "devices" : "remote");
   }
 
   openSettings(page?: string): void {

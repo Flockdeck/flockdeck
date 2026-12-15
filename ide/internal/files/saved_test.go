@@ -7,6 +7,7 @@ import (
 )
 
 func TestReadConfigReadsTheProjectsAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
 	c, err := ReadConfig(dir)

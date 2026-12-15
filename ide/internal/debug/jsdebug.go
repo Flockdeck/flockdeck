@@ -162,5 +162,5 @@ func FindJSDebug(set string, lookPath func(string) (string, error)) ([]string, e
 	if _, err := lookPath(jsDebugName); err == nil {
 		return []string{jsDebugName}, nil
 	}
-	return nil, api.Errorf(proto.CodeUnavailable, "to debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging")
+	return nil, api.Errorf(proto.CodeUnavailable, "to debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings > Editor, under Debugging")
 }

@@ -92,7 +92,8 @@ For another relay, build the client with its address and see
 ## Test status
 
 Run by hand: the Windows 11 zip, start to finish in PowerShell. CI runs the
-test suites on Linux, Windows and macOS.
+test suites on Linux and Windows for each pull request, and on macOS for each
+release tag, before anything is built.
 
 Not yet run as a user would run them. Check these before saying they work:
 

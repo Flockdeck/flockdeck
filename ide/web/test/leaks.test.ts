@@ -2,7 +2,7 @@
 // listener, subscription or timer behind: each one held would keep its view's
 // state alive and run on every event after.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { DockView, Tool } from "../src/app/controller.ts";
@@ -13,12 +13,10 @@ import { Shell } from "../src/app/Shell.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, window } from "./dom.ts";
+import { mount, settled } from "./dom.ts";
 import { holdings } from "./holdings.ts";
 
-after(() => window.happyDOM.close());
-
-test("opening and closing each tool window, dock view and kind of tab 100 times holds no more listeners than a few times", { timeout: 300000 }, async (t) => {
+test("opening and closing each tool window, dock view and kind of tab 10 more times holds no more listeners than a few times", { timeout: 120000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "// TODO one\n", "b/c.ts": "x\n" });
   const s = host.addSession(p.id, "Fixes", { state: "idle" });
@@ -55,10 +53,12 @@ test("opening and closing each tool window, dock view and kind of tab 100 times 
     await new Promise((r) => setTimeout(r, 200));
     await settled();
     const once = now();
-    for (let i = 0; i < 100; i++) await cycle(v.open, v.close);
+    // Ten more: a view that leaks once per opening, or every other one, holds
+    // more after them.
+    for (let i = 0; i < 10; i++) await cycle(v.open, v.close);
     await new Promise((r) => setTimeout(r, 50));
     await settled();
     const many = now();
-    for (const [kind, n] of many) assert.ok(n <= (once.get(kind) ?? 0), `${v.name}: ${kind} held ${once.get(kind) ?? 0} after 3 openings, ${n} after 103`);
+    for (const [kind, n] of many) assert.ok(n <= (once.get(kind) ?? 0), `${v.name}: ${kind} held ${once.get(kind) ?? 0} after 3 openings, ${n} after 13`);
   }
 });

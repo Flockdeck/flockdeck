@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -91,6 +92,9 @@ const (
 	// Flockdeck, which asks whether to continue locally or wait: a push
 	// carries nothing, so it cannot offer the choice itself.
 	limited
+	// emailPaired is a device added by email, told to every Owner device
+	// whatever its switches say, so that it can be removed at once.
+	emailPaired
 )
 
 // Service watches the sessions and notifies.
@@ -187,9 +191,13 @@ func (s *Service) Observe(event string, data any) {
 	}
 }
 
+// EmailPaired tells the Owner devices that a device was added by email. The
+// push carries nothing, as every push; the device shows the notice on a tap.
+func (s *Service) EmailPaired() { s.notify(emailPaired, "") }
+
 func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error ||
-		what == helperDone && (k.HelpersOn() || k.Finished) || what == limited && k.LimitedOn()
+		what == helperDone && (k.HelpersOn() || k.Finished) || what == limited && k.LimitedOn() || what == emailPaired
 }
 
 // notify has each device that wants this kind told about session. A device
@@ -205,15 +213,27 @@ func (s *Service) notify(what kind, session string) {
 		return
 	}
 	relay, now := s.relay, s.now()
-	for _, d := range s.devices.PushDevices() {
+	devices := s.devices.PushDevices()
+	s.forgetGoneLocked(devices)
+	for _, d := range devices {
 		k := told{d.ID, what}
-		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) {
+		if !wants(d.Sub.Kinds, what) || s.busy[k] || what == waiting && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
 			continue
 		}
 		s.busy[k] = true
 		s.wg.Add(1)
 		go s.deliver(relay, k, max(0, between-now.Sub(s.sent[k])))
 	}
+}
+
+// forgetGoneLocked drops what is kept for devices no longer listed, so that
+// devices removed or turned off do not pile up.
+func (s *Service) forgetGoneLocked(devices []trust.PushDevice) {
+	listed := func(id string) bool {
+		return slices.ContainsFunc(devices, func(d trust.PushDevice) bool { return d.ID == id })
+	}
+	maps.DeleteFunc(s.sent, func(k told, _ time.Time) bool { return !listed(k.device) })
+	maps.DeleteFunc(s.tested, func(id string, _ time.Time) bool { return !listed(id) })
 }
 
 // shownLocked is whether the session is on a screen that stands for device.

@@ -1,7 +1,7 @@
 // Paste from history: what copy and cut take in the editor, kept in memory,
 // and the picker Ctrl+Shift+V opens to paste one of them.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorSelection, EditorState } from "@codemirror/state";
@@ -14,8 +14,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { ClipHistory, clipLabel, clips, clipsKept, copiedText } from "../src/editor/clips.ts";
 import type { Storage } from "../src/app/storage.ts";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("the history keeps the last 20 texts, newest first, each once", () => {
   const history = new ClipHistory();

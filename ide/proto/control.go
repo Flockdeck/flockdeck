@@ -20,9 +20,10 @@ type Request struct {
 // Response answers a request with a result or an error, never both. A result
 // of DigestFrom bytes or more that opens no stream carries its Digest; when
 // that is the request's Have, Same is set and the result is left out, as the
-// client holds it already. When the host sent the answer named by Have on this
-// connection and the new one differs from it a little, Patch turns the one
-// into the other in place of the result.
+// client holds it already. When the host sent the answer named by Have to a
+// connection of the same role, this one or an earlier one, and the new one
+// differs from it a little, Patch turns the one into the other in place of
+// the result.
 type Response struct {
 	ID     uint64          `json:"id"`
 	Result json.RawMessage `json:"result,omitempty"`

@@ -1,12 +1,10 @@
 // Pasting into a terminal: what the browser hands over is pasted without
 // control keys, so copied text cannot end a bracketed paste and press keys.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanPastes, pastable } from "../src/term/paste.ts";
 import { window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("pasted text keeps tabs and line breaks and nothing else below a space", () => {
   assert.equal(pastable("a\tb\r\nc\nd\re"), "a\tb\rc\rd\re");

@@ -663,7 +663,7 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 		if p.Provider != "" {
 			on, err := t.provider(p.Provider)
 			if err != nil {
-				return proto.RoleList{}, api.Errorf(proto.CodeInvalid, "there is no provider %q; choose one in Settings, Providers", p.Provider)
+				return proto.RoleList{}, api.Errorf(proto.CodeInvalid, "there is no provider %q; choose one in Settings > Providers", p.Provider)
 			}
 			p.Provider = on.ID
 			if on.IsDefault() {

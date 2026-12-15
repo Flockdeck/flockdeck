@@ -22,6 +22,7 @@ import (
 // asks for it. The fingerprint has to be the content's, or a changed file
 // could keep an old name.
 func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
+	t.Parallel()
 	dir, pages := generate(t)
 	css, err := os.ReadFile(filepath.Join(dir, servedAs(t, dir, "site.css")))
 	if err != nil {
@@ -76,6 +77,7 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 // would go on being served, so it is taken out. What the repository has of
 // its own is left alone.
 func TestARegenerationLeavesNothingStale(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	stale := []string{"site.css", "fonts/jetbrains-mono.woff2", "site.0123456789.css", "fonts/ibm-plex-sans.abcdef0123.woff2", "fonts/ibm-plex-sans.woff2"}
 	kept := []string{"Dockerfile", "nginx.conf", "README.md", "notes.1234.txt"}
@@ -113,6 +115,7 @@ func TestARegenerationLeavesNothingStale(t *testing.T) {
 // pages being replaced no longer link them, takes them out. A fingerprinted
 // file that no page before linked goes at once.
 func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()
@@ -176,6 +179,7 @@ func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
 // the committed pages, the ones being served, still link. A regeneration keeps
 // those until a commit no longer links them.
 func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git to commit the site with")
 	}
@@ -247,6 +251,7 @@ func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
 // social card at https://flockdeck.ai/og.png, which stays, and a
 // regeneration over a site that has it writes the card there.
 func TestTheSocialCardKeepsItsOldAddress(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "og.png"), []byte("from before"), 0o644); err != nil {
 		t.Fatal(err)
@@ -286,6 +291,7 @@ func TestTheSocialCardKeepsItsOldAddress(t *testing.T) {
 // rewrite every line of the site's repository the next time a Linux machine
 // regenerated it.
 func TestTextFilesUseLF(t *testing.T) {
+	t.Parallel()
 	dir, _ := generate(t)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".gif") || strings.HasSuffix(path, ".ico") || strings.HasSuffix(path, ".woff2") {
@@ -314,6 +320,7 @@ func TestTextFilesUseLF(t *testing.T) {
 // every CR in it: a PNG's signature holds one, and favicon.ico held four. Both
 // were written broken before this looked at the files themselves.
 func TestEveryPageHasItsIcons(t *testing.T) {
+	t.Parallel()
 	dir, pages := generate(t)
 	written := map[string][]byte{}
 	for _, name := range []string{"favicon.svg", "favicon.ico", "apple-touch-icon.png"} {

@@ -1,3 +1,6 @@
+// The language servers: files reaching their server, problems, and going from
+// code to code with implementations, hierarchies and documentation.
+import { mount, settled, until } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
@@ -11,6 +14,14 @@ import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 import { MaxLSPText } from "../../proto/ts/proto.ts";
+import { h } from "preact";
+import { EditorView } from "@codemirror/view";
+import { Controller } from "../src/app/controller.ts";
+import { deskController } from "./deskapp.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App } from "../src/app/ctx.ts";
+import { FileTab } from "../src/files/FileTabs.tsx";
+import { ResultsDock } from "../src/editor/lsp/Results.tsx";
 
 const at = (line: number, character: number) => ({ line, character });
 const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
@@ -31,7 +42,7 @@ test("the breadcrumb names the functions the cursor is in, and where each name i
   assert.deepEqual(symbolsAt(g, g.doc.toString().indexOf("x()")).map((c) => c.name), ["Run"]);
 });
 
-const until = async (what: () => boolean) => {
+const waitFor = async (what: () => boolean) => {
   for (let i = 0; i < 500 && !what(); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(what(), "timed out");
 };
@@ -46,7 +57,7 @@ test("a Python file reaches its server, and its errors are counted under Python"
   await lsp.load(p.id, "");
   const ref = { projectId: p.id, checkout: "", path: "app.py" };
   await buffers.open(ref);
-  await until(() => lsp.store.get().problems[fileKey(ref)] !== undefined);
+  await waitFor(() => lsp.store.get().problems[fileKey(ref)] !== undefined);
   const counts = errorCounts(lsp.store.get().problems, p.id, "");
   assert.deepEqual(counts.map((c) => `${languageName(c.language)}: ${c.errors}`), ["Python: 1"]);
   lsp.dispose();
@@ -92,24 +103,24 @@ test("buffers reach the server, errors come back, and a quick fix is left unsave
   const key = fileKey(ref);
   await buffers.open(ref);
   await buffers.open({ ...ref, path: "notes.txt" });
-  await until(() => lsp.store.get().problems[key] !== undefined);
+  await waitFor(() => lsp.store.get().problems[key] !== undefined);
   assert.deepEqual([...host.synced.keys()], ["a.ts"]);
   assert.deepEqual(errorCounts(lsp.store.get().problems, p.id, ""), [{ language: "typescript", errors: 1 }]);
 
   buffers.edit(key, "let y = oops;\n");
-  await until(() => host.synced.get("a.ts") === "let y = oops;\n");
+  await waitFor(() => host.synced.get("a.ts") === "let y = oops;\n");
 
   const [fix] = await lsp.actions(ref, at(0, 8), at(0, 12));
   assert.deepEqual(await lsp.apply(ref, fix!), ["a.ts"]);
   assert.equal(buffers.get(key)!.text, "let y = ok;\n");
   assert.notEqual(buffers.get(key)!.text, buffers.get(key)!.saved);
-  await until(() => lsp.store.get().problems[key] === undefined);
+  await waitFor(() => lsp.store.get().problems[key] === undefined);
 
   const used = await lsp.usages(ref, at(0, 4), "y");
   assert.equal(used.locations[0]!.preview, "the line");
 
   buffers.forget(key);
-  await until(() => !host.synced.has("a.ts"));
+  await waitFor(() => !host.synced.has("a.ts"));
 
   mayAsk = false; // a device that can only watch sends nothing
   await buffers.open(ref);
@@ -306,4 +317,72 @@ test("several definitions are listed with the usages, and one is gone to", async
   assert.equal(lsp.store.get().usages!.kind, undefined);
   lsp.dispose();
   t.close();
+});
+
+const main = Array.from({ length: 12 }, (_, i) => `func f${i}() {}`).join("\n");
+
+async function setUp(t: { after(f: () => unknown): void }) {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "main.go": main });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h("div", {}, h(FileTab, { tab: { kind: "file", path: "main.go", checkout: "" } }), h(ResultsDock, {}))));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  // Ctrl+Alt with a key, with the caret on a line.
+  const press = async (code: string, line: number, shift = false) => {
+    await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(line).from + 6 } }));
+    const e = new KeyboardEvent("keydown", { code, key: code.slice(3).toLowerCase(), ctrlKey: true, altKey: true, shiftKey: shift, bubbles: true, cancelable: true });
+    Object.defineProperty(e, "getModifierState", { value: () => false });
+    await settled(() => editor.contentDOM.dispatchEvent(e));
+  };
+  return { app, host, view, editor, press };
+}
+
+test("Ctrl+Alt+B lists the implementations, and Ctrl+Alt+Shift+B goes to the type's definition", { timeout: 20000 }, async (t) => {
+  const { app, view, press } = await setUp(t);
+  const opened: unknown[] = [];
+  const realOpen = app.open.bind(app);
+  app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;
+  await press("KeyB", 1);
+  await until(() => app.state.dockView === "usages" && app.desk.lsp.store.get().usages?.kind === "implementations");
+  await until(() => view.root.querySelector(".lsp-results")?.textContent?.includes("2 implementations in 1 file") ?? false);
+  await press("KeyB", 1, true);
+  await until(() => opened.length === 1);
+  assert.deepEqual(opened[0], { kind: "file", path: "main.go", checkout: "", line: 3, col: 1 });
+});
+
+test("Ctrl+Alt+H shows the callers, each opened a level at a time, and switches to the callees", { timeout: 20000 }, async (t) => {
+  const { app, host, view, press } = await setUp(t);
+  await press("KeyH", 3);
+  await until(() => app.state.dockView === "hierarchy" && !!view.root.querySelector(".hierarchy"));
+  const names = () => [...view.root.querySelectorAll(".hierarchy .lsp-row span:first-child")].map((s) => s.textContent);
+  assert.match(view.root.querySelector(".hierarchy-head")!.textContent!, /Callers of f2/);
+  assert.deepEqual(names(), ["callers f3"]);
+  // From the keyboard: the row is the one Tab stop, and Right opens it.
+  const row = view.root.querySelector<HTMLButtonElement>(".hierarchy-item")!;
+  assert.equal(row.getAttribute("tabindex"), "0");
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+  await settled(() => row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  await until(() => names().length === 2);
+  assert.equal(row.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(names(), ["callers f3", "callers f4"]);
+  const asked = host.calls.filter((c) => c.method === "lsp.hierarchy").map((c) => [(c.params as { line: number }).line, (c.params as { kind: string }).kind]);
+  assert.deepEqual(asked, [[2, "callers"], [3, "callers"]]);
+  const callees = [...view.root.querySelectorAll<HTMLButtonElement>(".hierarchy-head button")].find((b) => b.textContent === "Callees")!;
+  await settled(() => callees.click());
+  await until(() => names()[0] === "callees f3");
+  await press("KeyH", 6, true);
+  await until(() => /Supertypes of f5/.test(view.root.querySelector(".hierarchy-head")!.textContent!));
+});
+
+test("Ctrl+Alt+Q shows the documentation at the caret until it moves", { timeout: 20000 }, async (t) => {
+  const { view, editor, press } = await setUp(t);
+  await press("KeyQ", 2);
+  await until(() => !!view.root.querySelector(".cm-tooltip.lsp-card"));
+  assert.equal(view.root.querySelector(".cm-tooltip.lsp-card pre")!.textContent, "const oops: never");
+  await settled(() => editor.dispatch({ selection: { anchor: 0 } }));
+  assert.equal(view.root.querySelector(".cm-tooltip.lsp-card"), null);
 });

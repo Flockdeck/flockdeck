@@ -1,7 +1,7 @@
 // A project folder that holds several git repositories: git works on the one
 // picked, or the one that holds the file open, and each feature names it.
-import "./dom.ts";
-import { after, test } from "node:test";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
@@ -20,9 +20,8 @@ import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
 import { createStore } from "../src/app/store.ts";
 import { RepoReads, repoChanges, type RepoReadsState, type RepoReadsWindow } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { useState } from "preact/hooks";
+import { useSetChoice, type RepoChoice, type SetChoice } from "../src/repos/RepoChoice.tsx";
 
 const repos: Repo[] = [
   { path: "api", branch: "main" },
@@ -289,6 +288,21 @@ test("the phone's Review groups every repository's changes and commits to each",
   // Picking one repository shows it as before.
   x.app.setChangesRepo("api");
   await until(() => /No changes in main/.test(view.root.textContent ?? "") && !view.root.querySelector("section.repo-group"));
+});
+
+test("a diff the phone cannot read says so, not that it is still reading", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.failing.add("vcs.diff");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /main\.go/.test(view.root.textContent ?? ""));
+  const open = [...view.root.querySelectorAll(".phone-change button")].find((b) => /main\.go/.test(b.textContent ?? "")) as HTMLButtonElement;
+  await settled(() => open.click());
+  await until(() => x.host.calls.some((c) => c.method === "vcs.diff"));
+  await until(() => /could not be read/.test(view.root.querySelector(".phone-diff")?.textContent ?? ""));
+  assert.match(view.root.querySelector(".phone-diff")!.textContent!, /busy/);
+  assert.ok(!/Reading/.test(view.root.querySelector(".phone-diff")!.textContent!));
 });
 
 test("each repository's package.json scripts are offered to run in its folder", async () => {
@@ -637,4 +651,28 @@ test("a file's tab is marked as in conflict from the status of the repository th
   await until(() => typeof x.app.state.status === "object" && x.app.state.status.checkout.path === "/o/web");
   await settled();
   assert.equal(marked().length, 1);
+});
+
+test("a repository ticked for a worktree set and then chosen as the session's own is unticked for good", async (t) => {
+  let set: SetChoice | undefined;
+  let choose: (repo: string) => void = () => {};
+  const repos = [
+    { path: "api", branch: "main" },
+    { path: "web", branch: "main" },
+    { path: "docs", branch: "main" },
+  ];
+  const Probe = () => {
+    const [repo, setRepo] = useState("api");
+    choose = setRepo;
+    const choice: RepoChoice = { repos, repo, pick: setRepo };
+    set = useSetChoice(choice);
+    return null;
+  };
+  const view = await mount(h(Probe, {}));
+  t.after(() => view.unmount());
+  await settled(() => set!.tick("web", true));
+  assert.deepEqual(set!.also, ["web"]);
+  await settled(() => choose("web"));
+  await settled(() => choose("api"));
+  assert.deepEqual(set!.also, [], "web stays unticked once it was the chosen one");
 });

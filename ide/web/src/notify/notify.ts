@@ -1,5 +1,5 @@
 import { parseJSON, type Storage } from "../app/storage.ts";
-import { desktopMessages, desktopPost, type Post } from "../app/desktop.ts";
+import { desktopMessages, desktopPost, type Post } from "../app/desktopPost.ts";
 // Notices that a session is waiting. The settings are this
 // client's own. A browser notification carries fixed text only: it can show on
 // a locked screen, so it names no project, command or session.

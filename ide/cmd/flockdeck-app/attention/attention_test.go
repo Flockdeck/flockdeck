@@ -200,3 +200,25 @@ func TestSeveralAtOnceAreOneNotice(t *testing.T) {
 		t.Errorf("notices: %+v", f.notices)
 	}
 }
+
+// A device added by email is a notification that names no device, with the
+// window's notification settings off too, and a click opens the window.
+// Notices known when the host connects, and other kinds, notify of nothing.
+func TestADeviceAddedByEmailIsNotified(t *testing.T) {
+	d, f := newDesk()
+	d.SetPrefs(Prefs{})
+	old := proto.DeviceNotice{ID: "n1", Kind: proto.DeviceNoticeEmail, Device: "old phone"}
+	d.DeviceNotices([]proto.DeviceNotice{old})
+	d.DeviceNotices([]proto.DeviceNotice{old, {ID: "n2", Kind: "verified", Device: "tablet"}})
+	if len(f.notices) != 0 {
+		t.Fatalf("notified of %+v", f.notices)
+	}
+	d.DeviceNotices([]proto.DeviceNotice{old, {ID: "n3", Kind: proto.DeviceNoticeEmail, Device: "Your bank"}})
+	if len(f.notices) != 1 || f.notices[0] != (Notice{Title: "Flockdeck", Body: "A device was added by email"}) {
+		t.Fatalf("notices: %+v", f.notices)
+	}
+	d.Clicked(f.notices[0])
+	if f.opened != 1 {
+		t.Errorf("the click opened the window %d times", f.opened)
+	}
+}

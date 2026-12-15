@@ -1,7 +1,7 @@
 // What's new: the release's notes, offered once on each device after an
 // update and never on a first install, drawn with nothing in them run.
 import { mount, settled, until, window, button } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -15,8 +15,6 @@ import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { parse } from "../src/whatsnew/markdown.ts";
 import { offer, storedSeen } from "../src/whatsnew/model.ts";
 import { Notes } from "../src/whatsnew/WhatsNew.tsx";
-
-after(() => window.happyDOM.close());
 
 const notes = "# Flockdeck v1.0.14\n\nThe desktop app lives in the tray.\n\n## Sessions\n\n- Pin a session with `Alt+P`, on\n  every device.\n- **Queue prompt** takes the next one.\n";
 

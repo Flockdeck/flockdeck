@@ -7,10 +7,11 @@ import { Announce, Button, Empty, ErrorText, Input, Placeholder, Segmented } fro
 import { visible } from "../app/text.ts";
 import { Loading, StateDot, useMenu } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
-import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { useKeys } from "../app/keyLabels.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
 import { MoveBackNotice } from "../limits/MoveBackNotice.tsx";
-import { ago, checkoutName, dot, endable, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
+import { ago, checkoutName, dot, endable, filterFrom, filterOf, needsLine, otherFolders, sessionGroups, sessionMatches, shownText, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -165,9 +166,6 @@ function Earlier() {
 export const foundText = ({ result, error }: Search): string =>
   error ? error : !result ? "" : result.matches.length === 0 ? "No conversation says that." : `${plural(result.matches.length, "conversation")} found.`;
 
-/** How many sessions a filter leaves, as read out. */
-export const shownText = (n: number): string => (n === 0 ? "No sessions match." : `${plural(n, "session")} shown.`);
-
 /** The conversations a search found, each with what matched; one a session holds opens it. */
 function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void> }) {
   const app = useApp();
@@ -239,8 +237,6 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
 
 const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waiting", working: "Working", finished: "Finished" };
 
-/** With this many open sessions or more, the list offers its state filter and search. */
-export const filterFrom = 5;
 
 const foldedKey = "flockdeck.sessionsFolded";
 /** How the list groups its sessions, kept in this window. */
@@ -458,8 +454,8 @@ const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.
 export function NeedsYou() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions = [], conn, requests, projects = [] } = useAppPick("sessions", "conn", "requests", "projects");
-  const list = waiting(sessions);
+  const { conn, requests, projects = [] } = useAppPick("conn", "requests", "projects");
+  const list = useSelect(app.store, (st) => waiting(st.sessions ?? []));
   const now = useNow(list.length > 0, waitedEvery);
   const lastSeen = conn.status === "disconnected" ? conn.lastSeen : undefined;
   return (

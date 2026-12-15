@@ -40,6 +40,7 @@ func readLog(t *testing.T, dir string, p proto.LogParams) proto.LogResult {
 }
 
 func TestLogPagesStayPutWhenTheBranchMoves(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	for _, m := range []string{"second", "third", "fourth"} {
 		write(t, work, "a.txt", m+"\n")
@@ -65,6 +66,7 @@ func TestLogPagesStayPutWhenTheBranchMoves(t *testing.T) {
 }
 
 func TestLogOfAFileFollowsItsRenames(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "old name.txt", "moved\nfile\nkeeps\nits\nlines\nand one more\n")
 	commitAll(t, work, "grow")
@@ -79,6 +81,7 @@ func TestLogOfAFileFollowsItsRenames(t *testing.T) {
 }
 
 func TestLogOfABranch(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "switch", "-qc", "side")
 	write(t, work, "a.txt", "side\n")
@@ -107,6 +110,7 @@ func TestLogOfABranch(t *testing.T) {
 }
 
 func TestLogBeforeTheFirstCommitIsEmpty(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	git(t, dir, "init", "-q")
 	r := readLog(t, dir, proto.LogParams{})
@@ -116,6 +120,7 @@ func TestLogBeforeTheFirstCommitIsEmpty(t *testing.T) {
 }
 
 func TestLogOfASubfolderCheckoutListsItsOwnCommits(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/in.txt", "in\n")
 	commitAll(t, work, "inside")
@@ -130,6 +135,7 @@ func TestLogOfASubfolderCheckoutListsItsOwnCommits(t *testing.T) {
 // A commit's subject and message are anybody's text. Ones that hold the bytes
 // a log could be split on neither make up commits nor hide real ones.
 func TestACommitMessageCannotForgeOrHideCommits(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	forged := strings.Repeat("ab", 20)
 	subject := "x\x1e" + forged + "\x1f\x1fEve\x1fe@x\x1f2020-01-01T00:00:00Z\x1fforged"
@@ -154,6 +160,7 @@ func TestACommitMessageCannotForgeOrHideCommits(t *testing.T) {
 }
 
 func TestShowListsACommitsFilesAndDiffs(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -195,6 +202,7 @@ func TestShowListsACommitsFilesAndDiffs(t *testing.T) {
 // A device that can only watch lists the branches, to pick whose log it
 // reads, and still changes nothing.
 func TestAWatchDeviceListsTheBranches(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "branch", "side")
 	srv := api.New(api.Options{})
@@ -213,6 +221,7 @@ func TestAWatchDeviceListsTheBranches(t *testing.T) {
 }
 
 func TestLogFiltersByAuthorAndText(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "b.txt", "b\n")
 	git(t, work, "add", "-A")
@@ -244,6 +253,7 @@ func TestLogFiltersByAuthorAndText(t *testing.T) {
 }
 
 func TestLogFilterRefuses(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	for _, p := range []proto.LogParams{
 		{Author: "a\nb"},
@@ -262,6 +272,7 @@ func TestLogFilterRefuses(t *testing.T) {
 }
 
 func TestLogOfAFolderListsTheCommitsUnderIt(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "lib/x.txt", "x\n")
 	commitAll(t, work, "add lib")
@@ -282,6 +293,7 @@ func TestLogOfAFolderListsTheCommitsUnderIt(t *testing.T) {
 // renames as renames, and not untracked files; a ref that cannot be one is
 // refused before git sees it.
 func TestWorktreeAgainstABranch(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "branch", "old")
 	write(t, work, "b.txt", "b\n")
@@ -310,6 +322,7 @@ func TestWorktreeAgainstABranch(t *testing.T) {
 // The working tree is not compared in a repository whose own config names a
 // clean filter, which git would run on a changed file.
 func TestWorktreeDiffRunsNoCleanFilter(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	write(t, work, ".gitattributes", "*.txt filter=x\n")
@@ -328,6 +341,7 @@ func TestWorktreeDiffRunsNoCleanFilter(t *testing.T) {
 // In a repository of SHA-256 objects the first commit is compared with that
 // format's empty tree: its files, its diff, and a patch or diff before it.
 func TestTheFirstCommitOfASHA256Repository(t *testing.T) {
+	t.Parallel()
 	work := t.TempDir()
 	git(t, work, "init", "--object-format=sha256", "--initial-branch=main")
 	setup(t, work)

@@ -53,6 +53,7 @@ func TestTheBranchesSayWhatTheyHold(t *testing.T) {
 // once it is merged. One with commits that are not merged is refused until it
 // is forced, and one that is checked out is refused either way.
 func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	first := git(t, work, "rev-parse", "HEAD")
 	write(t, work, "a.txt", "two\n")
@@ -108,6 +109,7 @@ func TestABranchIsMadeCheckedOutRenamedAndDeleted(t *testing.T) {
 
 // A remote branch checks out as a local branch of the same name that tracks it.
 func TestARemoteBranchChecksOutAsATrackingBranch(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "push", "-q", "origin", "main:feature")
 	git(t, work, "fetch", "-q", "origin")
@@ -130,6 +132,7 @@ func TestARemoteBranchChecksOutAsATrackingBranch(t *testing.T) {
 // A name git would read as an option, as HEAD, or as more than one branch is
 // refused before git sees it, by every method that takes one.
 func TestANameThatIsNotABranchIsRefusedEverywhere(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	for _, name := range []string{"", "-f", "--force", "@", "HEAD", "a..b", "a b", "main^", "x.lock"} {
 		for what, err := range map[string]error{

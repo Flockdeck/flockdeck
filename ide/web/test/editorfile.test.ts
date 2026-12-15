@@ -1,6 +1,6 @@
 // A file's editor in the window: its settings and what it asks the language server.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -16,8 +16,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function open(t: { after(f: () => unknown): void }, files: Record<string, string>, path: string) {
   const host = new FakeHost();

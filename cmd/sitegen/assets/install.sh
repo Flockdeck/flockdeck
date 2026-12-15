@@ -36,8 +36,9 @@
 #   FLOCKDECK_INSTALL_DIR  where the programs go, or on macOS the link to the
 #                          host; ~/.local/bin by default
 #   FLOCKDECK_DOWNLOAD     a mirror to fetch the release files from instead,
-#                          laid out as <mirror>/<version>/<file>. Also skips
-#                          moving to the latest, which a mirror may not carry.
+#                          an https address laid out as
+#                          <mirror>/<version>/<file>. Also skips moving to
+#                          the latest, which a mirror may not carry.
 #
 # The archive names below are the ones cmd/release writes, and the updater in
 # internal/selfupdate reads. The three have to agree.
@@ -111,12 +112,12 @@ on_path() {
 # script for good; --max-time ends a download after five minutes, far longer
 # than an archive takes on any line worth installing over.
 #
-# curl follows a redirect only to https, so a redirect cannot move a download
-# off TLS. The first address is the script's own https one, or the mirror
-# FLOCKDECK_DOWNLOAD names. wget is not used: neither GNU's nor BusyBox's can
-# refuse a redirect to http, and the line that runs this script is curl's.
+# curl fetches over https only, and follows a redirect only to https, so
+# neither the first address nor a redirect can move a download off TLS. wget
+# is not used: neither GNU's nor BusyBox's can refuse a redirect to http,
+# and the line that runs this script is curl's.
 fetch() {
-	curl -fsSL --proto-redir =https --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
+	curl -fsSL --proto =https --proto-redir =https --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
 }
 
 sha256() {
@@ -267,8 +268,15 @@ main() {
 		dir="${dir%/}/.local/bin"
 	fi
 
-	# A mirror given by hand is the only place files are fetched from.
+	# A mirror given by hand is the only place files are fetched from, and
+	# only over https: the archive of a release chosen by hand is checked
+	# against the checksums.txt fetched beside it, which plain http would let
+	# anyone on the way replace along with it.
 	if [ -n "${FLOCKDECK_DOWNLOAD:-}" ]; then
+		case "$FLOCKDECK_DOWNLOAD" in
+		https://* | HTTPS://*) ;;
+		*) die "FLOCKDECK_DOWNLOAD must be an https address, not $FLOCKDECK_DOWNLOAD" ;;
+		esac
 		primary=${FLOCKDECK_DOWNLOAD%/}
 		fallback=
 	else

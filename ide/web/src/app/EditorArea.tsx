@@ -3,7 +3,8 @@ import { Fragment } from "preact";
 import { useRef } from "preact/hooks";
 import { Button } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
-import { useApp, useAppPick, useKeys } from "./ctx.ts";
+import { useApp, useAppPick } from "./ctx.ts";
+import { useKeys } from "./keyLabels.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useSelect } from "./store.ts";
 import { useUnsaved } from "../files/held.ts";
@@ -16,12 +17,14 @@ import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
 import { useLoad } from "./load.ts";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
-import { ProjectsTab } from "../projects/ProjectsTab.tsx";
+import { lazy } from "./lazy.tsx";
 import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { ConversationTab, NewSession, WhatsNewView, BranchDiff, CommitTab, ExternalTab, CompareBranchesTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, MergeTab, StashesTab, TeamTab } from "./views.ts";
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
+
+const ProjectsTab = lazy(() => import("../projects/ProjectsTab.tsx").then((m) => m.ProjectsTab));
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;

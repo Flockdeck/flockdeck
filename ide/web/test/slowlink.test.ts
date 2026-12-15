@@ -2,7 +2,7 @@
 // host through the relay: each round trip there costs tens to hundreds of ms,
 // so what the first screen waits on is counted in round trips.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
 import { deskController } from "./deskapp.ts";
@@ -14,11 +14,9 @@ import { App } from "../src/app/ctx.ts";
 import { ReviewTool } from "../src/review/Review.tsx";
 import { Review as PhoneReview } from "../src/phone/review/Review.tsx";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
-import { mount, until, window } from "./dom.ts";
+import { mount, until } from "./dom.ts";
 import { slowLink } from "./latency.ts";
 import { fileKey } from "../src/files/buffers.ts";
-
-after(() => window.happyDOM.close());
 
 const oneWay = 75;
 
@@ -166,7 +164,8 @@ test("Review reads the merge preview with the checks, not after them", { timeout
   await until(() => link.sent.some((s) => s.at >= from && s.method === "vcs.mergePreview"), 5000);
   await link.quiet();
   // Before: the checks, then the preview and the checks again, in two round trips.
-  assert.deepEqual(link.since(from), { calls: 2, waves: 1 });
+  // events.want, for the view's first listener of an event, goes with them.
+  assert.deepEqual(link.since(from, ["events.want"]), { calls: 2, waves: 1 });
 });
 
 test("the phone's merge cards read the preview without its diffs", { timeout: 20000 }, async (t) => {

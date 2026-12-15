@@ -1,6 +1,6 @@
 // Opening a project: the first screen, the Projects tab and the phone's Start.
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -15,8 +15,6 @@ import { desktopPost } from "../src/app/desktop.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
-
-after(() => window.happyDOM.close());
 
 async function screen(t: { after(f: () => unknown): void }, view: ComponentChildren, role: "owner" | "watch" = "owner", px = 1440) {
   const host = new FakeHost();
@@ -46,6 +44,17 @@ test("Open says what to type while the field is empty, and empties it once the f
   await settled(() => button(root, "Open").click());
   await until(() => host.projects.length === 1 && app.state.projectId === host.projects[0]!.id);
   assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");
+});
+
+test("the first screen's Use Flockdeck from your phone opens Remote and account while remote access is off, and Devices once it is on", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(FirstOpen, {}));
+  host.remote = { ...host.remote, enabled: false, connected: false };
+  await settled(() => button(root, "Use Flockdeck from your phone").click());
+  await until(() => app.state.settingsPage === "remote");
+  app.store.set({ settingsPage: undefined });
+  host.remote = { ...host.remote, enabled: true, connected: true };
+  await settled(() => button(root, "Use Flockdeck from your phone").click());
+  await until(() => app.state.settingsPage === "devices");
 });
 
 test("the first screen, after the last project is closed, offers it again under Recently closed", { timeout: 20000 }, async (t) => {

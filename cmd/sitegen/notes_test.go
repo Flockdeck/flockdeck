@@ -56,6 +56,7 @@ func writeNotes(t *testing.T, files map[string]string) string {
 // without the title the release's heading replaces, and with their own
 // headings one level down. A pre-release lists the releases before it.
 func TestLoadNotesListsTheReleasesOut(t *testing.T) {
+	t.Parallel()
 	note := func(v string) string {
 		return "# Flockdeck " + v + "\n\nAbout `" + v + "`.\n\n## What changed\n\n- A fix.\n"
 	}
@@ -109,6 +110,7 @@ func TestLoadNotesListsTheReleasesOut(t *testing.T) {
 
 // A release is dated by its tag's commit in the repository the notes are in.
 func TestGitTagsDateEachRelease(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	git := func(env []string, args ...string) {
 		t.Helper()
@@ -137,6 +139,7 @@ func TestGitTagsDateEachRelease(t *testing.T) {
 // newest first, with its date, its notes and a link to its files, and the
 // page, the footer of every page and the install section link it.
 func TestReleasesPageListsEachRelease(t *testing.T) {
+	t.Parallel()
 	_, pages := generate(t)
 	page := pages["releases.html"]
 	at := func(s string) int {
@@ -174,6 +177,7 @@ func TestReleasesPageListsEachRelease(t *testing.T) {
 // notes in full and its place on the Releases page, and the feed is as new as
 // the newest release.
 func TestReleasesFeed(t *testing.T) {
+	t.Parallel()
 	dir, _ := generate(t)
 	body, err := os.ReadFile(filepath.Join(dir, "releases.atom"))
 	if err != nil {
@@ -211,6 +215,7 @@ func TestReleasesFeed(t *testing.T) {
 // Notes with a section of caveats, or a word about what came before 1.0,
 // stop the build, and a measurement such as 0.5 s does not.
 func TestNotesThatAreNotFitToPublishStopTheBuild(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{
 		"# Flockdeck v1.0.0\n\nNew.\n\n## Not tested\n\nInstalls on macOS.\n",
 		"# Flockdeck v1.0.0\n\nNew.\n\n### Known issues\n\n- One.\n",
@@ -234,6 +239,7 @@ func TestNotesThatAreNotFitToPublishStopTheBuild(t *testing.T) {
 
 // Every release's notes in docs/releases are fit for the Releases page.
 func TestReleaseNotesAreFitToPublish(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join("..", "..", "docs", "releases")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -261,6 +267,7 @@ func TestReleaseNotesAreFitToPublish(t *testing.T) {
 // A version with a tag but no notes, as v1.0.4 was, is left out, and the
 // releases either side of it are listed.
 func TestATagWithNoNotesIsNotListed(t *testing.T) {
+	t.Parallel()
 	dir := writeNotes(t, map[string]string{
 		"v1.0.3.md": "# Flockdeck v1.0.3\n\nBilling.\n",
 		"v1.0.5.md": "# Flockdeck v1.0.5\n\nEditing.\n",

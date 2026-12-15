@@ -148,9 +148,11 @@ type Book struct {
 // ErrNotFound is the answer for a version that is not kept.
 var ErrNotFound = errors.New("that version is no longer kept")
 
-// ErrNotKept is the answer when the file as it is now cannot be kept first.
+// ErrChanged is the answer when the file no longer holds the version it
+// was expected to.
 var ErrChanged = errors.New("the file changed since that version")
 
+// ErrNotKept is the answer when the file as it is now cannot be kept first.
 var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
 
 // failed logs err, from doing what, when there is one: history goes on
@@ -337,6 +339,14 @@ func (b *Book) Changed(dir string, rels []string) {
 		}
 		b.record(dir, []string{rel}, writer, ignored)
 	}
+}
+
+// GitBusy says whether a git command of the host's is running in dir, as
+// Git marks them, or has just ended.
+func (b *Book) GitBusy(dir string) bool {
+	b.lock()
+	defer b.mu.Unlock()
+	return b.gitBusyLocked(dir)
 }
 
 // gitBusyLocked says whether a git command is running in dir or has just

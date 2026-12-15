@@ -128,9 +128,13 @@ func (b *Book) nudgeLocked(dir string, rels []string) {
 // sooner when a sweep found a change, later when not. A checkout where a
 // session's shell command is running is swept every round too; in a folder of
 // repositories that is no reason to sweep a repository where nothing changes,
-// as a command can be running for minutes.
-func (b *Book) sweepDue(open []string) {
+// as a command can be running for minutes. It stops between checkouts once ctx
+// is done, as the host waits for it before it stops.
+func (b *Book) sweepDue(ctx context.Context, open []string) {
 	for _, dir := range open {
+		if ctx.Err() != nil {
+			return
+		}
 		repos := b.o.Source.Repos(dir)
 		units := repos
 		if units == nil {
@@ -209,7 +213,7 @@ func (b *Book) SweepEach(ctx context.Context, dirs func() []string) {
 		case <-time.After(wait):
 		}
 		start := time.Now()
-		b.sweepDue(dirs())
+		b.sweepDue(ctx, dirs())
 		wait = max(sweepEvery, 20*time.Since(start))
 	}
 }

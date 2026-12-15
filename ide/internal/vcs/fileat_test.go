@@ -13,6 +13,7 @@ import (
 )
 
 func TestFileAtIsTheFileAsABranchOrCommitHasIt(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "checkout", "-q", "-b", "side")
 	write(t, work, "a.txt", "side\n")
@@ -38,6 +39,7 @@ func TestFileAtIsTheFileAsABranchOrCommitHasIt(t *testing.T) {
 // A review of a checkout in a subfolder lists files outside it by their
 // path from the top, and reads them so.
 func TestFileAtTopReadsAFileOutsideASubfolderCheckout(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/in.txt", "inside\n")
 	commitAll(t, work, "a subfolder")
@@ -60,6 +62,7 @@ func TestFileAtTopReadsAFileOutsideASubfolderCheckout(t *testing.T) {
 }
 
 func TestFileAtSaysWhenTheCommitHasNoSuchFile(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "new.txt", "fresh\n")
 	res, data, err := FileAt(ctx, work, "new.txt", "main")
@@ -69,6 +72,7 @@ func TestFileAtSaysWhenTheCommitHasNoSuchFile(t *testing.T) {
 }
 
 func TestFileAtFollowsARenameInTheIndex(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	git(t, work, "mv", "old name.txt", "new name.txt")
 	res, data, err := FileAt(ctx, work, "new name.txt", "main")
@@ -79,6 +83,7 @@ func TestFileAtFollowsARenameInTheIndex(t *testing.T) {
 
 // As a pattern, "[ab].txt" would also be a.txt.
 func TestFileAtReadsThePathAsAName(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "[ab].txt", "brackets\n")
 	commitAll(t, work, "brackets")
@@ -88,6 +93,7 @@ func TestFileAtReadsThePathAsAName(t *testing.T) {
 }
 
 func TestFileAtRefusals(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "dir/in.txt", "1\n")
 	commitAll(t, work, "dir")
@@ -109,6 +115,7 @@ func TestFileAtRefusals(t *testing.T) {
 }
 
 func TestFileAtRefusesAFileOverTheSizeCap(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "big.txt", strings.Repeat("x", proto.MaxFileSize+1))
 	commitAll(t, work, "big")
@@ -119,6 +126,7 @@ func TestFileAtRefusesAFileOverTheSizeCap(t *testing.T) {
 // A watcher may ask for a file at a commit, so no textconv driver or filter
 // the repository names may run, and the bytes are those git stores.
 func TestFileAtRunsNothingTheRepositoryNames(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
 	write(t, work, ".gitattributes", "*.txt diff=x filter=x\n")
@@ -143,6 +151,7 @@ func TestFileAtRunsNothingTheRepositoryNames(t *testing.T) {
 }
 
 func TestAWatchDeviceReadsAFileAtABranchOnAStream(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	srv := api.New(api.Options{})
 	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}}, nil, nil)
@@ -164,6 +173,7 @@ func TestAWatchDeviceReadsAFileAtABranchOnAStream(t *testing.T) {
 // reads no file of the repository outside it, though an Owner may, to
 // compare one a review names.
 func TestAWatchDeviceReadsNothingFromTheTopOutsideTheCheckout(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "sub/in.txt", "inside\n")
 	commitAll(t, work, "a subfolder")

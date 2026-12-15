@@ -1,6 +1,6 @@
 // Imported first: it gives the components below a DOM.
 import { button, clipboard, mount, settled, until, window, isOff } from "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { h } from "preact";
 import { unreachableText } from "../src/devices/model.ts";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
@@ -33,8 +33,6 @@ import { Search } from "../src/phone/files/Search.tsx";
 import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
-
-after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
 async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>, extra: Partial<Session> = {}) {
@@ -128,6 +126,18 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   await until(() => field.value === "");
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
+});
+
+test("on a slow link Queue says it is queueing, and Send waits for it", { timeout: 20000 }, async (t) => {
+  const { root, host } = await phoneControls(t);
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "then run the tests");
+  host.holding.add("sessions.queue");
+  await settled(() => button(root, "Queue").click());
+  assert.ok(isOff(button(root, "Queueing...")), "it says the request is on its way");
+  assert.ok(isOff(button(root, "Send")), "and nothing else goes meanwhile");
+  await settled(() => host.release());
+  await until(() => field.value === "");
 });
 
 test("while Claude asks, Queue is offered too, and says it replaces the prompt already queued; at its prompt there is only Send", { timeout: 20000 }, async (t) => {
@@ -246,7 +256,7 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   // The test's clipboard, which goes after the test, now refuses.
   navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
   await settled(() => term.select("make"));
-  assert.equal(status(), undefined, "a new selection clears the last copy's note");
+  assert.equal(status(), "", "a new selection clears the last copy's note");
   await settled(() => copy().click());
   assert.equal(status(), "The browser did not allow copying.");
 
@@ -913,4 +923,39 @@ test("Review says at the top how many branches wait to be merged, and the line g
   await settled(() => line.click());
   assert.ok(document.activeElement === heading, "and takes the focus to them");
   assert.equal(toMergeText(1), "1 branch to merge");
+});
+
+test("with the list narrowed to a project that has no sessions, New session starts in that project", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("lemons", "/work/lemons");
+  host.addSession(a.id, "Busy");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.sessions && app.state.projects?.length === 2);
+  await settled(() => app.switchProject(a.id));
+  let started = 0;
+  const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => started++, onTeam: () => {} })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "lemons").click());
+  assert.match(view.root.textContent!, /No sessions in lemons/);
+  await settled(() => button(view.root, "New session").click());
+  assert.equal(started, 1);
+  assert.equal(app.state.projectId, b.id);
+});
+
+test("the phone's Start offers Role with No role, as the desk does, even before the project has roles", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  const role = () => [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Role");
+  await until(() => !!role());
+  const select = view.root.querySelector<HTMLSelectElement>(`[id="${role()!.getAttribute("for")}"]`)!;
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
+  assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
 });

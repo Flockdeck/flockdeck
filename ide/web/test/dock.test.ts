@@ -2,7 +2,7 @@
 // keeps, the Options menu, the moves in Search, and a pane that keeps its
 // state where it lands.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
@@ -37,8 +37,6 @@ import {
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { readFileSync } from "node:fs";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 test("a pane shows in its half of an area in place of the one there, and two halves split the area", () => {
   let ps = show(defaultPanes(), "files");
@@ -377,6 +375,7 @@ test("Search docked as a pane stays open on a choice and keeps its query; the po
   app.movePane("search", { at: "right", half: 0 });
   const view = await mount(h(App.Provider, { value: app }, [h(DockArea, { area: "right" }), h(PaneLayer, {})]));
   t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[data-pane="search"] input[role=combobox]'));
   const pane = view.root.querySelector('[data-pane="search"]')!;
   assert.ok(pane.querySelector('[aria-label="Options for Search"]'), "a pane head, to drag it by and for its Options");
   const input = pane.querySelector<HTMLInputElement>("input[role=combobox]")!;
@@ -429,4 +428,17 @@ test("a dialog's scrim covers floating panes, and a floating pane with a dialog 
   assert.ok(rising > float, `a floating pane with a dialog ${rising} stays among the others ${float}`);
   // Menus and toasts stay above a dialog, since a dialog opens them.
   assert.ok(scrim < z("src/styles/shell.css", ".toast-area") && scrim < z("src/styles/shell.css", ".menu"));
+});
+
+test("a terminal's input says how the keyboard leaves it, since it keeps Tab", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const id = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, id, "shell");
+  await new Promise<void>((r) => held.onReady(r));
+  await until(() => !!held.term.textarea?.getAttribute("aria-describedby"));
+  const input = held.term.textarea!;
+  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window.");
 });

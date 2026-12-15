@@ -1,7 +1,7 @@
 // The phone's team: helpers under the session that started them, what each
 // is doing and returned, the way to a helper's branch and merge, and a push
 // tap that opens the helper that has just finished.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Helper } from "../../proto/ts/proto.ts";
@@ -13,8 +13,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { indentOf, maxIndent, startedBy, teamText } from "../src/phone/team/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
 

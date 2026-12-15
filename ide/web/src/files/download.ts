@@ -14,5 +14,6 @@ export function saveToBrowser(name: string, bytes: Uint8Array<ArrayBuffer>): voi
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  // The page's own timer, which ends with the page.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

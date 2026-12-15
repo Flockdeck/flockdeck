@@ -9,6 +9,7 @@ import (
 // A rebase that stops says which commit, its step of how many, and Skip
 // drops that commit and goes on with the rest.
 func TestARebaseThatStopsSaysWhereAndSkipGoesOn(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	write(t, work, "two.txt", "main's two\n")
 	commitAll(t, work, "main's two")
@@ -35,6 +36,7 @@ func TestARebaseThatStopsSaysWhereAndSkipGoesOn(t *testing.T) {
 // A cherry-pick of several that stops says which commit and how many are
 // left; Skip passes over it.
 func TestACherryPickOfSeveralSaysWhereItStopped(t *testing.T) {
+	t.Parallel()
 	work, ids := several(t)
 	write(t, work, "two.txt", "main's two\n")
 	commitAll(t, work, "main's two")
@@ -55,6 +57,7 @@ func TestACherryPickOfSeveralSaysWhereItStopped(t *testing.T) {
 
 // A merge has no commit to skip, and with nothing under way there is nothing.
 func TestSkipIsRefusedForAMergeAndForNothing(t *testing.T) {
+	t.Parallel()
 	work, _ := diverged(t, "ours\n", "theirs\n")
 	if _, err := Skip(ctx, work); err == nil {
 		t.Error("skipped with nothing under way")

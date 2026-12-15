@@ -1,7 +1,7 @@
 // Scratch files: made, listed, renamed and deleted from the Scratches list,
 // kept by the host apart from the project's files, and left out of git.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
@@ -16,8 +16,6 @@ import { gitFile } from "../src/repos/repos.ts";
 import { crumbPath } from "../src/sessions/model.ts";
 import { ScratchCheckout, scratchLanguages, scratchName } from "../src/scratch/model.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const lang = (id: string) => scratchLanguages.find((l) => l.id === id)!;
 

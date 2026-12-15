@@ -1,6 +1,6 @@
 // What a screen reader meets on the phone: where the focus goes between
 // screens, and the live regions that read out what arrives.
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
@@ -10,8 +10,6 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 async function phone(t: { after(f: () => unknown): void }) {
   window.happyDOM.setURL("http://localhost/phone");
@@ -113,4 +111,33 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   host.down = false;
   await until(() => !view.root.querySelector(".phone-lost"));
   await until(() => [...view.root.querySelectorAll(".sr[role=status]")].some((x) => x.textContent === `Connected to ${app.machine} again.`));
+});
+
+test("an answer cut off by a dropped link is said on its card, and once back, the card still open can be answered again", { timeout: 20000 }, async (t) => {
+  const { RequestCard } = await import("../src/phone/cards/Cards.tsx");
+  const { button, isOff } = await import("./dom.ts");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const r = { id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" } as const;
+  host.requests.push({ ...r });
+  const app = new Controller(createClient(host.connect, { backoff: [50] }), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.conn.status === "connected" && app.state.requests.length === 1);
+  const view = await mount(h(App.Provider, { value: app }, h(RequestCard, { moved: false, first: true, request: app.state.requests[0]!, session: app.state.sessions!.find((x) => x.id === s.id)!, position: undefined })));
+  t.after(() => view.unmount());
+  // The answer is on its way when the tunnel drops.
+  host.holding.add("requests.answer");
+  await settled(() => button(view.root, "Allow").click());
+  host.down = true;
+  host.disconnect();
+  await until(() => app.state.conn.status === "disconnected");
+  await until(() => /connection was lost/i.test(view.root.textContent!));
+  host.holding.clear();
+  host.down = false;
+  // As on coming back to the page.
+  app.transport.retryNow();
+  await until(() => app.state.conn.status === "connected", 5000);
+  await until(() => !/connection was lost/i.test(view.root.textContent!));
+  assert.ok(!isOff(button(view.root, "Allow")), "it can be answered again");
 });

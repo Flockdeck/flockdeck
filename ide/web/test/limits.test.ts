@@ -1,5 +1,5 @@
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { Provider } from "../../proto/ts/proto.ts";
@@ -16,9 +16,7 @@ import { limitTitle, resetText } from "../src/limits/text.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, until, window } from "./dom.ts";
-
-after(() => window.happyDOM.close());
+import { button, mount, settled, until } from "./dom.ts";
 
 const local: Provider = { id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 };
 const service: Provider = { id: "svc", name: "Service", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "glm" };

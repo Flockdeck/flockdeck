@@ -109,6 +109,11 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   const sending = useAction();
   const { busy, error } = sending;
   const [confirmedAt, setConfirmedAt] = useState<string>();
+  // An answer cut off by a drop: once connected again, a card still open was
+  // not answered, so the old error goes and it can be answered again.
+  useEffect(() => {
+    if (conn.status === "connected") sending.setError(undefined);
+  }, [conn.status]);
   const was = useRef(r.outcome);
   useEffect(() => {
     if (r.outcome === "confirmed" && was.current !== "confirmed") setConfirmedAt(now());

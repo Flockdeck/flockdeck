@@ -1,6 +1,6 @@
 // Choosing a folder to open as a project. The desktop app has the system's
 // own dialog; anywhere else the host lists its folders (files.browse).
-import type { Post } from "../app/desktop.ts";
+import type { Post } from "../app/desktopPost.ts";
 
 /** What the page posts to the desktop app, which answers with a flockdeck:folder event. */
 export const chooseFolderMessage = "flockdeck:chooseFolder";

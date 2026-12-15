@@ -6,6 +6,7 @@ import (
 )
 
 func TestVersionIsTheNumberGitGives(t *testing.T) {
+	t.Parallel()
 	v, err := Version(context.Background())
 	if err != nil {
 		t.Fatal(err)

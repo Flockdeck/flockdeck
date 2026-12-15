@@ -1,7 +1,7 @@
 // The debugger in the window: breakpoints in the gutter, a session started
 // from a run configuration, the step bar, frames and variables.
 import "./dom.ts";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import { EditorView } from "@codemirror/view";
@@ -20,8 +20,6 @@ import { breakpoints } from "../src/editor/breakpoints.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window, isOff } from "./dom.ts";
-
-after(() => window.happyDOM.close());
 
 const main = Array.from({ length: 12 }, (_, i) => `line${i + 1}()`).join("\n");
 
@@ -471,7 +469,7 @@ test("a Node.js program and test are debugged once the host has js-debug, whose 
   await settled(() => save.click());
   await until(() => host.settings.debug.jsDebug === "/opt/js-debug/src/dapDebugServer.js");
   await until(() => at().adapters?.noJSDebug !== undefined);
-  const why = "To debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings, under Debugging.";
+  const why = "To debug Node.js programs, install js-debug and give the path to its dapDebugServer.js in Settings > Editor, under Debugging.";
   assert.equal(whyNoDebug(node, at().adapters), why);
   await until(() => view.root.textContent!.includes(why));
 });

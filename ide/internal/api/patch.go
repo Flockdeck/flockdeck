@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"container/list"
 	"encoding/json"
 	"sync"
@@ -103,13 +104,29 @@ func spliceArrays(old, new json.RawMessage) ([]proto.Splice, bool) {
 // of 10,000 changes is about 680 KB.
 const maxSent = 8 << 20
 
+// maxEarlier bounds the answers the host keeps for devices that reconnect.
+const maxEarlier = 16 << 20
+
 // sentAnswers is the last large answer sent for each key, the ones used
-// longest ago dropped first past maxSent.
+// longest ago dropped first past limit, or maxSent when it is 0.
 type sentAnswers struct {
 	mu    sync.Mutex
+	limit int
 	all   map[string]*list.Element // of sentAnswer
 	order list.List                // front: used last
 	size  int
+}
+
+// get is the answer kept for key, if any.
+func (s *sentAnswers) get(key string) (sentAnswer, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.all[key]
+	if !ok {
+		return sentAnswer{}, false
+	}
+	s.order.MoveToFront(e)
+	return e.Value.(sentAnswer), true
 }
 
 type sentAnswer struct {
@@ -132,11 +149,12 @@ func (s *sentAnswers) swap(key, digest string, raw []byte) sentAnswer {
 		delete(s.all, key)
 		s.size -= len(was.raw)
 	}
-	if len(raw) <= maxSent {
+	limit := cmp.Or(s.limit, maxSent)
+	if len(raw) <= limit {
 		s.all[key] = s.order.PushFront(sentAnswer{key: key, digest: digest, raw: raw})
 		s.size += len(raw)
 	}
-	for s.size > maxSent {
+	for s.size > limit {
 		last := s.order.Back()
 		old := s.order.Remove(last).(sentAnswer)
 		delete(s.all, old.key)

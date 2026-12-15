@@ -38,6 +38,7 @@ func hunk(t *testing.T, dir, path string, action proto.HunkAction, side Side, n 
 }
 
 func TestStageUnstageAndRevertOneHunk(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	twoHunks(t, work, "f.txt")
 	if err := hunk(t, work, "f.txt", proto.HunkStage, Unstaged, 0); err != nil {
@@ -68,6 +69,7 @@ func TestStageUnstageAndRevertOneHunk(t *testing.T) {
 }
 
 func TestAHunkOfAChangedDiffIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	twoHunks(t, work, "f.txt")
 	shown := diffOf(t, work, "f.txt", Unstaged).Version
@@ -80,6 +82,7 @@ func TestAHunkOfAChangedDiffIsRefused(t *testing.T) {
 }
 
 func TestAHunkInASubfolderCheckout(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	twoHunks(t, work, "sub/f.txt")
 	sub := filepath.Join(work, "sub")
@@ -92,6 +95,7 @@ func TestAHunkInASubfolderCheckout(t *testing.T) {
 }
 
 func TestHunksThatCannotBeTakenApart(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	twoHunks(t, work, "f.txt")
 	write(t, work, "new.txt", "fresh\n")
@@ -115,6 +119,7 @@ func TestHunksThatCannotBeTakenApart(t *testing.T) {
 }
 
 func TestAHunkPatchKeepsItsFileHeadingAndNoNewlineMarker(t *testing.T) {
+	t.Parallel()
 	diff := "diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-y\n\\ No newline at end of file\n+z\n\\ No newline at end of file"
 	got, ok := hunkPatch(diff, 1)
 	want := "diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -9 +9 @@\n-y\n\\ No newline at end of file\n+z\n\\ No newline at end of file\n"
@@ -139,6 +144,7 @@ var (
 // Picked lines of a hunk are staged, unstaged or reverted, and the rest stay
 // as they were, each in its row.
 func TestPickedLinesOfAHunkAreStagedUnstagedAndReverted(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "f.txt", "a\nb\nc\n")
 	commitAll(t, work, "abc")
@@ -166,6 +172,7 @@ func TestPickedLinesOfAHunkAreStagedUnstagedAndReverted(t *testing.T) {
 }
 
 func TestALineThatIsNotAChangeOfTheHunkIsRefused(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	twoHunks(t, work, "f.txt")
 	for _, l := range []proto.DiffLine{now(2), now(20), old(5)} {
@@ -179,6 +186,7 @@ func TestALineThatIsNotAChangeOfTheHunkIsRefused(t *testing.T) {
 // The last line, which has no newline, keeps its marker when it is kept as
 // context and loses it when it is left out.
 func TestALineWithNoNewlineIsPickedOrLeftWithItsMarker(t *testing.T) {
+	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "f.txt", "a\nb")
 	commitAll(t, work, "no newline")
