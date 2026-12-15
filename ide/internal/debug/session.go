@@ -74,6 +74,12 @@ type proc struct {
 	c           *client
 	initialized chan struct{}
 	initOnce    sync.Once
+	// followed is closed once follow has handled the last of c's events.
+	followed chan struct{}
+}
+
+func newProc(n int, c *client) *proc {
+	return &proc{n: n, c: c, initialized: make(chan struct{}), followed: make(chan struct{})}
 }
 
 const idBits = 32
@@ -119,7 +125,7 @@ func (s *session) run() {
 	if s.adapter.Children() {
 		children = s.child
 	}
-	p := &proc{c: newClient(conn, children), initialized: make(chan struct{})}
+	p := newProc(0, newClient(conn, children))
 	s.mu.Lock()
 	if s.ended {
 		s.mu.Unlock()
@@ -171,7 +177,7 @@ func (s *session) child(raw json.RawMessage) bool {
 			s.g.d.Log.Printf("debug: a child session: %v", err)
 			return
 		}
-		p := &proc{n: n, c: newClient(conn, s.child), initialized: make(chan struct{})}
+		p := newProc(n, newClient(conn, s.child))
 		s.mu.Lock()
 		if s.ended {
 			s.mu.Unlock()
@@ -263,6 +269,7 @@ func plainDuration(d time.Duration) string {
 // the parent's; a child's ending drops the child.
 func (s *session) follow(p *proc) {
 	c := p.c
+	defer close(p.followed)
 	for m := range c.events {
 		switch m.Event {
 		case "initialized":
@@ -398,8 +405,14 @@ func (s *session) current() proto.DebugState {
 	return s.state
 }
 
-// end finishes the session once, with why if it failed.
+// end finishes the session once, with why if it failed. A session that ended
+// as it should waits first for its child sessions' last events, which hold
+// the exit code; only the launch and the parent's connection end a session,
+// never a child's, so none of those waits on itself.
 func (s *session) end(err error) {
+	if err == nil {
+		s.childrenFollowed(childrenWait)
+	}
 	s.mu.Lock()
 	if s.ended {
 		s.mu.Unlock()
@@ -450,6 +463,39 @@ func (s *session) stop() {
 		cancel()
 	}
 	s.end(nil)
+}
+
+// childrenWait is how long a session that is ending waits for its child
+// sessions' last events.
+const childrenWait = 2 * time.Second
+
+// childrenFollowed waits, for up to d, until every child session's events
+// have been handled. js-debug says the program's exit code on the child
+// session and that the program ended on the parent's, and each connection's
+// events are handled on their own: without this the session could end, and
+// say so with no exit code, before the child's exited event was read. It
+// returns at once once the session has ended.
+func (s *session) childrenFollowed(d time.Duration) {
+	s.mu.Lock()
+	if s.ended {
+		s.mu.Unlock()
+		return
+	}
+	var children []*proc
+	for _, q := range s.procs {
+		if q.n != 0 {
+			children = append(children, q)
+		}
+	}
+	s.mu.Unlock()
+	timeout := time.After(d)
+	for _, q := range children {
+		select {
+		case <-q.followed:
+		case <-timeout:
+			return
+		}
+	}
 }
 
 // programs are the connections the program is debugged through, once the
