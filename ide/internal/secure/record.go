@@ -1,6 +1,7 @@
 package secure
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -20,6 +21,10 @@ const (
 var ErrRecord = errors.New("secure: bad record")
 
 // paddedSize is the length of a record holding n bytes.
+// readAhead is the most a record's buffer holds before what it holds has
+// arrived.
+const readAhead = 64 << 10
+
 func paddedSize(n int) int { return (4 + n + recordBlock - 1) / recordBlock * recordBlock }
 
 // encodeRecord is content as one padded record.
@@ -45,13 +50,18 @@ func readRecord(r io.Reader, limit int) ([]byte, error) {
 	if n > uint32(limit) {
 		return nil, fmt.Errorf("%w: %d bytes is over the limit of %d", ErrRecord, n, limit)
 	}
-	rest := make([]byte, paddedSize(int(n))-4)
-	if _, err := io.ReadFull(r, rest); err != nil {
-		if err == io.EOF {
+	// The buffer grows with what arrives, from readAhead: a peer that
+	// claims a large record and sends little of it gets little memory.
+	want := int64(paddedSize(int(n)) - 4)
+	var buf bytes.Buffer
+	buf.Grow(int(min(want, readAhead)))
+	if got, err := io.CopyN(&buf, r, want); got < want {
+		if err == nil || err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}
 		return nil, err
 	}
+	rest := buf.Bytes()
 	for _, c := range rest[n:] {
 		if c != 0 {
 			return nil, fmt.Errorf("%w: padding is not zero", ErrRecord)

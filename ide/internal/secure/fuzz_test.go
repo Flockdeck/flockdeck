@@ -5,7 +5,11 @@ package secure
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"io"
+	"runtime"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -86,4 +90,22 @@ func FuzzStatus(f *testing.F) {
 			t.Fatalf("status %q granted %q", st.Status, role)
 		}
 	})
+}
+
+// A peer that claims the largest record and sends a few bytes of it gets a
+// buffer the size of readAhead, not of the record it claimed.
+func TestARecordClaimedButNotSentTakesLittleMemory(t *testing.T) {
+	head := binary.BigEndian.AppendUint32(nil, uint32(maxAPI))
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for range 10 {
+		if _, err := readRecord(io.MultiReader(bytes.NewReader(head), bytes.NewReader(make([]byte, 100))), maxAPI); !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("read %v", err)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	if per := (after.TotalAlloc - before.TotalAlloc) / 10; per > 2*readAhead {
+		t.Fatalf("each claim allocated %d bytes", per)
+	}
 }
