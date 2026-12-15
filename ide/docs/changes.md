@@ -60,6 +60,9 @@ Fixes:
   branch name".
 - An ended session no longer stays listed when several end close
   together.
+- An older answer arriving last no longer wins for a reloaded open
+  file, the git status (which could close diff tabs), usage, or the
+  phone Start's branch suggestion.
 - A JavaScript debug session whose program ends quickly ends with its
   exit code.
 
