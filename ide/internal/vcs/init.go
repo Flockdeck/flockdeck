@@ -3,8 +3,8 @@ package vcs
 import (
 	"context"
 
-	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // Init makes dir, a folder in no repository, a git repository of its own,

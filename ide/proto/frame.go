@@ -30,6 +30,7 @@ import (
 //     opened is closed.
 //   - 10: Session's Writes, the files it changed last and when.
 //   - 11: vcs.commit's Staged, a commit of what is staged of each path.
+//   - 12: vcs.init, a project folder in no repository made one.
 const (
 	Major = 1
 	Minor = 12
