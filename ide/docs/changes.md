@@ -8,6 +8,43 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.21 (15 December 2026)
+
+First screen:
+
+- The reads any role may make go with hello, a round trip sooner
+  (protocol minor 5). On a 100 ms round trip the first screen draws in
+  251 ms instead of 377 ms. From an older host they are asked again, and
+  a Watch connection sends nothing Owner-only early.
+
+Terminals:
+
+- A terminal's output is sent at most once every 16 ms; the first after
+  a quiet spell goes at once.
+- A remote viewer more than 128 KiB behind skips to the latest output:
+  "[Skipped ahead to the latest output]", then the last 16 KiB.
+- A remote first attach replays the last 64 KiB from a line start, after
+  "[Earlier output not loaded]" when there was more.
+- A remote viewer's terminal stream keeps at most 128 KiB in flight.
+- On 1 Mbit at 100 ms, a 5,000-line-a-second build stays 1.7 s behind
+  instead of drifting past 20 s, and a busy terminal is live in 0.6 s
+  instead of 4.9 s.
+
+Finding things:
+
+- Every action with a key is in the command box with its key, by the
+  name its key has.
+- Synonyms find actions, such as "kill" for End session and
+  "preferences" for Settings.
+- Each view's menu for the row in hand is in the command box.
+- Help lists F1 and the desktop app's Go to line key.
+- Buttons with a key show it on hover.
+
+Phone:
+
+- More has All settings, which opens the desktop layout's Settings.
+- A Watch phone's More says what only an Owner device can do.
+
 ## v1.0.20 (15 December 2026)
 
 Security:
