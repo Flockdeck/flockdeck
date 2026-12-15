@@ -904,3 +904,18 @@ test("on the remote page, a Forget that fails keeps the desktop and says why, in
   assert.ok(button(view.root, "Open jim-pc"), "it is still listed");
   assert.ok(button(view.root, "Forget"), "and Forget can be tried again");
 });
+
+test("adding or replacing an API key says which sessions use it", { timeout: 20000 }, async (t) => {
+  const { ClaudeSettings, keyTakesEffect } = await import("../src/settings/claude/ClaudeSettings.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(ClaudeSettings, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Add key"));
+  await settled(() => button(view.root, "Add key").click());
+  assert.match(document.querySelector('[role="dialog"]')!.textContent!, new RegExp(keyTakesEffect.replace(/\./g, "\\.")));
+});
