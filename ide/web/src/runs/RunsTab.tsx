@@ -125,7 +125,7 @@ export function RunsTab() {
         </Banner>
       )}
       {runs.length === 0 ? (
-        <Placeholder>No run configurations yet.</Placeholder>
+        <Placeholder>No run configurations yet. A run configuration is a command to run in the project, such as a build or a server. Add one with New run configuration.</Placeholder>
       ) : (
         <table class="table">
           <thead>

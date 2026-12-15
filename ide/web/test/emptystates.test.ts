@@ -12,6 +12,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { ProblemsView } from "../src/editor/lsp/Problems.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { BranchesDialog } from "../src/gitlog/Branches.tsx";
+import { RunsTab } from "../src/runs/RunsTab.tsx";
 import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 
 async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = {}) {
@@ -257,4 +259,47 @@ test("a folder without git is known by the host's reason, whatever its words, an
     await app.refreshStatus();
     assert.equal(app.state.status === "nogit", nogit, `${reason ?? "no reason"}: ${message}`);
   }
+});
+
+test("sessions filtered to nothing offer Show all sessions, which lists them again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  for (const name of ["Fix login", "Docs", "Tests", "Lint", "Release", "Search"]) host.addSession(p.id, name);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) >= 6);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("label")].some((l) => l.textContent === "Filter sessions"));
+  await type(view.root, "Filter sessions", "nothing like it");
+  await until(() => view.root.querySelector(".tool-body")!.textContent!.includes("No sessions match."));
+  await settled(() => button(view.root, "Show all sessions").click());
+  await until(() => view.root.textContent!.includes("Fix login"));
+});
+
+test("with only main and no remote, Branches says so plainly; filtered to nothing it offers Clear filter", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  host.branches = ["main"];
+  host.remoteBranches = [];
+  host.tags = [];
+  const view = await mount(h(App.Provider, { value: app }, h(BranchesDialog, { close: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("No remote branches."));
+  assert.ok(view.root.textContent!.includes("No tags."));
+  assert.ok(!view.root.textContent!.includes("matches"), "nothing was filtered");
+  await type(view.root, "Filter", "zebra");
+  await until(() => view.root.textContent!.includes("No branch or tag matches."));
+  await settled(() => button(view.root, "Clear filter").click());
+  await until(() => view.root.textContent!.includes("main"));
+  assert.ok(!view.root.textContent!.includes("No branch or tag matches."));
+});
+
+test("with no run configurations, Runs says what one is and how to add one", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("No run configurations yet."));
+  assert.match(view.root.textContent!, /A run configuration is a command to run in the project/);
+  assert.ok(button(view.root, "New run configuration"));
 });

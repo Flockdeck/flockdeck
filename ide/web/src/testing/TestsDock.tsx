@@ -261,7 +261,7 @@ function testsText(refs: readonly TestRef[], more = false): string {
 function History() {
   const app = useApp();
   const { history, historyFailed } = useStore(app.desk.tests.store);
-  if (!history && historyFailed) return <Placeholder>The earlier runs could not be read. Press History again to try again.</Placeholder>;
+  if (!history && historyFailed) return <Placeholder action={{ label: "Try again", run: () => void app.desk.tests.showHistory(true) }}>The earlier runs could not be read.</Placeholder>;
   if (!history) return <Placeholder>Reading earlier runs...</Placeholder>;
   if (history.length === 0) return <Placeholder>No test run has ended yet.</Placeholder>;
   return (
