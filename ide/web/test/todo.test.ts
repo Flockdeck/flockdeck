@@ -110,3 +110,29 @@ test("the view lists the items of the project, the file on screen, or the change
   assert.equal(app.state.todoScope, "project");
   await until(() => view.root.textContent!.includes("2 items in 2 files"));
 });
+
+test("the TODO view narrows a long list by words of the items or their files, and says when none match", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  host.files.get(p.id)!.set("main.go", { text: "// TODO: one\n// FIXME: two\n", version: 1 });
+  host.files.get(p.id)!.set("run.py", { text: "# TODO three\n", version: 1 });
+  app.showDock("todo");
+  const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("3 items in 2 files"));
+  const filter = (value: string) =>
+    settled(() => {
+      const f = [...view.root.querySelectorAll<HTMLInputElement>("input")].find((i) => i.getAttribute("aria-label") === "Filter TODO items" || i.labels?.[0]?.textContent === "Filter TODO items")!;
+      f.value = value;
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await filter("fixme");
+  assert.match(view.root.textContent!, /1 item in 1 file/);
+  await filter("run.py");
+  assert.match(view.root.textContent!, /1 item in 1 file/);
+  assert.match(view.root.textContent!, /three/);
+  await filter("nothing like it");
+  assert.match(view.root.textContent!, /No TODO items match the filter\./);
+  await settled(() => button(view.root, "Clear filter").click());
+  assert.match(view.root.textContent!, /3 items in 2 files/);
+});
