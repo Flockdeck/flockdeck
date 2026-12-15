@@ -125,7 +125,7 @@ function SendNow({ node, unread }: { node: Node; unread: number }) {
  * the message once the session waits at its prompt, after anything queued.
  * Its reply is in its session, and an answer it returns comes back here.
  */
-function MessageBox({ node }: { node: Node }) {
+export function MessageBox({ node }: { node: Node }) {
   const app = useApp();
   const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
   const [text, setText] = useState("");
