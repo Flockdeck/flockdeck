@@ -11,7 +11,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -531,6 +531,9 @@ test("the remote page with no link says what it is for, how to pair from Setting
   const bad = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks("pair=broken") }));
   t.after(() => bad.unmount());
   await until(() => bad.root.textContent!.includes("That pairing link is incomplete"));
+  // It says what to do: copy all of it, or make a new one.
+  assert.ok(bad.root.textContent!.includes(incompleteLinkText));
+  assert.match(incompleteLinkText, /Copy all of it, or make a new one on your desktop with Pair a device\.$/);
   assert.equal(bad.root.querySelector<HTMLDetailsElement>("details.remote-other")!.open, true, "a bad link opens the other ways");
 
   const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined) }));
