@@ -203,13 +203,17 @@ test("a session's state changing redraws its own row of 40, and not the stripe, 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const list = Array.from({ length: 40 }, (_, i) => host.addSession(p.id, `s${i}`, { state: "idle" }));
+  // The first git reads answer late, as on a loaded machine: what they draw
+  // is drawn before the counting starts.
+  for (const m of ["vcs.status", "vcs.repos"]) host.took.set(m, 300);
   const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
   t.after(() => view.unmount());
   app.showTool("sessions", false);
-  await until(() => view.root.querySelectorAll(".session-row").length === 40);
+  await until(() => view.root.querySelectorAll(".session-row").length === 40 && app.state.status !== undefined && app.state.repos !== undefined);
+  await settled();
   const flip = async (n: number) => {
     for (let i = 0; i < n; i++) {
       host.setSession(list[i]!.id, { state: i % 2 ? "idle" : "working" });
