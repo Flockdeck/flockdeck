@@ -54,27 +54,16 @@ export function queuedLost(list: readonly Pick<Session, "name" | "queued">[]): s
 }
 
 export function end(app: Controller, s: Session): void {
-  if (s.state === "exited")
-    return app.store.set({
-      dialog: {
-        kind: "confirm",
-        title: `Remove "${s.name}" from the list?`,
-        text: "Claude has exited. Its conversation can be resumed from Earlier.",
-        action: "Remove",
-        busy: "Removing...",
-        run: async () => {
-          await app.transport.call("sessions.end", { id: s.id });
-        },
-      },
-    });
+  // One whose Claude has exited has no process: it only leaves the list.
+  const gone = s.state === "exited";
   app.store.set({
     dialog: {
       kind: "confirm",
-      title: `End "${s.name}"?`,
-      text: `The process stops and a running turn is lost. Its conversation can be resumed from Earlier.${queuedLost([s])}`,
-      action: "End session",
+      title: gone ? `Remove "${s.name}" from the list?` : `End "${s.name}"?`,
+      text: `${gone ? "Claude has exited." : "The process stops and a running turn is lost."} Its conversation can be resumed from Earlier.${queuedLost([s])}`,
+      action: gone ? "Remove" : "End session",
       busy: "Ending...",
-      danger: true,
+      danger: !gone,
       run: async () => {
         await app.transport.call("sessions.end", { id: s.id });
       },
