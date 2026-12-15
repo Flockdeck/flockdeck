@@ -16,6 +16,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { mount, settled, until, window } from "./dom.ts";
+import { parsedView } from "./parsed.ts";
 
 async function open(t: { after(f: () => unknown): void }, files: Record<string, string>, path: string) {
   const host = new FakeHost();
@@ -233,7 +234,7 @@ test("Ctrl+Alt+Shift+T lists only the server's refactorings of the selection, an
 
 test("the breadcrumb names the function the cursor is in, and a click on it goes to its name", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "class A {\n  run() {\n    one;\n  }\n}\n" }, "a.ts");
-  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  const editor = parsedView(EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!);
   await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from + 4 } }));
   const crumbs = [...view.root.querySelectorAll<HTMLButtonElement>(".crumbs button")];
   assert.deepEqual(crumbs.map((b) => b.textContent), ["A", "run"]);

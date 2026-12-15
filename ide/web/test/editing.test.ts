@@ -3,7 +3,7 @@ import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { codeFolding, ensureSyntaxTree, foldable, foldedRanges } from "@codemirror/language";
+import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
 import { indentUnit } from "@codemirror/language";
 import { redo, undo, history } from "@codemirror/commands";
@@ -19,6 +19,7 @@ import { growing } from "../src/editor/grow.ts";
 import { toggledCase } from "../src/editor/textops.ts";
 import { headersAt } from "../src/editor/sticky.ts";
 import { settled } from "./dom.ts";
+import { parsed, parsedView } from "./parsed.ts";
 
 function editor(t: { after(f: () => void): void }, doc: string, head = 0, more: Extension = []) {
   const state = EditorState.create({
@@ -28,7 +29,7 @@ function editor(t: { after(f: () => void): void }, doc: string, head = 0, more: 
   });
   const view = new EditorView({ state, parent: document.body });
   t.after(() => view.destroy());
-  return view;
+  return parsedView(view);
 }
 
 const press = (view: EditorView, code: string, mods: Partial<KeyboardEventInit> & { altGraph?: boolean } = {}) => {
@@ -234,7 +235,7 @@ test("Ctrl+Shift+U puts the word or the selection in upper case, and back in low
 
 test("on a Mac, Ctrl+Shift+J joins lines and Cmd+Option+/ comments a block", (t) => {
   const state = EditorState.create({ doc: "a\nb", extensions: [javascript(), editorKeys(editorCommands, true)] });
-  const view = new EditorView({ state, parent: document.body });
+  const view = parsedView(new EditorView({ state, parent: document.body }));
   t.after(() => view.destroy());
   press(view, "KeyJ", { ctrlKey: true, shiftKey: true });
   assert.equal(view.state.sliceDoc(), "a b");
@@ -296,9 +297,7 @@ test("with a language server, extend selection takes the server's pieces, and th
 
 test("the sticky lines are the first lines of the blocks still open at the top, innermost kept", () => {
   const doc = ["class A {", "  m() {", "    if (x) {", "      a();", "    }", "    b();", "  }", "}"].join("\n");
-  const state = EditorState.create({ doc, extensions: [javascript()] });
-  // The parser stops when its time is up; a slow run would leave blocks out.
-  ensureSyntaxTree(state, state.doc.length, 5000);
+  const state = parsed(EditorState.create({ doc, extensions: [javascript()] }));
   assert.deepEqual(headersAt(state, 4), [1, 2, 3]);
   assert.deepEqual(headersAt(state, 6), [1, 2], "the if block has closed");
   assert.deepEqual(headersAt(state, 4, 2), [2, 3]);
