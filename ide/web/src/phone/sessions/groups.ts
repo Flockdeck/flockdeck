@@ -2,7 +2,7 @@
 import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
 import { filterOf, pinnedFirst } from "../../sessions/order.ts";
 import { mayBeStuck, stateLine } from "../../sessions/row.ts";
-import { totalCost } from "../../usage/model.ts";
+import { totalCost } from "../../usage/total.ts";
 
 export interface Group {
   title: "Needs you" | "Working" | "Idle";
