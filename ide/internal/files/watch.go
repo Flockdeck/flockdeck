@@ -81,11 +81,15 @@ type Watcher struct {
 	polling sync.Mutex
 	mu      sync.Mutex
 	trees   map[proto.CheckoutParams]*watched
+
+	// now and after are Run's clock; a test gives it its own.
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
 }
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, now: time.Now, after: time.After}
 }
 
 // Watch starts watching a checkout's top folder for a client, until held
@@ -393,11 +397,11 @@ func (w *Watcher) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-w.after(wait):
 		}
-		start := time.Now()
+		start := w.now()
 		w.Poll()
-		wait = p.next(time.Since(start))
+		wait = p.next(w.now().Sub(start))
 	}
 }
 
