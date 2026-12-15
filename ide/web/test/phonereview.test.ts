@@ -181,6 +181,33 @@ test("an answer typed on a card, and a reason for denying, are still there after
   assert.equal(storage.getItem(draftKey(again.app.machine, "reason.p1")), "not now", "the other card's is kept");
 });
 
+test("own words typed for one of several questions are still there after the page is loaded again", { timeout: 20000 }, async (t) => {
+  const storage = memoryStorage();
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [
+    { question: "Which colour?", multiSelect: false, options: [{ label: "Red", description: "" }] },
+    { question: "Which size?", multiSelect: false, options: [{ label: "S", description: "" }] },
+  ];
+  host.requests.push({ id: "q2", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const load = async () => {
+    const app = new Controller(createClient(host.connect), storage);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && app.state.requests.length === 1);
+    const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+    t.after(() => view.unmount());
+    await until(() => view.root.querySelectorAll(".req-questions textarea").length === 2);
+    return { app, view, fields: () => [...view.root.querySelectorAll<HTMLTextAreaElement>(".req-questions textarea")] };
+  };
+  const before = await load();
+  await typeInto(before.fields()[1]!, "Medium, please");
+  before.view.unmount();
+  const again = await load();
+  assert.deepEqual(again.fields().map((f) => f.value), ["", "Medium, please"]);
+  assert.match(storage.getItem(draftKey(again.app.machine, "answers.q2"))!, /"Which size\?":"Medium, please"/);
+});
+
 test("what is typed to Claude on the phone is still there after the page is loaded again, until it is sent", { timeout: 20000 }, async (t) => {
   const storage = memoryStorage();
   const before = await controls(t, storage);

@@ -109,9 +109,11 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   // that reloads the page after a long sleep, or for an update, keeps them.
   const [reason, setReason] = useDraft(app.storage, draftKey(app.machine, `reason.${r.id}`));
   const [own, setOwn] = useDraft(app.storage, draftKey(app.machine, `answer.${r.id}`));
+  // Several questions' own words, by question, in one draft of the request.
+  const [ownEach, setOwnEach] = useDraft(app.storage, draftKey(app.machine, `answers.${r.id}`));
   // Answered, here or elsewhere, a request's drafts are done with.
   useEffect(() => {
-    if (r.outcome !== "open") (setReason(""), setOwn(""));
+    if (r.outcome !== "open") (setReason(""), setOwn(""), setOwnEach(""));
   }, [r.outcome]);
   const sending = useAction();
   const { busy, error } = sending;
@@ -170,6 +172,8 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
           )}
           {c.questions && (
             <QuestionsForm
+              own={ownOf(ownEach)}
+              setOwn={(each) => setOwnEach(Object.values(each).some((v) => v) ? JSON.stringify(each) : "")}
               questions={c.questions}
               held={held}
               off={off ?? whyHostCannot(app, "answers")}
@@ -231,9 +235,28 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
  * single-select takes one choice or your own words, a multi-select any of
  * its choices. Send waits for every question.
  */
-function QuestionsForm(p: { questions: Asked[]; held: string | undefined; off: string | undefined; send: (answers: Record<string, string>) => void }) {
+/** The own words of a draft of several answers; none from one that is not an object of strings. */
+function ownOf(draft: string): Record<string, string> {
+  try {
+    const v = JSON.parse(draft || "{}") as unknown;
+    return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === "string")) : {};
+  } catch {
+    return {};
+  }
+}
+
+function QuestionsForm(p: {
+  questions: Asked[];
+  held: string | undefined;
+  off: string | undefined;
+  send: (answers: Record<string, string>) => void;
+  /** The own words typed for each question, by its key, kept as a draft. */
+  own: Record<string, string>;
+  setOwn: (own: Record<string, string>) => void;
+}) {
   const [picks, setPicks] = useState<Record<string, string[]>>({});
-  const [own, setOwn] = useState<Record<string, string>>({});
+  const own = p.own;
+  const setOwn = (f: (x: Record<string, string>) => Record<string, string>) => p.setOwn(f(own));
   const answerOf = (q: Asked) => (q.multi ? q.choices.filter((c) => picks[q.key]?.includes(c.value)).map((c) => c.value).join(multiSep) : own[q.key]?.trim() || picks[q.key]?.[0] || "");
   const left = p.questions.filter((q) => !answerOf(q)).length;
   const pick = (q: Asked, value: string, on: boolean) =>
