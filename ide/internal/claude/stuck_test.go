@@ -209,3 +209,33 @@ func TestTheMarkGoesAtTheFirstSignOfLife(t *testing.T) {
 		})
 	}
 }
+
+// A computer that sleeps does not mark its sessions on waking, nor have a
+// phone told of one marked before: Windows counts the sleep between two
+// checks, and nothing ran in it. The quiet before the sleep still counts.
+func TestSleepDoesNotMarkASessionStuck(t *testing.T) {
+	f := newStuck(t)
+	f.pass(stuckQuiet + stuckCheck) // quiet, and its processes watched
+	f.mu.Lock()
+	f.now = f.now.Add(8 * time.Hour)
+	f.mu.Unlock()
+	f.checkStuck()
+	if got := f.session(t); got.StuckSince != "" {
+		t.Fatalf("marked on waking: %q", got.StuckSince)
+	}
+	f.pass(stuckIdleFor)
+	if f.session(t).StuckSince == "" {
+		t.Fatal("not marked once it stayed idle after waking")
+	}
+	f.pass(stuckCheck)
+	if f.session(t).StuckLong {
+		t.Fatal("long at once")
+	}
+	f.mu.Lock()
+	f.now = f.now.Add(8 * time.Hour)
+	f.mu.Unlock()
+	f.checkStuck()
+	if f.session(t).StuckLong {
+		t.Fatal("a phone was told on waking of a session marked a moment before the sleep")
+	}
+}

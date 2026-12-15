@@ -683,6 +683,7 @@ func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*histor
 	return history.Open(history.Options{
 		Store: store, Source: history.Checkouts{}, Now: time.Now, Log: logger,
 		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
+		Seen:    filepath.Join(dir, "history", "past-age.json"),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()
 			if err != nil {

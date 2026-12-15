@@ -12,6 +12,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 )
 
 func TestWorktreesAreRemovedOnlyCleanAndMerged(t *testing.T) {
@@ -550,17 +551,25 @@ func TestOnlyATreeFlockdeckMadeIsDiscarded(t *testing.T) {
 	}
 }
 
-// The ref of a discarded tree goes once it is older than DiscardedKeep; a
-// newer one, and a ref of another name, stay.
+// The ref of a discarded tree goes once it is older than DiscardedKeep, and
+// a prune expiry.Confirm before found it so too; a newer one, and a ref of
+// another name, stay.
 func TestTheRefsOfDiscardedTreesGoAfterAMonth(t *testing.T) {
 	t.Parallel()
 	work, _ := repos(t)
 	now := time.Now()
-	old := discardedRef("old tree", now.Add(-DiscardedKeep-time.Hour))
+	old := discardedRef("old tree", now.Add(-DiscardedKeep-expiry.Confirm-time.Hour))
 	recent := discardedRef("recent", now.Add(-time.Hour))
 	other := DiscardedRefs + "by-hand"
 	for _, r := range []string{old, recent, other} {
 		git(t, work, "update-ref", r, "HEAD")
+	}
+	all := git(t, work, "for-each-ref", "--format=%(refname)", DiscardedRefs)
+	if err := PruneDiscarded(ctx, work, now.Add(-expiry.Confirm)); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "for-each-ref", "--format=%(refname)", DiscardedRefs); got != all {
+		t.Fatalf("the first prune to find it old took %q", got)
 	}
 	if err := PruneDiscarded(ctx, work, now); err != nil {
 		t.Fatal(err)
@@ -671,5 +680,24 @@ func TestAFolderRemovedWhoseBranchStaysIsStillReported(t *testing.T) {
 	}
 	if len(audit) != 0 {
 		t.Fatalf("audited %v", audit)
+	}
+}
+
+// A clock set a month forward, and back before the next start, deletes no
+// discarded tree's ref: each holds the only copy of that tree's work.
+func TestAClockSetForwardDeletesNoDiscardedWork(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	now := time.Now()
+	ref := discardedRef("tree", now.Add(-time.Hour))
+	git(t, work, "update-ref", ref, "HEAD")
+	jumped := now.AddDate(0, 2, 0)
+	for _, at := range []time.Time{jumped, jumped.Add(time.Hour), now, now.Add(expiry.Confirm)} {
+		if err := PruneDiscarded(ctx, work, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := git(t, work, "for-each-ref", "--format=%(refname)", DiscardedRefs); got != ref {
+		t.Fatalf("refs left: %q", got)
 	}
 }

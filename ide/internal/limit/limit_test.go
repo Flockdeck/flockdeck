@@ -137,3 +137,24 @@ func TestARestoredLimitLastsUntilItsReset(t *testing.T) {
 		t.Errorf("after a turn that ended well: %+v", got)
 	}
 }
+
+// A limit ends within recheck of the computer waking past its reset time: the
+// timer counts only the time the host ran, so it cannot wait for the reset.
+func TestALimitEndsSoonAfterWakingPastItsReset(t *testing.T) {
+	tr, c := newTracker()
+	resets := c.now.Add(3 * time.Hour)
+	tr.Windows([]proto.UsageWindow{{Name: "five_hour", Percent: 100, ResetsAt: resets.Unix()}})
+	if wait := c.at.Sub(c.now); wait > recheck {
+		t.Fatalf("the timer waits %s", wait)
+	}
+	// The computer slept for eight hours; the timer fires a recheck after
+	// waking, still before its reset time had it counted the sleep.
+	c.now = c.now.Add(8 * time.Hour)
+	c.passTo(c.now.Add(recheck))
+	if l := tr.State(); l.Limited {
+		t.Fatalf("still limited after waking past the reset: %+v", l)
+	}
+	if len(c.calls) != 2 || c.calls[1].Limited {
+		t.Errorf("told %+v", c.calls)
+	}
+}
