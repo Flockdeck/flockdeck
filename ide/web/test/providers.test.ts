@@ -250,3 +250,17 @@ test("every view shows the one provider list, read once, and a change made in an
   await until(() => view.root.textContent!.includes("http://127.0.0.1:8080"));
   assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
 });
+
+test("the Ollama form says the model is a name from Ollama's library to download once saved, and that context costs GPU memory", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await type(field<HTMLSelectElement>(view.root, "Add"), "ollama");
+  await settled(() => button(view.root, "Add provider...").click());
+  await until(() => !!document.querySelector("dialog, .dialog"));
+  const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
+  assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
+  assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
+});
