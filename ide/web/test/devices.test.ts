@@ -295,3 +295,18 @@ test("with remote access off, Devices says so with the way to Remote and account
   assert.equal(app.state.settingsPage, "remote");
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
 });
+
+test("a device notice is read out from a region on the page before it", async (t) => {
+  const host = new FakeHost();
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesButton, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const region = view.root.querySelector('[role="status"]')!;
+  assert.equal(region.textContent, "", "an empty region waits");
+  await settled(() => host.emailDevice("Pixel"));
+  await until(() => region.textContent === "Pixel was added by email.", 5000);
+  assert.ok(region.isConnected);
+});
