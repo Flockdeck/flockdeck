@@ -17,7 +17,7 @@ import { cherryPick, newBranch, resetTo, revertCommit, undoLastCommit } from "./
 import { rebaseRange } from "./rebaseplan.ts";
 import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
-import { byline, logHeading, shortId } from "./model.ts";
+import { byline, logHeading, mergeMark, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -195,6 +195,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
                 </span>
               ))}
               <span class="list-line">
+                {mergeMark(c)}
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
               </span>
             </div>

@@ -137,6 +137,18 @@ test("a commit a session made says so by its author, and one no session is known
   assert.match(shown.root.querySelector(".crumbs")?.textContent ?? "", /^Ada by Figs, /);
 });
 
+test("a merge commit says it is one in the log, and one commit does not", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.commits = [{ ...commit(3), parents: [commit(2).id, "f".repeat(40)] }, commit(2)];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const lines = [...log.root.querySelectorAll(".list-line")].map((l) => l.textContent ?? "");
+  assert.match(lines[0]!, /^Merge of 2 branches · Ada, /);
+  assert.match(lines[1]!, /^Ada, /);
+});
+
 /** The branch picker, once the branch names have arrived. */
 async function picker(root: HTMLElement): Promise<HTMLSelectElement> {
   for (let i = 0; i < 50 && !root.querySelector(".gitlog-branch select"); i++) await settled();
