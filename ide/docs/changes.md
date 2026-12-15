@@ -51,6 +51,8 @@ Fixes:
 - Ending a session says a queued prompt is not sent.
 - A branch name check git did not answer no longer reads as "not a
   branch name".
+- An ended session no longer stays listed when several end close
+  together.
 - A JavaScript debug session whose program ends quickly ends with its
   exit code.
 
