@@ -34,10 +34,24 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
   assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
+  // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
+  assert.match(missing.text, /If it is still not found, restart Flockdeck so that it reads the new PATH\.$/);
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
   assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
+});
+
+test("a Claude Code too old to run is said before New session, with claude update, signed in or not", () => {
+  for (const signedIn of [true, false]) {
+    const old = claudeBlocker({ installed: true, version: "2.1.100", signedIn, needs: "2.1.269" }, "box")!;
+    assert.equal(old?.kind, "update", `signed in: ${signedIn}`);
+    assert.equal(old.title, "Claude Code 2.1.100 is too old on box");
+    assert.equal(old.text, "Flockdeck needs 2.1.269 or later. Run claude update in a terminal on box, then choose Check again.");
+  }
+  assert.equal(statusText({ installed: true, version: "2.1.100", signedIn: true, needs: "2.1.269" }), "2.1.100, too old: needs 2.1.269, signed in");
+  // On another provider it still runs Claude Code, so it still has to be new enough.
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.100", needs: "2.1.269" }, "box", true, "Local")?.kind, "update");
 });
 
 test("any key Claude Code signs in with counts as signed in, a project's key only for that project", { timeout: 20000 }, async (t) => {

@@ -1,5 +1,5 @@
-// What stops a session starting on the host: Claude Code not installed, or not
-// signed in. The doctor's Claude check says the same, with the same fixes.
+// What stops a session starting on the host: Claude Code not installed, too
+// old, or not signed in. The doctor's Claude check says the same, with the same fixes.
 import type { ClaudeStatus } from "../../../proto/ts/proto.ts";
 import { signInCommand } from "../app/controller.ts";
 import { setupURL } from "../sessions/model.ts";
@@ -8,7 +8,7 @@ import { setupURL } from "../sessions/model.ts";
 export const signedOut = (s: ClaudeStatus): boolean => s.signedIn === false && !s.apiKey;
 
 export interface ClaudeBlocker {
-  kind: "install" | "signin";
+  kind: "install" | "update" | "signin";
   title: string;
   text: string;
 }
@@ -25,7 +25,14 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
     return {
       kind: "install",
       title: `Claude Code isn't installed on ${machine}`,
-      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again.`,
+      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again. If it is still not found, restart Flockdeck so that it reads the new PATH.`,
+    };
+  // Every provider runs Claude Code, so it has to be new enough for all of them.
+  if (s.needs)
+    return {
+      kind: "update",
+      title: `Claude Code ${s.version} is too old on ${machine}`,
+      text: `Flockdeck needs ${s.needs} or later. Run claude update in a terminal on ${machine}, then choose Check again.`,
     };
   if (signedOut(s) && !provider)
     return {
