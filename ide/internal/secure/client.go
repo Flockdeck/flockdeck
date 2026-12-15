@@ -19,6 +19,18 @@ type statusMsg struct {
 	Role   wire.Role `json:"role,omitempty"`
 }
 
+// role is the role a ready status grants, ErrPending for a device not yet
+// verified, and an error for anything else.
+func (st statusMsg) role() (wire.Role, error) {
+	switch {
+	case st.Status == statusPending && st.Role == "":
+		return "", ErrPending
+	case st.Status == statusReady && (st.Role == wire.RoleOwner || st.Role == wire.RoleWatch):
+		return st.Role, nil
+	}
+	return "", fmt.Errorf("%w: unknown status", ErrRecord)
+}
+
 const (
 	statusReady   = "ready"
 	statusPending = "pending"
@@ -51,12 +63,9 @@ func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timi
 	if err := readJSON(s.tc, &st); err != nil {
 		return nil, "", deviceError(ctx, err)
 	}
-	switch {
-	case st.Status == statusPending && st.Role == "":
-		return nil, "", ErrPending
-	case st.Status == statusReady && (st.Role == wire.RoleOwner || st.Role == wire.RoleWatch):
-	default:
-		return nil, "", fmt.Errorf("%w: unknown status", ErrRecord)
+	role, err := st.role()
+	if err != nil {
+		return nil, "", err
 	}
 	if !stop() {
 		return nil, "", ctx.Err()
@@ -66,7 +75,7 @@ func Dial(ctx context.Context, raw net.Conn, id *Identity, host PublicKeys, timi
 	c.dueBytes = timing.ReplaceBytes
 	c.mu.Unlock()
 	c.after(timing.ReplaceAge, c.askReplace)
-	return c, st.Role, nil
+	return c, role, nil
 }
 
 // DialPair opens flockdeck-pair/1 and checks the host against the link's

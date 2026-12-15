@@ -107,15 +107,22 @@ func (s *session) send(role string, signer Signer) error {
 // verified with. pinned is that key on a paired connection and unused on a
 // pairing one.
 func (s *session) receive(role string, pinned []byte) ([]byte, error) {
+	return readBinding(s.tc, s.alpn == ALPNPair, pinned, s.message(role))
+}
+
+// readBinding reads a peer's binding record and verifies its signature over
+// message: with the key the record carries on a pairing connection, else with
+// pinned.
+func readBinding(r io.Reader, pairing bool, pinned, message []byte) ([]byte, error) {
 	var m bindingMsg
-	if err := readJSON(s.tc, &m); err != nil {
+	if err := readJSON(r, &m); err != nil {
 		if errors.Is(err, ErrRecord) {
 			err = fmt.Errorf("%w: %w", errBinding, err)
 		}
 		return nil, err
 	}
 	key := pinned
-	if s.alpn == ALPNPair {
+	if pairing {
 		if m.Ed25519 == nil {
 			return nil, fmt.Errorf("%w: no key", errBinding)
 		}
@@ -127,7 +134,7 @@ func (s *session) receive(role string, pinned []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: it carries a key", errBinding)
 	}
 	sig, err := b64.DecodeString(m.Sig)
-	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, s.message(role), sig) {
+	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, message, sig) {
 		return nil, fmt.Errorf("%w: wrong signature", errBinding)
 	}
 	return key, nil
