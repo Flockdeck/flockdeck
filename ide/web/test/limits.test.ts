@@ -2,6 +2,7 @@ import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
+import { HostError } from "../src/net/transport.ts";
 import type { Provider } from "../../proto/ts/proto.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -213,4 +214,23 @@ test("a move a computer short of memory refuses asks, and Start anyway moves it"
   await settled(() => asked.run());
   assert.deepEqual(host.calls.filter((c) => c.method === "sessions.moveTo").at(-1)!.params, { id: s.id, provider: "loc", startAnyway: true });
   await until(() => host.sessions[0]!.provider === "loc");
+});
+
+test("a move refused because Ollama is not installed links to where to get it", async (t) => {
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  const said = "Ollama is not installed on this computer. Get it from ollama.com, then move the session again.";
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = (async (method: string, params: unknown) => {
+    if (method === "sessions.moveTo") throw new HostError("unavailable", said);
+    return call(method as never, params as never);
+  }) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await settled(() => button(view.root, "Continue on Local").click());
+  await until(() => !!view.root.querySelector(".field-error"));
+  const error = view.root.querySelector(".field-error")!;
+  assert.equal(error.textContent, said.replace(/\.$/, ""), "the words are as the host said them");
+  const link = error.querySelector("a")!;
+  assert.deepEqual([link.textContent, link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")], ["ollama.com", "https://ollama.com", "_blank", "noreferrer"]);
 });

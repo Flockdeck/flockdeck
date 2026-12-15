@@ -16,6 +16,7 @@ import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";
 import { needsDownload } from "../providers/setup.ts";
 import { startOrAsk } from "../sessions/memory.ts";
+import { SiteLinks } from "../app/sitelinks.tsx";
 
 export function LimitChoice(p: LimitNoticeProps) {
   const app = useApp();
@@ -74,7 +75,11 @@ export function LimitChoice(p: LimitNoticeProps) {
           Wait
         </Button>
       </div>
-      {moving.error && <ErrorText>{moving.error}</ErrorText>}
+      {moving.error && (
+        <ErrorText>
+          <SiteLinks text={moving.error} />
+        </ErrorText>
+      )}
     </Banner>
   );
 }
