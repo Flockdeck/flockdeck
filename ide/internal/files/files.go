@@ -182,6 +182,13 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 	return done, nil
 }
 
+// InDir says whether path is dir or inside it, by name only: nothing on disk is
+// looked at. On Windows the names are compared without regard to case.
+func InDir(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // Inside is the absolute path to relative to the checkout at base; the result
 // leads outside when it is not under it. A checkout opened through a link or
 // junction, or by a short name, is found by its folder as well as its name: a

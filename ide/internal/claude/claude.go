@@ -499,21 +499,15 @@ func (m *Manager) QuietIn(dir string) bool {
 // in says whether session s runs in dir or under it, or in a worktree set
 // that holds it.
 func (m *Manager) in(dir string, s proto.Session) bool {
-	if within(dir, s.Checkout) {
+	if files.InDir(dir, s.Checkout) {
 		return true
 	}
 	// A session in a worktree set runs in each of its worktrees.
-	if !within(s.Checkout, dir) {
+	if !files.InDir(s.Checkout, dir) {
 		return false
 	}
 	root, err := m.home(s.ProjectID)
 	return err == nil && files.SetMembers(root, s.Checkout) != nil
-}
-
-// within says whether path is dir or inside it.
-func within(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && filepath.IsLocal(rel)
 }
 
 const maxName = 60
