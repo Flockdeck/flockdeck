@@ -399,3 +399,20 @@ test("a Watch device's phone team has no message box and no End", { timeout: 200
   assert.equal(view.root.querySelector(".team-message"), null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "End session..."));
 });
+
+test("on the phone a screen reader hears who started each helper, which the eye reads from the indent", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === name);
+  await until(() => !!row("api"));
+  assert.equal(row("api")!.querySelector(".sr")?.textContent, "started by Lead");
+  assert.equal(row("Lead")!.querySelector(".sr"), null, "the session at the top was started by no one");
+});
