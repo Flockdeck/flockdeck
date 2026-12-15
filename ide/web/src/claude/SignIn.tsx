@@ -31,8 +31,9 @@ export function SignInHelp() {
   const done = () =>
     void checking.run(async () => {
       const s = await app.checkClaude(true);
+      // Only the sign-in is this tab's to finish; anything else shows where it opens.
       const b = claudeBlocker(s, app.machine);
-      if (b) return setLeft(`${b.title}. Finish the steps in the terminal, then press Done again.`);
+      if (b?.kind === "signin") return setLeft(`${b.title}. Finish the steps in the terminal, then press Done again.`);
       app.close("signin");
       app.close("signinHelp");
       app.open({ kind: "projects" });

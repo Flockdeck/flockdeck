@@ -296,6 +296,7 @@ export interface ClaudeStatus {
   signedIn?: boolean;
   apiKey?: boolean;
   provider?: string;
+  needs?: string;
 }
 
 export interface ClaudeStatusParams {

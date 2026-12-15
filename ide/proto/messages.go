@@ -1588,6 +1588,9 @@ type ClaudeStatus struct {
 	// Provider is the name of the provider the project's sessions start on,
 	// when it is not Anthropic: they need no Anthropic sign-in.
 	Provider string `json:"provider,omitempty"`
+	// Needs is the oldest Claude Code Flockdeck runs, set only when the
+	// installed one is older: sessions are refused until it is updated.
+	Needs string `json:"needs,omitempty"`
 }
 
 // ClaudeStatusParams names the project a status is for, whose saved keys

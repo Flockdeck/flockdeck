@@ -42,6 +42,18 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.match(claudeBlocker({ installed: true, signedIn: false }, "box", false)!.text, /Sign in from Flockdeck on the computer/);
 });
 
+test("a Claude Code too old to run is said before New session, with claude update, signed in or not", () => {
+  for (const signedIn of [true, false]) {
+    const old = claudeBlocker({ installed: true, version: "2.1.100", signedIn, needs: "2.1.269" }, "box")!;
+    assert.equal(old?.kind, "update", `signed in: ${signedIn}`);
+    assert.equal(old.title, "Claude Code 2.1.100 is too old on box");
+    assert.equal(old.text, "Flockdeck needs 2.1.269 or later. Run claude update in a terminal on box, then choose Check again.");
+  }
+  assert.equal(statusText({ installed: true, version: "2.1.100", signedIn: true, needs: "2.1.269" }), "2.1.100, too old: needs 2.1.269, signed in");
+  // On another provider it still runs Claude Code, so it still has to be new enough.
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.100", needs: "2.1.269" }, "box", true, "Local")?.kind, "update");
+});
+
 test("any key Claude Code signs in with counts as signed in, a project's key only for that project", { timeout: 20000 }, async (t) => {
   assert.equal(claudeBlocker({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }, "box"), undefined);
   assert.equal(statusText({ installed: true, version: "2.1.300", signedIn: false, apiKey: true }), "2.1.300, an API key is set");

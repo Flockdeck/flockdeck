@@ -73,6 +73,16 @@ func readVersion(ctx context.Context, exe string) (string, error) {
 // the restart.
 var NotFoundFix = fmt.Sprintf("Install Claude Code from %s. If Flockdeck still does not find it, restart Flockdeck so that it reads the new PATH.", SetupURL)
 
+// numberOf is the version number `claude --version` printed, without the
+// " (Claude Code)" after it.
+func numberOf(version string) string {
+	n, _, _ := strings.Cut(strings.TrimSpace(version), " ")
+	return n
+}
+
+// UpdateFix is the way past a Claude Code too old to run.
+const UpdateFix = "Run claude update in a terminal, then try again."
+
 // findProgram is the program name names, found on PATH. For claude, the
 // default, the native installer's folder ~/.local/bin is looked in too: a
 // host started before the install does not have it on its PATH.
@@ -120,7 +130,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
 	}
 	if !atLeast(version, minVersion) {
-		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %s or later is needed", shorten(version), MinVersion)
+		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %s or later is needed. %s", shorten(numberOf(version)), MinVersion, UpdateFix)
 	}
 	m.version.exe, m.version.stamp, m.version.version = exe, stamp, version
 	return exe, nil
