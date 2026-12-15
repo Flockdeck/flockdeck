@@ -218,7 +218,7 @@ function FindInTerminal({ focus }: { focus: boolean }) {
         }}
       />
       <span class="muted" aria-live="polite">
-        {matchText(query, count)}
+        {matchText(query, count, app.state.settings.terminal.scrollback)}
       </span>
     </div>
   );
