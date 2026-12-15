@@ -30,11 +30,11 @@ func ApplyThreeWay(dir, patch string, paths []string, args ...string) (conflicts
 	if err != nil {
 		return nil, nil, err
 	}
-	scratch, err := os.MkdirTemp("", scratchPrefix)
+	scratch, err := makeTemp(scratchPrefix)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer os.RemoveAll(scratch)
+	defer dropTemp(scratch)
 	index := filepath.Join(scratch, "index")
 	// A copy of the checkout's index, which records each file's state on
 	// disk: git reads no file but those the patch names, and one it names

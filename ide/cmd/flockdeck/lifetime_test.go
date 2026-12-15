@@ -29,7 +29,12 @@ func TestSessionsThatStartAndEndLeaveNothingRunning(t *testing.T) {
 		var s proto.Session
 		c.call(t, "sessions.start", proto.SessionStartParams{CheckoutParams: at, Cols: 100, Rows: 30}, &s)
 		c.call(t, "term.attach", proto.IDParams{ID: s.TermID}, nil)
-		time.Sleep(100 * time.Millisecond) // some output
+		// Some output: the session's only stream is its terminal's.
+		for had, end := c.data.Load(), time.Now().Add(30*time.Second); c.data.Load() == had; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("no output came from the session's terminal")
+			}
+		}
 		c.call(t, "sessions.end", proto.IDParams{ID: s.ID}, nil)
 	}
 	settled := func(before int) int {
@@ -43,8 +48,7 @@ func TestSessionsThatStartAndEndLeaveNothingRunning(t *testing.T) {
 	for range 5 {
 		session()
 	}
-	time.Sleep(3 * time.Second)
-	before := runtime.NumGoroutine()
+	before := settledHost(t, 0).goroutines
 	for range 20 {
 		session()
 	}

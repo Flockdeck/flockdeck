@@ -19,20 +19,23 @@ on:
     workflows: ["PR review"]
     types: [completed]
 
+# Each job is given only what it needs: post alone writes to the PR.
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   check-permission:
     if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       trusted: ${{ steps.check.outputs.trusted }}
     steps:
       - name: Check the PR author's repo permission
         id: check
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             // The PR's author, not the run's actor, who may be someone else
@@ -79,6 +82,7 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && needs.check-permission.outputs.trusted != 'true'
     environment: pr-review-external
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - run: echo "approved to post a review"
 
@@ -86,6 +90,9 @@ jobs:
     needs: [check-permission, gate]
     if: always() && github.event.workflow_run.conclusion == 'success' && (needs.gate.result == 'success' || (needs.gate.result == 'skipped' && needs.check-permission.outputs.trusted == 'true'))
     uses: Flockdeck/flockdeck/.github/workflows/reusable-pr-review-post.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
     with:
       artifact-run-id: ${{ github.event.workflow_run.id }}
       run-head-sha: ${{ github.event.workflow_run.head_sha }}

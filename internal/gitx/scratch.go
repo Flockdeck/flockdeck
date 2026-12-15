@@ -45,7 +45,7 @@ func NewScratch(commonDir string) (*Scratch, error) {
 	if strings.ContainsAny(commonDir, "\r\n") {
 		return nil, fmt.Errorf("the repository's folder %q has a line break in its name", commonDir)
 	}
-	root, err := os.MkdirTemp("", scratchPrefix)
+	root, err := makeTemp(scratchPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func NewScratch(commonDir string) (*Scratch, error) {
 // indexer holds open cannot be removed on Windows.
 func (s *Scratch) Close() error {
 	s.closed.Store(true)
-	return os.RemoveAll(s.root)
+	return dropTemp(s.root)
 }
 
 // index names the scratch index for the checkout at dir: one file per checkout,

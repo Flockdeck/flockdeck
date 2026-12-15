@@ -264,7 +264,7 @@ func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
 	r := newRig(t, Options{Tick: 20 * time.Millisecond, ScanEvery: 20 * time.Millisecond})
 	r.sync("main.go", "x")
 	r.hover("main.go")
-	time.Sleep(200 * time.Millisecond) // the first look
+	until(t, "the first look", func() bool { return !r.scanned().IsZero() })
 	r.write("added.go", "y")
 	r.write("notes.txt", "not code")
 	if err := os.Remove(filepath.Join(r.dir, "other.go")); err != nil {
@@ -375,7 +375,7 @@ func (r *rig) scanned() time.Time {
 
 // The tick looks at the disk only every ScanEvery; a request still looks first.
 func TestTheTickLooksAtTheDiskOnlyNowAndThen(t *testing.T) {
-	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: time.Hour})
+	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: time.Hour, LookFirst: 100 * time.Millisecond})
 	r.sync("main.go", "x")
 	r.hover("main.go")
 	first := r.scanned()
@@ -384,7 +384,6 @@ func TestTheTickLooksAtTheDiskOnlyNowAndThen(t *testing.T) {
 		t.Fatal("the tick looked again within ScanEvery")
 	}
 	r.write("added.go", "y")
-	time.Sleep(2100 * time.Millisecond)
 	if got := r.hover("main.go"); !strings.Contains(got, "1 added.go") {
 		t.Fatal("a request did not look first:", got)
 	}

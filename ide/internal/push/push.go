@@ -122,10 +122,11 @@ type Service struct {
 	states map[string]proto.SessionState // by session
 	// stuckLong is the sessions marked as maybe stuck for ten minutes.
 	stuckLong map[string]bool
-	// helpers is the sessions with a parent.
-	helpers map[string]bool
-	sent    map[told]time.Time // when a push of a kind last went to a device
-	busy    map[told]bool      // a push of a kind is waiting its turn or being sent
+	// about is the sessions a push held for a device is for, so that it goes
+	// only if one of them is still as it was told.
+	about map[told]map[string]bool
+	sent  map[told]time.Time // when a push of a kind last went to a device
+	busy  map[told]bool      // a push of a kind is waiting its turn or being sent
 	// showing is what each connection has on screen, by push.showing.
 	showing map[*api.Conn]viewer
 	tested  map[string]time.Time
@@ -141,7 +142,7 @@ func New(devices Devices, logger *log.Logger) *Service {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
-		states: map[string]proto.SessionState{}, stuckLong: map[string]bool{}, helpers: map[string]bool{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
+		states: map[string]proto.SessionState{}, stuckLong: map[string]bool{}, about: map[told]map[string]bool{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn]viewer{}, tested: map[string]time.Time{}}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -185,12 +186,8 @@ func (s *Service) Observe(event string, data any) {
 	if event == "session.exited" {
 		delete(s.states, id)
 		delete(s.stuckLong, id)
-		delete(s.helpers, id)
 	} else {
 		s.states[id] = state
-		if parent != "" {
-			s.helpers[id] = true
-		}
 		if stuck {
 			s.stuckLong[id] = true
 		} else {
@@ -248,7 +245,16 @@ func (s *Service) notify(what kind, session string) {
 	s.forgetGoneLocked(devices)
 	for _, d := range devices {
 		k := told{d.ID, what}
-		if !wants(d.Sub.Kinds, what) || s.busy[k] || session != "" && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
+		if !wants(d.Sub.Kinds, what) || session != "" && s.shownLocked(session, d.ID) || what == emailPaired && !s.devices.IsOwner(d.ID) {
+			continue
+		}
+		if session != "" {
+			if s.about[k] == nil {
+				s.about[k] = map[string]bool{}
+			}
+			s.about[k][session] = true
+		}
+		if s.busy[k] {
 			continue
 		}
 		s.busy[k] = true
@@ -304,11 +310,10 @@ func (s *Service) stillDue(device string, what kind) bool {
 		due = func(id string, state proto.SessionState) bool { return state == proto.StateWaiting || s.stuckLong[id] }
 	case limited:
 		due = func(_ string, state proto.SessionState) bool { return state == proto.StateLimited }
-	case finished:
-		due = func(_ string, state proto.SessionState) bool { return state == proto.StateFinished }
-	case helperDone:
-		// A helper still done, not the lead or another session at rest.
-		due = func(id string, state proto.SessionState) bool { return state == proto.StateFinished && s.helpers[id] }
+	case finished, helperDone:
+		// One of the sessions it was held for still at rest, not another.
+		k := told{device, what}
+		due = func(id string, state proto.SessionState) bool { return state == proto.StateFinished && s.about[k][id] }
 	default:
 		return true
 	}
@@ -350,6 +355,7 @@ func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.busy, k)
+		delete(s.about, k)
 		s.mu.Unlock()
 	}()
 	if delay > 0 && (!s.sleep(s.ctx, delay) || !s.stillDue(k.device, k.what)) {

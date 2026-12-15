@@ -161,8 +161,18 @@ func TestOnlySpawningRolesAndAFewAtOnce(t *testing.T) {
 	for range maxChildren {
 		start(t, team, "x")
 	}
-	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"}); err == nil {
-		t.Fatal("a fifth helper started")
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"}); err == nil || !strings.Contains(err.Error(), "none has finished") {
+		t.Fatalf("a fifth helper: %v", err)
+	}
+	// One that answered still holds its place, and is named, so the lead
+	// can ask the user to end it.
+	finish(team, f.list[3].ID, "done")
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"}); err == nil || !strings.Contains(err.Error(), "helper finished and still running: ask the user to end it in Team") {
+		t.Fatalf("at the limit with one finished: %v", err)
+	}
+	// The window is told the limits, to say when a lead is at one.
+	if tr := team.Tree(); tr.PerSession != maxChildren || tr.OnComputer != maxAll {
+		t.Fatalf("limits told: %d, %d", tr.PerSession, tr.OnComputer)
 	}
 	// One exits, which frees its place.
 	f.list[1].State, f.list[1].PID = proto.StateExited, 0

@@ -218,6 +218,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	_ = desk.ClearQuit(dir)
 	// No other host can be writing: what a crash cut short goes.
 	state.SweepTemps(dir, time.Hour)
+	// And what one left of git's scratch work in the temporary folder.
+	gitx.SweepTemp(time.Hour)
 	kept, restarted := takeHandover(dir)
 	if restarted {
 		*addr = kept.Addr

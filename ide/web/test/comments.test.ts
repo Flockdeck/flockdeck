@@ -96,13 +96,13 @@ test("the prompt names each file and line, quotes them, and says which have chan
   assert.equal(
     text,
     [
-      "I reviewed the diff of this worktree and left 3 comments. Please address each one.",
-      "a.ts:4 (a removed line)\n> old()\nWhy remove this?",
-      "a.ts:12 (these lines have changed since)\n> const x = 1;\nName the constant.",
-      "b.go:9-12\n> x\n> y\n> z\n> ...\nSplit this up.",
+      "I reviewed the diff of this worktree and left 3 comments. Please address each one, then say by number which you changed, and for any you did not, why.",
+      "1. a.ts:4 (a removed line)\n> old()\nWhy remove this?",
+      "2. a.ts:12 (these lines have changed since)\n> const x = 1;\nName the constant.",
+      "3. b.go:9-12\n> x\n> y\n> z\n> ...\nSplit this up.",
     ].join("\n\n"),
   );
-  assert.match(reviewPrompt([comment("1", 1, ["a"], "b")], new Set()), /^I reviewed the diff of this worktree and left a comment\. Please address it\./);
+  assert.match(reviewPrompt([comment("1", 1, ["a"], "b")], new Set()), /^I reviewed the diff of this worktree and left a comment\. Please address it, then say what you changed, or why you did not\.\n\na\.ts:1\n/);
 });
 
 test("the sessions of a checkout are those working in its folder", () => {
@@ -155,7 +155,7 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   // The button goes with the last draft; the focus stays with the comments.
   await until(() => !send.isConnected && !!document.activeElement?.closest(".comments-bar"));
   // Queued, so the host types it once Claude waits at its prompt, never into a question.
-  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "I reviewed the diff of this worktree and left a comment. Please address it.\n\na.ts:1-3\n> one\n> TWO\n> three\nKeep the case of these.");
+  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "I reviewed the diff of this worktree and left a comment. Please address it, then say what you changed, or why you did not.\n\na.ts:1-3\n> one\n> TWO\n> three\nKeep the case of these.");
   assert.equal(host.terminals.get(s.termId!)!.input ?? "", "", "nothing is typed past the host");
   assert.match((app.state.toast as { text: string }).text, /^1 comment: Sent to Moves\. Resolve each/);
   // Sent, it stays on its lines, says to whom, and is resolved rather than edited.
@@ -297,4 +297,33 @@ test("a comment's buttons say which comment, and the focus stays in the diff whe
   await until(() => !view.root.querySelector(".diff-comment"));
   await settled();
   assert.ok(document.activeElement === named("Comment on line 1"), document.activeElement?.outerHTML);
+});
+
+test("the bar says what the session does with the comments sent, and resolves those on lines changed since in one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "one\ntwo\n" });
+  host.diffs.set("a.ts", "@@ -1,2 +1,2 @@\n-zero\n+one\n two\n");
+  const sentAt = new Date(Date.now() - 60_000).toISOString();
+  host.comments.push(
+    { id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["one"], body: "Rename.", checkout: "", sentTo: "Moves", sentAt },
+    // Written on a line the session has changed since.
+    { id: "c2", path: "a.ts", side: "new", line: 2, endLine: 2, lines: ["tow"], body: "Typo.", checkout: "", sentTo: "Moves", sentAt },
+  );
+  const s = host.addSession(p.id, "Moves", { state: "idle", queued: "I reviewed the diff", stateSince: new Date(Date.now() - 120_000).toISOString() });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  const bar = () => view.root.querySelector(".comments-bar")?.textContent ?? "";
+  await until(() => /2 sent comments, 2 open: Moves gets them once it is at its prompt/.test(bar()));
+  host.setSession(s.id, { state: "working", queued: undefined });
+  await until(() => /2 open: Moves is working on them/.test(bar()));
+  host.setSession(s.id, { state: "idle" });
+  await until(() => /2 open: Moves has finished: read its reply, then resolve each one it dealt with/.test(bar()));
+  assert.match(bar(), /1 open comment is on lines changed since it was written/);
+  await settled(() => button(view.root.querySelector(".comments-bar")!, "Resolve it").click());
+  await until(() => host.comments.find((x) => x.id === "c2")!.resolved === true);
+  assert.notEqual(host.comments.find((x) => x.id === "c1")!.resolved, true, "one on lines as they were is left to the person");
+  await until(() => /2 sent comments, 1 open/.test(bar()) && !/changed since it was written/.test(bar()));
 });

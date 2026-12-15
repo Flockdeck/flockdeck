@@ -65,6 +65,11 @@ export function endFinished(app: Controller, list: readonly Session[]): void {
   endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops. Its conversation can be resumed from Earlier.");
 }
 
+/** Ends helpers that answered and still run, after one confirmation, which frees their places. */
+export function endHelpers(app: Controller, list: readonly Session[]): void {
+  if (list.length > 0) endAll(app, list, `End ${plural(list.length, "finished helper")}?`, "Each process stops, which frees its place for another helper. Its branch and its answer stay.");
+}
+
 /** Ends the sessions still running in a folder, as once its branch is merged, after one confirmation. */
 export function endInFolder(app: Controller, list: readonly Session[]): void {
   if (list.length === 1) return end(app, list[0]!);

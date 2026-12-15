@@ -37,7 +37,27 @@ func TestWindowsThatAttachAndGoLeaveNothingRunning(t *testing.T) {
 		}
 	}
 	window()
-	time.Sleep(200 * time.Millisecond) // the shell's first output
+	// The shell's first output, so that its start is not counted.
+	tm, err := m.Get(term.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _, err := tm.AttachBudget(func(int64) (func(), error) { return func() {}, nil }, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	for {
+		p, err := r.Next(ctx)
+		if err != nil {
+			t.Fatal("no output from the shell:", err)
+		}
+		if len(p) > 0 {
+			break
+		}
+	}
+	cancel()
+	r.Close()
 	before := runtime.NumGoroutine()
 	for range 30 {
 		window()

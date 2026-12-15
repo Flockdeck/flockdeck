@@ -10,9 +10,11 @@ import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { MessageBox, Results, noHelpersText } from "../../team/TeamTab.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
-import { end, whyNoEnd } from "../../sessions/actions.ts";
+import { end, endHelpers, whyNoEnd } from "../../sessions/actions.ts";
+import { plural } from "../../app/text.ts";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
+import { cost } from "../../usage/model.ts";
 
 export function Team(p: {
   onOpen: (sessionId: string) => void;
@@ -22,12 +24,12 @@ export function Team(p: {
   onStartTeam?: (roleId: string) => void;
 }) {
   const app = useApp();
-  const { sessions = [], projects = [] } = useAppPick("sessions", "projects", "conn");
+  const { sessions = [], projects = [], usage } = useAppPick("sessions", "projects", "conn", "usage");
   const team = useTeam();
   const roles = useRoles([team], app.watchOnly) ?? [];
   const [picked, setPicked] = useState<string>();
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  const groups = projects.map((x) => ({ project: x, nodes: tree(sessions, team?.helpers ?? [], x.id) })).filter((g) => g.nodes.length > 0);
+  const groups = projects.map((x) => ({ project: x, nodes: tree(sessions, team?.helpers ?? [], x.id, team) })).filter((g) => g.nodes.length > 0);
   const nodes = groups.flatMap((g) => g.nodes);
   /** Open session, and the way to a helper's branch to merge it. */
   const buttons = (n: Node) => (
@@ -63,7 +65,7 @@ export function Team(p: {
               {n.name}
               <ProviderBadge id={s?.provider} />
             </b>
-            <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
+            <span class="muted">{nodeLine(n, roleName(n.roleId), cost(usage?.sessions.find((u) => u.id === n.id)))}</span>
             {by && <span class="muted">{by}</span>}
             {/* The indent says it to the eye; a screen reader is told. */}
             {!by && parent && <span class="sr">started by {parent}</span>}
@@ -78,6 +80,10 @@ export function Team(p: {
                 <OwnerButton variant="danger" label={`End ${n.name}`} disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
                   End session...
                 </OwnerButton>
+              )}
+              {/* At its limit, the helpers whose places can be freed, in one. */}
+              {n.places && n.holding.length > 0 && !app.watchOnly && (
+                <OwnerButton onClick={() => endHelpers(app, sessions.filter((x) => n.holding.some((h) => h.id === x.id)))}>End {plural(n.holding.length, "finished helper")}</OwnerButton>
               )}
             </div>
             <MessageBox node={n} />

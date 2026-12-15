@@ -14,9 +14,10 @@ import { opener } from "../controls/opener.ts";
 import { refocus, refocusWhenGone } from "../controls/opener.ts";
 import { plural, visible } from "../app/text.ts";
 import { queueAfter } from "../sessions/actions.ts";
-import { commentOrder, commentPlace, isDraft, lineKey, placeComments, placedAt, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
+import { commentOrder, commentPlace, isDraft, lineKey, placeComments, placedAt, rangeOf, reviewPrompt, sentProgress, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
 import { announce } from "../app/announce.tsx";
 import { sameCheckout } from "../repos/repos.ts";
+import { OwnerButton } from "../app/owner.tsx";
 import "./review.css";
 
 const noComments: ReviewComment[] = [];
@@ -391,7 +392,15 @@ export function CommentsBar() {
   const why = c.why ?? (!target ? "No session works in this worktree" : undefined);
   const drafts = c.comments.filter(isDraft);
   const sent = c.comments.filter((x) => !isDraft(x));
-  const open = sent.filter((x) => !x.resolved).length;
+  const openSent = sent.filter((x) => !x.resolved);
+  const open = openSent.length;
+  const progress = sentProgress(openSent, working);
+  // Open comments whose lines changed after they were sent: most likely dealt with.
+  const changed = c.outdated.filter((x) => !isDraft(x) && !x.resolved);
+  const resolveChanged = async () => {
+    const ids = changed.map((x) => x.id);
+    if (await app.attempt(() => app.transport.call("review.resolveComments", { ...at, ids, resolved: true }))) app.say(`Resolved ${plural(ids.length, "comment")}.`);
+  };
   const send = async () => {
     if (!target) return;
     const batch = drafts;
@@ -411,8 +420,16 @@ export function CommentsBar() {
       <CommentSteps c={c} />
       {sent.length > 0 && (
         <span class="muted">
-          {plural(sent.length, "sent comment")}, {open} open
+          {plural(sent.length, "sent comment")}, {open} open{progress && `: ${progress}`}
         </span>
+      )}
+      {changed.length > 0 && (
+        <div class="comments-send">
+          <span class="grow">{changed.length === 1 ? "1 open comment is on lines changed since it was written" : `${changed.length} open comments are on lines changed since they were written`}</span>
+          <OwnerButton small onClick={() => void resolveChanged()}>
+            Resolve {changed.length === 1 ? "it" : `all ${changed.length}`}
+          </OwnerButton>
+        </div>
       )}
       {drafts.length > 0 && (
         <div class="comments-send" ref={sendRow}>

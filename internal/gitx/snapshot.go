@@ -48,7 +48,7 @@ var ErrMidOperation = errors.New("in the middle of an operation")
 // have, so "nothing in common" is not something it can say.
 var ErrShallow = errors.New("a shallow clone cannot say whether its history is shared with the base")
 
-// scratchPrefix names the directories NewScratch makes, which SweepScratch
+// scratchPrefix names the directories NewScratch makes, which SweepTemp
 // looks for.
 const scratchPrefix = "flockdeck-radar-"
 

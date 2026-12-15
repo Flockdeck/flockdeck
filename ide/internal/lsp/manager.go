@@ -40,8 +40,9 @@ type Options struct {
 	// ScanEvery is how often the tick looks for changes on disk, which lists
 	// and stats every file of the language. A look that finds none doubles the
 	// wait, up to ten times this, until one does. A request still looks first
-	// if the last look is over 2 seconds old.
+	// if the last look is over LookFirst old.
 	ScanEvery time.Duration // 30 seconds
+	LookFirst time.Duration // 2 seconds
 	MaxMemory uint64        // 2 GiB, of one server and its processes
 	Memory    func(pid int) uint64
 	// Program finds a language's server for the checkout at dir.
@@ -143,6 +144,9 @@ func New(opts Options) *Manager {
 	}
 	if opts.ScanEvery == 0 {
 		opts.ScanEvery = 30 * time.Second
+	}
+	if opts.LookFirst == 0 {
+		opts.LookFirst = 2 * time.Second
 	}
 	if opts.MaxMemory == 0 {
 		opts.MaxMemory = 2 << 30

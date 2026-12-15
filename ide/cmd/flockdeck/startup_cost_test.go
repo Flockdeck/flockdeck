@@ -16,6 +16,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 )
 
 // TestStartupCost measures how long serve takes to answer a hello and then
@@ -219,11 +220,52 @@ func (c startupState) seed(t *testing.T) (proto.Project, []string) {
 }
 
 // seedRepo makes a repository of files committed files, a few of them
-// changed since.
+// changed since. The committed repository is made once for each number of
+// files and copied (see gitxtest.Template): a seed of ten takes thirty runs
+// of git otherwise.
 func seedRepo(t *testing.T, root string, files int) {
 	t.Helper()
+	seeds.Lock()
+	tp, ok := seeds.made[files]
+	if !ok {
+		tp = gitxtest.NewTemplate(func(t testing.TB, root string) { makeSeedRepo(t, root, files) })
+		seeds.made[files] = tp
+	}
+	seeds.Unlock()
+	if err := os.MkdirAll(filepath.Dir(root), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tp.Copy(t), root); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i), fmt.Sprintf("file%03d.ts", i)), "changed\n")
+	}
+}
+
+// seeds are seedRepo's templates by number of files. TestMain removes them.
+var seeds = struct {
+	sync.Mutex
+	made map[int]*gitxtest.Template
+}{made: map[int]*gitxtest.Template{}}
+
+func removeSeeds() {
+	for _, tp := range seeds.made {
+		tp.Remove()
+	}
+}
+
+// makeSeedRepo commits files files in root.
+func makeSeedRepo(t testing.TB, root string, files int) {
+	t.Helper()
 	for i := range files {
-		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i%20), fmt.Sprintf("file%03d.ts", i)), fmt.Sprintf("export const n%d = %d;\n", i, i))
+		path := filepath.Join(root, "src", fmt.Sprintf("d%02d", i%20), fmt.Sprintf("file%03d.ts", i))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("export const n%d = %d;\n", i, i)), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	git := func(args ...string) {
 		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
@@ -235,9 +277,6 @@ func seedRepo(t *testing.T, root string, files int) {
 	git("init", "-q")
 	git("add", ".")
 	git("commit", "-q", "-m", "seed")
-	for i := range 5 {
-		mustWrite(t, filepath.Join(root, "src", fmt.Sprintf("d%02d", i), fmt.Sprintf("file%03d.ts", i)), "changed\n")
-	}
 }
 
 func mustWrite(t *testing.T, path, data string) {
