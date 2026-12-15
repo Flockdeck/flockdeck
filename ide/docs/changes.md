@@ -80,6 +80,9 @@ Fixes:
 Performance:
 
 - The desktop window's first load is 141.5 to 134.1 KB compressed.
+- In a repository of 100,000 files and 5,000 branches: the tree's
+  first level 4.7 s to 18 ms, branches 2.1 s to 0.3 s, find in files
+  32.6 s to 2.2 s, and the worktree forecast finishes.
 
 ## v1.0.35 (15 December 2026)
 
