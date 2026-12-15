@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileKey } from "../src/files/buffers.ts";
-import { createClient } from "../src/net/client.ts";
+import { createClient, type SocketHandlers } from "../src/net/client.ts";
+import { textSearch } from "../src/search/search.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { decodeFrame, encodeFrame } from "../src/net/frames.ts";
 import { tokenIn } from "../src/net/socket.ts";
@@ -11,7 +12,6 @@ import { MaxControl, MaxData } from "../../proto/ts/proto.ts";
 import { retryOnReturn } from "../src/net/wake.ts";
 import { HostError, readAll, writeAll, type ConnectionState, type Transport } from "../src/net/transport.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
-import { closesSent } from "./closes.ts";
 
 const until = (t: Transport, status: ConnectionState["status"]) =>
   new Promise<void>((resolve) => {
@@ -51,17 +51,34 @@ test("a body larger than the window arrives whole, both ways", async () => {
   t.close();
 });
 
-// A body read whole closes the window's direction too: the connection keeps a
-// stream until both directions are closed, and each file a window read stayed
-// with it until it reconnected.
-test("reading a body to its end closes the stream", async () => {
+// A connection keeps a stream until both sides have closed it, and a replaced
+// one waits for its streams before it closes. Reads and searches once left
+// theirs open, and each stayed in memory until the window reconnected.
+test("streams read to their end are let go", async () => {
   const host = new FakeHost();
-  const p = host.addProject("orchard", "/o", { "a.txt": "text\n" });
-  const sent = closesSent(host.connect);
-  const t = await connected(sent);
-  const r = await t.call("files.read", { projectId: p.id, path: "a.txt" });
-  await readAll(t.stream(r.stream));
-  assert.deepEqual(sent.closed, [r.stream]);
+  const p = host.addProject("orchard", "/o", { "a.txt": "needle\n", "b.txt": "needle\n" });
+  const sockets: { handlers: SocketHandlers; closed: boolean }[] = [];
+  const t = createClient((handlers) => {
+    const s = { handlers, closed: false };
+    sockets.push(s);
+    const inner = host.connect(handlers);
+    return { send: (b) => inner.send(b), close: () => ((s.closed = true), inner.close()) };
+  }, { drainSeconds: 30 });
+  await until(t, "connected");
+  for (const path of ["a.txt", "b.txt", "a.txt"]) {
+    const r = await t.call("files.read", { projectId: p.id, path });
+    await readAll(t.stream(r.stream));
+  }
+  await new Promise<void>((resolve) =>
+    textSearch(t, { projectId: p.id, checkout: "", query: "needle", caseSensitive: false }, (_, state) => state === "done" && resolve()),
+  );
+  const first = t.state;
+  sockets[0]!.handlers.replace!();
+  await new Promise<void>((resolve) => {
+    const off = t.watchState((s) => s !== first && (off(), resolve()));
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sockets[0]!.closed, true, "the replaced connection held a stream");
   t.close();
 });
 
