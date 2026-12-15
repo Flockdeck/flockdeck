@@ -20,6 +20,24 @@ Phone:
 - A cut-short pairing link says to copy all of it or make a new one
   with Pair a device.
 
+Settings:
+
+- Switches say "On by default." or "Off by default."; the default
+  accent is marked "(default)".
+- The TODO words and js-debug path say what saving did; Use the PATH
+  resets the js-debug path.
+
+Terminal:
+
+- Ctrl+Shift+F (Cmd+F) opens Find on the terminal in focus.
+- With Screen reader mode off, the terminal says where to turn it on.
+
+Performance:
+
+- Entry 42.2 to 35.1 KB, the phone's first load 53.8 to 50.7 KB.
+- Finished file, diff, history and search streams are closed: 300 held
+  after 60 project opens, now none.
+
 ## v1.0.29 (15 December 2026)
 
 Reviews:
