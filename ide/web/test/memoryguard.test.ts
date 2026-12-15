@@ -15,7 +15,7 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { button, mount, settled, until } from "./dom.ts";
 
-const said = "This computer has 1.2 GB free. Each Claude Code session uses about 450 MB.";
+const said = "This machine has 1.2 GB free. Each Claude Code session uses about 450 MB.";
 
 for (const where of ["desk", "phone"] as const) {
   test(`on the ${where}, a start that would leave memory low is asked about first`, { timeout: 20000 }, async (t) => {

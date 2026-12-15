@@ -122,7 +122,7 @@ func refusal(p provider.Provider, err error) error {
 	switch {
 	// The caller says what to do once each is fixed (see provider.Refusal).
 	case errors.Is(err, ErrNotInstalled):
-		return &provider.Refusal{Why: "Ollama is not installed on this computer", Fix: "Get it from ollama.com"}
+		return &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
 	case errors.Is(err, ErrDownloading):
 		return &provider.Refusal{Why: p.Model + " is being downloaded", Fix: "Wait for the download to finish"}
 	case errors.Is(err, ErrModelMissing):

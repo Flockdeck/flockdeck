@@ -68,14 +68,14 @@ const usage = `usage: flockdeck [<command>]
 
 Open and run:
   (no command)               open Flockdeck: the desktop app, or the browser
-                             without it, starting the host if needed
-  start                      start the host in the background, and open nothing
-  serve [--addr <address>]   run the host in this shell; it prints the address
+                             without it, starting it if needed
+  start                      start Flockdeck in the background, and open nothing
+  serve [--addr <address>]   run Flockdeck in this shell; it prints the address
                              to open
-  autostart on|off|status    start the host in the background when you sign in
+  autostart on|off|status    start Flockdeck in the background when you sign in
 
 Check and update:
-  doctor [--json]            check this computer and say what to fix
+  doctor [--json]            check this machine and say what to fix
   update [--check] [--version <tag>]
                              install the latest release, or say if there is one
   version                    print the version
@@ -162,9 +162,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 const serveUsage = `usage: flockdeck serve [--addr <address>]
 
-Runs the host in this shell until Ctrl+C, and prints the address to open
-with its token. Use it on a computer with no screen, or to see the host's log.
-It exits 3, and prints the address without the token, when a host is
+Runs Flockdeck in this shell until Ctrl+C, and prints the address to open
+with its token. Use it on a machine with no screen, or to see its log.
+It exits 3, and prints the address without the token, when Flockdeck is
 already running for this user.
 `
 
@@ -178,7 +178,7 @@ const exitHostRunning = 3
 // serve has returned: it applies a staged update and starts the host anew.
 func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code int, again func() error) {
 	fs := flags("serve", serveUsage, stderr)
-	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this computer only; port 0 picks a free one")
+	addr := fs.String("addr", "127.0.0.1:0", "the `address` and port to listen on, on this machine only; port 0 picks a free one")
 	if help(args, stdout, fs, serveUsage) {
 		return exitOK, nil
 	}
@@ -603,7 +603,7 @@ func quitIfSignalled(signals context.Context, dir string) {
 func machineName() string {
 	name, err := os.Hostname()
 	if err != nil {
-		return "this computer"
+		return "this machine"
 	}
 	return name
 }

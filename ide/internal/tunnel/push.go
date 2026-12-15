@@ -74,7 +74,7 @@ func (h *Host) pushCall(ctx context.Context, method string, body, into any) (int
 	defer cancel()
 	resp, err := send(ctx, h.client, method, h.base.String()+"host/push", h.cfg.Credential, body)
 	if err != nil {
-		return 0, retryable{errors.New("the relay could not be reached; check this computer's connection and try again")}
+		return 0, retryable{errors.New("the relay could not be reached; check this machine's connection and try again")}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {

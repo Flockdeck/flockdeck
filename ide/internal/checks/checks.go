@@ -296,7 +296,7 @@ func (r *Runner) Run(ctx context.Context, projectID, dir string) error {
 		return api.Errorf(proto.CodeConflict, "checks are already running here")
 	}
 	if r.ctx.Err() != nil {
-		return api.Errorf(proto.CodeUnavailable, "the host is stopping")
+		return api.Errorf(proto.CodeUnavailable, "Flockdeck is stopping")
 	}
 	var ids []string
 	for _, d := range defs {

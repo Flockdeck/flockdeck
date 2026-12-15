@@ -38,7 +38,7 @@ const (
 )
 
 // ErrUnproven is what Open says of an address it will not open.
-var ErrUnproven = errors.New("another program is answering at the Flockdeck host's address. " +
+var ErrUnproven = errors.New("another program is answering at Flockdeck's address. " +
 	"If an older Flockdeck is running, quit it (or end flockdeck in Task Manager) and start Flockdeck again")
 
 // URL is the page of the host that host.json in dir names, if that host

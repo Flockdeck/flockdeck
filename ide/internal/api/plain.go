@@ -82,15 +82,15 @@ func unreachable(host string, err error) string {
 	var dns *net.DNSError
 	switch {
 	case errors.As(err, &dns) && dns.IsNotFound:
-		return host + " could not be found. Check this computer's internet connection, then try again."
+		return host + " could not be found. Check this machine's internet connection, then try again."
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return host + " refused the connection. Check that it is running and the address is right, then try again."
 	case errors.Is(err, context.DeadlineExceeded) || isTimeout(err):
-		return host + " did not answer in time. Check this computer's internet connection, then try again."
+		return host + " did not answer in time. Check this machine's internet connection, then try again."
 	case errors.Is(err, context.Canceled):
 		return "the request to " + host + " was stopped."
 	}
-	return host + " could not be reached. Check this computer's internet connection, then try again."
+	return host + " could not be reached. Check this machine's internet connection, then try again."
 }
 
 func isTimeout(err error) bool {

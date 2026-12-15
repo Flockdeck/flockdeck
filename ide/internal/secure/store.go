@@ -68,7 +68,7 @@ func EnsureHostIdentity(stateDir string) (*Identity, error) {
 	}
 	defer os.RemoveAll(tmp)
 	if err := private(tmp); err != nil {
-		return nil, fmt.Errorf("secure: protecting the host keys: %w", err)
+		return nil, fmt.Errorf("secure: protecting the machine's keys: %w", err)
 	}
 	for _, name := range []string{mldsaFile, edFile} {
 		if err := writeSynced(filepath.Join(tmp, name), NewSeed()); err != nil {

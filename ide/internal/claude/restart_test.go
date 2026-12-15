@@ -749,7 +749,7 @@ func TestSessionsThatEndTogetherStartAgainOneAtATime(t *testing.T) {
 	}
 	f.terms.started[2].Close()
 	f.terms.started[3].Close()
-	want := "Flockdeck did not start this session again: This computer has 1.0 GB free. Each Claude Code session uses about 400 MB."
+	want := "Flockdeck did not start this session again: This machine has 1.0 GB free. Each Claude Code session uses about 400 MB."
 	for _, id := range []string{a.ID, b.ID} {
 		waitFor(t, "the memory notice", func() bool { return f.get(t, id).Notice == want })
 	}

@@ -503,7 +503,7 @@ func TestADownloadIsWeighedBeforeItComesDown(t *testing.T) {
 		r := newRig(t, func(c *fakeConfig) { c.Models, c.PullTotal, c.Says = nil, 18*gb, []string{gpu("8.0 GiB")} })
 		err := r.rt.Pull(context.Background(), r.spec, nil)
 		st := r.rt.Status(r.spec.ID)
-		if !errors.Is(err, ErrTooBig) || st.Code != CodeNoGPUFit || !strings.Contains(st.Reason, "is about 18.0 GB, more than this computer's 8.0 GB of GPU memory") || !strings.Contains(st.Reason, "Choose a smaller model") {
+		if !errors.Is(err, ErrTooBig) || st.Code != CodeNoGPUFit || !strings.Contains(st.Reason, "is about 18.0 GB, more than this machine's 8.0 GB of GPU memory") || !strings.Contains(st.Reason, "Choose a smaller model") {
 			t.Fatalf("Pull = %v, status %+v", err, st)
 		}
 	})

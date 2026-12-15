@@ -291,12 +291,12 @@ func (r Relay) Run(ctx context.Context) []proto.DoctorCheck {
 	}
 	p, err := r.Link.Ping(ctx, set.Relay)
 	if err != nil {
-		return []proto.DoctorCheck{fail(name, fmt.Sprintf("%s did not answer: %s", host, reason(err)), "Check this computer's internet connection and any firewall or proxy, then run flockdeck doctor again.")}
+		return []proto.DoctorCheck{fail(name, fmt.Sprintf("%s did not answer: %s", host, reason(err)), "Check this machine's internet connection and any firewall or proxy, then run flockdeck doctor again.")}
 	}
 	took := fmt.Sprintf("%s answered in %d ms", host, p.Took.Milliseconds())
 	lines := []proto.DoctorCheck{ok(name, took)}
 	if p.Took > slowRelay {
-		lines[0] = warn(name, took, "Remote devices will be slow from here. Check this computer's connection.")
+		lines[0] = warn(name, took, "Remote devices will be slow from here. Check this machine's connection.")
 	}
 	return append(lines, clock(p.Skew))
 }
@@ -309,7 +309,7 @@ func clock(skew time.Duration) proto.DoctorCheck {
 		way = "behind"
 	}
 	detail := fmt.Sprintf("%s %s the relay", off, way)
-	fix := "Turn on setting the time automatically in this computer's date and time settings."
+	fix := "Turn on setting the time automatically in this machine's date and time settings."
 	switch {
 	case off > clockFail:
 		return fail(name, detail, fix)

@@ -61,7 +61,7 @@ func built(self string) bool {
 
 const autostartUsage = `usage: flockdeck autostart on|off|status
 
-  on       start the host in the background when you sign in
+  on       start Flockdeck in the background when you sign in
   off      do not start it at sign-in
   status   say whether it starts at sign-in
 `

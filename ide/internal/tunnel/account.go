@@ -79,7 +79,7 @@ func (r *Remote) BillingLink(ctx context.Context) (string, time.Time, error) {
 // own. Settings shows them under the button that was pressed, so they name
 // Flockdeck Remote, not the relay, and say what to do next.
 const (
-	errUnreachable = "Flockdeck Remote could not be reached. Check that this computer is online, then try again."
+	errUnreachable = "Flockdeck Remote could not be reached. Check that this machine is online, then try again."
 	errNoMessage   = "Flockdeck Remote could not do that. Try again in a few minutes."
 	errUnreadable  = "Flockdeck could not read Flockdeck Remote's answer. Check for a Flockdeck update, then try again."
 )

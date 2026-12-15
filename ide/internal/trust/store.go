@@ -51,7 +51,7 @@ var (
 	ErrTooMany    = errors.New("too many connections are open")
 	ErrFull       = fmt.Errorf("this machine has %d devices, the most it can hold; revoke one first (flockdeck remote list, then flockdeck remote revoke)", maxDevices)
 	// ErrNotSaved: done in the running host, and lost at a restart.
-	ErrNotSaved = errors.New("the device list could not be saved, so the revoked devices are refused only until the host restarts")
+	ErrNotSaved = errors.New("the device list could not be saved, so the revoked devices are refused only until Flockdeck restarts")
 )
 
 // Passkey is the WebAuthn credential a device enrolled at pairing.

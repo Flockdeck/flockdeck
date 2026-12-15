@@ -55,7 +55,7 @@ type Options struct {
 }
 
 // ErrOpeningOff is OpenURL's answer where the host was told to open nothing.
-var ErrOpeningOff = errors.New("FLOCKDECK_NO_OPEN is set, so Flockdeck opens nothing on this computer")
+var ErrOpeningOff = errors.New("FLOCKDECK_NO_OPEN is set, so Flockdeck opens nothing on this machine")
 
 // replyFirst is how long a device that turns remote access off is given to get
 // its answer before the tunnel it came through closes.

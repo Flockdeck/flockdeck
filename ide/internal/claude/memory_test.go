@@ -17,7 +17,7 @@ type lowMemory struct{ running [][]int }
 
 func (l *lowMemory) BeforeStart(running []int) error {
 	l.running = append(l.running, running)
-	return api.Errorf(proto.CodeLowMemory, "This computer has 1.0 GB free. Each Claude Code session uses about 400 MB.")
+	return api.Errorf(proto.CodeLowMemory, "This machine has 1.0 GB free. Each Claude Code session uses about 400 MB.")
 }
 
 func isLowMemory(err error) bool {

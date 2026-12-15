@@ -360,9 +360,9 @@ func (s *server) weigh(spec Spec, p PullProgress) error {
 	case !found:
 		return nil
 	case gpu == 0:
-		return fmt.Errorf("%w: Ollama found no GPU it can use on this computer, and a model runs here only wholly in GPU memory", ErrTooBig)
+		return fmt.Errorf("%w: Ollama found no GPU it can use on this machine, and a model runs here only wholly in GPU memory", ErrTooBig)
 	case gpu < uint64(p.Total):
-		return fmt.Errorf("%w: %s is about %s, more than this computer's %s of GPU memory, so it would download and then not load", ErrTooBig, spec.Model, gigabytes(uint64(p.Total)), gigabytes(gpu))
+		return fmt.Errorf("%w: %s is about %s, more than this machine's %s of GPU memory, so it would download and then not load", ErrTooBig, spec.Model, gigabytes(uint64(p.Total)), gigabytes(gpu))
 	}
 	return nil
 }

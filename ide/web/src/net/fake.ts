@@ -1170,7 +1170,7 @@ export class FakeHost {
         // fingerprint listed beside the code compared.
         const d = this.devices.find((x) => x.id === p.id && !x.pending);
         if (!d) throw new HostError("not_found", "no such device");
-        if (!this.local) throw new HostError("forbidden", "a device paired by email is confirmed at the computer, after comparing its safety code");
+        if (!this.local) throw new HostError("forbidden", "a device paired by email is confirmed at the machine, after comparing its safety code");
         if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
         delete d.needsCode;
         this.emit("device.changed", d);
@@ -1191,7 +1191,7 @@ export class FakeHost {
         const d = this.devices.find((x) => x.id === p.id && !x.pending);
         if (!d) throw new HostError("not_found", "no such device");
         if (p.role === "owner" && d.needsCode) {
-          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the computer, after comparing its safety code");
+          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the machine, after comparing its safety code");
           if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
           delete d.needsCode;
         }
@@ -1200,7 +1200,7 @@ export class FakeHost {
         return {};
       }
       case "devices.setEmailPairing":
-        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at this computer");
+        if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at the machine itself");
         this.emailPairing = p.on;
         return {};
       case "push.status":
@@ -1263,7 +1263,7 @@ export class FakeHost {
         this.stateNotices = this.stateNotices.filter((n) => n.path !== p.path);
         return {};
       case "state.reveal":
-        if (!this.local) throw new HostError("forbidden", "folders can only be opened from this computer");
+        if (!this.local) throw new HostError("forbidden", "folders can only be opened from the machine itself");
         return {};
       case "app.whatsNew":
         return { version: this.version, notes: this.releaseNotes };
