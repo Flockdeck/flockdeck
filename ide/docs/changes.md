@@ -30,8 +30,10 @@ Undo:
   longer says only committed files can be restored.
 - Deleting a branch offers Undo, and a merged branch no longer asks.
 - A reset offers Undo, which moves the branch back.
-- Dropping a stash, deleting a shelf and revoking a device say plainly
-  that they cannot be undone.
+- Dropping a stash and deleting a local tag offer Undo (protocol minor
+  19); deleting a tag on the remote is its own item and still asks.
+- Deleting a shelf and revoking a device say plainly that they cannot
+  be undone.
 
 Accessibility:
 
@@ -52,6 +54,8 @@ Fixes:
   old content.
 - A worktree Flockdeck stopped while creating is still Flockdeck's, and
   discards as usual.
+- The main folder's git log and stashes refresh after a commit, stash
+  or drop.
 
 Performance:
 
