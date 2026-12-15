@@ -8,7 +8,7 @@ import { cleanName } from "./remote/text.ts";
 import { Answers, type Kept } from "./answers.ts";
 import { applyPatch, canonicalDigest } from "./patch.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
-import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type Transport } from "./transport.ts";
+import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type PipelinedRead, type Transport } from "./transport.ts";
 
 export interface SocketHandlers {
   open(): void;
@@ -57,6 +57,8 @@ interface Link {
   dead: boolean;
   /** Set while draining: closes it once nothing is outstanding. */
   settled?: () => void;
+  /** The reads sent behind hello, by method and params, until taken or let go. */
+  early?: Map<string, Promise<never>>;
 }
 
 class Stream implements HostStream {
@@ -199,6 +201,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   const answers = new Answers();
+  let pipelined: (() => readonly PipelinedRead[]) | undefined;
 
   const setState = (next: ConnectionState) => {
     state = next;
@@ -232,12 +235,13 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     return s;
   };
 
+  const keyOf = (method: string, p: string | undefined) => `${method} ${p}`;
   const request = (link: Link, method: string, params: unknown): Promise<never> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
       // The params are written once: they serve as the key too.
       const p = JSON.stringify(params);
-      const key = `${method} ${p}`;
+      const key = keyOf(method, p);
       const kept = answers.get(key);
       const have = kept ? `,"have":${JSON.stringify(kept.digest)}` : "";
       const payload = utf8(`{"id":${id},"method":${JSON.stringify(method)}${p === undefined ? "" : `,"params":${p}`}${have}}`);
@@ -308,6 +312,8 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   // The host sends a link only the events with a listener (events.want, since
   // minor 4). A listener of a new event names it again.
   const wantsEvents = (hello: HelloResult) => hello.minor >= 4;
+  // Since minor 5 the host serves what follows hello before its answer.
+  const pipelines = (hello: HelloResult) => hello.minor >= 5;
   const want = (link: Link) => void request(link, "events.want", { events: [...listeners.keys()] }).catch(() => {});
   let wantSoon = false;
   const wantAgain = () => {
@@ -356,12 +362,25 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     link.socket = connect({
       open: () => {
         if (!live()) return;
-        request(link, "hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" }).then(
+        const hello = request(link, "hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" });
+        // The first reads go behind hello, a round trip sooner than its answer.
+        const early = new Map<string, Promise<never>>();
+        for (const r of pipelined?.() ?? []) {
+          const answer = request(link, r.method, r.params);
+          answer.catch(() => {});
+          early.set(keyOf(r.method, JSON.stringify(r.params)), answer);
+        }
+        if (early.size) link.early = early;
+        hello.then(
           (hello: HelloResult) => {
             if (!live()) return;
             // The host chose it, and it is shown (ide/docs/channel.md section 5.4).
             hello.machine = cleanName(hello.machine);
             if (hello.major !== Major) return stop({ status: "outdated" });
+            // An older host may have refused them; they are asked again.
+            if (!pipelines(hello)) link.early = undefined;
+            // What is not taken as the window reads on connecting would be stale later.
+            else if (link.early) setTimeout(() => (link.early = undefined));
             if (wantsEvents(hello)) want(link);
             if (link === successor) return take(link, hello);
             attempt = 0;
@@ -464,7 +483,20 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     },
     call<M extends MethodName>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]> {
       if (state.status !== "connected") return Promise.reject(new HostError("unavailable", "Not connected"));
+      const sent = current!.early;
+      const key = sent && keyOf(method, JSON.stringify(params));
+      const early = key && sent.get(key);
+      if (early) {
+        sent.delete(key);
+        return early;
+      }
       return request(current!, method, params);
+    },
+    pipeline(reads) {
+      pipelined = reads;
+      return () => {
+        if (pipelined === reads) pipelined = undefined;
+      };
     },
     // Asked for as soon as the call that returned the id has been answered.
     stream: (id) => {
