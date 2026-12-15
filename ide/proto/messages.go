@@ -167,6 +167,15 @@ type NamesResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
+// FindParams finds the files of a checkout for the command box: those whose
+// path has the letters of Query in order, whatever their case. They arrive on
+// the returned stream as one JSON string per line, the files git tracks
+// first; resetting the stream stops it. Since minor 7.
+type FindParams struct {
+	CheckoutParams
+	Query string `json:"query"`
+}
+
 // ReadParams reads a file. Have is the version the client holds, if any.
 type ReadParams struct {
 	PathParams
@@ -1168,6 +1177,23 @@ const (
 	RelayUnreachable = "unreachable"
 	RelayRefused     = "refused"
 )
+
+// StateNotice is a state file the host could not read and moved aside: where
+// it is kept, and what was lost with it.
+type StateNotice struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// StateNoticeList is the result of state.notices.
+type StateNoticeList struct {
+	Notices []StateNotice `json:"notices"`
+}
+
+// StateNoticeParams names a file moved aside, by its path.
+type StateNoticeParams struct {
+	Path string `json:"path"`
+}
 
 // NoticeKind is what a host notice is about.
 type NoticeKind string

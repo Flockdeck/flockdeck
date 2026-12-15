@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"sync"
@@ -150,13 +151,29 @@ func lsFiles(ctx context.Context, dir string, limit int) ([]string, bool, error)
 	}
 	truncated := len(out) >= maxLsFiles
 	all := strings.Split(out, "\x00")
-	all = all[:len(all)-1] // after the last NUL: nothing, or a cut name
-	slices.Sort(all)
-	all = slices.Compact(all) // a conflicted file is listed per stage
+	all = sortedUnique(all[:len(all)-1]) // after the last NUL: nothing, or a cut name
 	if len(all) > limit {
 		all, truncated = all[:limit], true
 	}
 	return all, truncated, nil
+}
+
+// lsUntracked lists the files of the repository at dir that git does not
+// track and does not ignore, sorted.
+func lsUntracked(ctx context.Context, dir string) ([]string, error) {
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLsFiles, "ls-files", "-z", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, api.Errorf(proto.CodeGit, "git could not list the files")
+	}
+	all := strings.Split(out, "\x00")
+	return sortedUnique(all[:len(all)-1]), nil
+}
+
+// sortedUnique is git's list of paths sorted, each once: a conflicted file is
+// listed for each of its stages.
+func sortedUnique(paths []string) []string {
+	slices.Sort(paths)
+	return slices.Compact(paths)
 }
 
 // Names lists the files of a checkout for the command box, without those a skip
@@ -268,6 +285,11 @@ func compilePattern(q Query) (*regexp.Regexp, error) {
 // MaxSearchResults. Binary files, links and files over the size limit are
 // skipped, as is what a skip reports. Cancelling ctx stops it.
 func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(rel string) bool) error {
+	return searchIn(ctx, dir, q, w, gitx.IsRepo(dir), skip...)
+}
+
+// searchIn is Search, through git when dir is a repository, inRepo.
+func searchIn(ctx context.Context, dir string, q Query, w io.Writer, inRepo bool, skip ...func(rel string) bool) error {
 	s, err := compile(q)
 	if err != nil {
 		return err
@@ -276,7 +298,7 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 	found := 0
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	return eachTextFile(ctx, dir, s.in(skip), func(p string, data []byte) (bool, error) {
+	look := func(p string, data []byte) (bool, error) {
 		// Lines are cut from data where they are, as bufio.ScanLines cuts
 		// them, without copying each file into a scanner's buffer.
 		for n, rest := 1, data; len(rest) > 0; n++ {
@@ -306,7 +328,101 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 			}
 		}
 		return false, nil
+	}
+	if texts, fold, ok := prefilter(q); ok && inRepo {
+		full := func() bool { return found == proto.MaxSearchResults }
+		return searchRepo(ctx, dir, gitx.GrepQuery{Texts: texts, IgnoreCase: fold}, s.in(skip), look, full)
+	}
+	return eachTextFile(ctx, dir, s.in(skip), look)
+}
+
+// searchRepo is a search of a repository. Git finds the tracked files with a
+// line holding the text every hit holds, and only those are read and looked
+// at, as eachTextFile would. In a test repository of 100,000 files, text in
+// none of them took 20 seconds, against 46 to 72 reading every file. The
+// files git does not track are read after, all of them, since git cannot
+// search them by the repository's rules any faster than they are listed.
+func searchRepo(ctx context.Context, dir string, text gitx.GrepQuery, skip []func(string) bool, look func(string, []byte) (bool, error), full func() bool) error {
+	tracked := func(yield func(string) bool) error {
+		err := gitx.GrepFiles(ctx, dir, text, func(p string) bool { return !yield(p) })
+		if err != nil && ctx.Err() == nil {
+			return api.Errorf(proto.CodeGit, "git could not search the files")
+		}
+		return nil
+	}
+	if err := readTexts(ctx, dir, tracked, skip, look); err != nil || full() {
+		return err
+	}
+	untracked, err := lsUntracked(ctx, dir)
+	if err != nil {
+		return err
+	}
+	return readTexts(ctx, dir, listed(untracked), skip, look)
+}
+
+// minPrefilter is the shortest text git is asked to find. Shorter text is in
+// most files, so git would name most of them and each would be read twice.
+const minPrefilter = 3
+
+// prefilter is the texts that every line a query matches holds, for git to
+// find with -F, and whether git must ignore case to find them. A query with
+// none long enough, or that ignores the case of letters git cannot fold (it
+// folds ASCII alone), has none. All of a pattern's are asked for: the
+// longest of "export const v\d+ = 4242;" is in nearly every file of a
+// TypeScript repository, and git named them all. Lines git finds are looked at again with
+// the query's own pattern, so the text only needs to be in every hit. One
+// gap is left: ignoring case, Go also takes the Kelvin sign for k and the
+// long s for s, and git does not, so a line that has the query only with
+// those is found by reading every file and not through git.
+func prefilter(q Query) (texts []string, fold bool, ok bool) {
+	texts, fold = []string{q.Text}, !q.CaseSensitive
+	if q.Regex {
+		re, err := syntax.Parse(q.Text, syntax.Perl)
+		if err != nil {
+			return nil, false, false
+		}
+		var folded bool
+		texts, folded = requiredLiterals(re.Simplify())
+		fold = fold || folded
+	}
+	texts = slices.DeleteFunc(texts, func(t string) bool {
+		// U+FFFD also matches bytes that are not UTF-8, which git cannot know.
+		return len(t) < minPrefilter || strings.ContainsAny(t, "\n\r\x00\uFFFD") || fold && !isASCII(t)
 	})
+	return texts, fold, len(texts) > 0
+}
+
+// requiredLiterals is literals that every match of re holds, and whether
+// any is matched without regard to case.
+func requiredLiterals(re *syntax.Regexp) ([]string, bool) {
+	switch re.Op {
+	case syntax.OpLiteral:
+		return []string{string(re.Rune)}, re.Flags&syntax.FoldCase != 0
+	case syntax.OpCapture, syntax.OpPlus:
+		return requiredLiterals(re.Sub[0])
+	case syntax.OpRepeat:
+		if re.Min >= 1 {
+			return requiredLiterals(re.Sub[0])
+		}
+	case syntax.OpConcat:
+		var all []string
+		var fold bool
+		for _, sub := range re.Sub {
+			t, f := requiredLiterals(sub)
+			all, fold = append(all, t...), fold || f
+		}
+		return all, fold
+	}
+	return nil, false
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // eachTextFile calls each with the path and contents of every file a search
@@ -320,11 +436,35 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 	if err := refuse(dir, "."); err != nil {
 		return err
 	}
-	hidden := newShield(dir)
 	paths, _, err := listFiles(ctx, dir, maxSearched)
 	if err != nil {
 		return fsError(err)
 	}
+	return readTexts(ctx, dir, listed(paths), skip, each)
+}
+
+// pathSource gives a search's paths, sorted, one by one, until yield says to
+// stop, and fails if they cannot all be given.
+type pathSource func(yield func(p string) bool) error
+
+// listed is the paths of a list, as a pathSource.
+func listed(paths []string) pathSource {
+	return func(yield func(string) bool) error {
+		for _, p := range paths {
+			if !yield(p) {
+				break
+			}
+		}
+		return nil
+	}
+}
+
+// readTexts is eachTextFile for the paths source gives.
+func readTexts(ctx context.Context, dir string, source pathSource, skip []func(string) bool, each func(p string, data []byte) (stop bool, err error)) error {
+	if err := refuse(dir, "."); err != nil {
+		return err
+	}
+	hidden := newShield(dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return fsError(err)
@@ -341,22 +481,23 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 	queue := make(chan next, readAhead)
 	done := make(chan struct{})
 	var reads sync.WaitGroup
-	defer reads.Wait() // before the root closes
+	defer reads.Wait()  // before the root closes
+	var sourceErr error // set before queue is closed
 	go func() {
 		defer close(queue)
 		folders := folderRoots{root: root}
 		defer folders.close()
-		for _, p := range paths {
+		sourceErr = source(func(p string) bool {
 			// The shield and the skips are asked here alone: neither is
 			// safe to share.
 			if hidden.hides(p) || skipped(skip, p) {
-				continue
+				return true
 			}
 			n := next{p, make(chan text, 1)}
 			select {
 			case queue <- n:
 			case <-done:
-				return
+				return false
 			}
 			in, name, held := folders.of(p)
 			reads.Add(1)
@@ -369,7 +510,8 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 				}
 				n.read <- t
 			}()
-		}
+			return true
+		})
 	}()
 	defer func() {
 		close(done)
@@ -388,7 +530,10 @@ func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, eac
 			return err
 		}
 	}
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return sourceErr
 }
 
 // readAhead is how many files a search reads ahead of the one it looks at.

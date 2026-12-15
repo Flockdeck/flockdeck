@@ -15,11 +15,11 @@ func newPrefsFile(dir string) prefsFile {
 	return prefsFile{filepath.Join(dir, "app-notifications.json")}
 }
 
-// load is the settings kept, or the defaults when there are none or they
-// cannot be read.
+// load is the settings kept, or the defaults when there are none. A damaged
+// file is moved aside, so that the next save does not write over it.
 func (f prefsFile) load() attention.Prefs {
 	p := attention.DefaultPrefs
-	if found, err := statefile.Load(f.path, &p); err != nil || !found {
+	if found, _, err := statefile.Recover(f.path, &p); err != nil || !found {
 		return attention.DefaultPrefs
 	}
 	return p

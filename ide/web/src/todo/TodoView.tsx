@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SearchHit } from "../../../proto/ts/proto.ts";
 import { MaxSearchResults } from "../../../proto/ts/proto.ts";
-import { Announce, ErrorText, Placeholder, Segmented } from "../controls/index.ts";
-import { inScope, noTodos, todoScopes } from "./model.ts";
+import { Announce, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
+import { inScope, matching, noTodos, todoScopes } from "./model.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { plural, visible } from "../app/text.ts";
 import { todoSearch, type SearchState } from "../search/search.ts";
@@ -48,6 +48,8 @@ export function TodoView() {
   const app = useApp();
   const { projectId = "", checkout, treeTick, todoScope, status } = useAppPick("projectId", "checkout", "treeTick", "todoScope", "status", "layout");
   const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
+  // Narrows a long list by words of the items or their files, such as FIXME or a name.
+  const [query, setQuery] = useState("");
   // What the view last said: a search after a change on disk that finds the same says nothing.
   const said = useRef("");
   const changed = useRef<(() => void) | undefined>(undefined);
@@ -72,14 +74,29 @@ export function TodoView() {
   const file = shownTab?.kind === "file" && shownTab.checkout === checkout ? shownTab.path : undefined;
   const changedFiles = new Set(typeof status === "object" ? status.changes.map((c) => c.path) : []);
   const all = found.hits;
-  const hits = inScope(all, todoScope, file, changedFiles);
+  const scoped = inScope(all, todoScope, file, changedFiles);
+  const hits = matching(scoped, query);
   const { state } = found;
   const files = byFile(hits);
   const count = `${all.length >= MaxSearchResults ? "First " : ""}${plural(hits.length, "item")} in ${plural(files.length, "file")}`;
-  if (state === "done") said.current = hits.length ? count + "." : noTodos(todoScope) + ".";
+  if (state === "done") said.current = hits.length ? count + "." : (query.trim() ? "No TODO items match the filter" : noTodos(todoScope)) + ".";
   const announce = <Announce text={said.current} />;
-  const scope = <Segmented label="Show TODO items of" value={todoScope} options={todoScopes} onChange={(s) => app.store.set({ todoScope: s })} />;
+  const scope = (
+    <>
+      <Segmented label="Show TODO items of" value={todoScope} options={todoScopes} onChange={(s) => app.store.set({ todoScope: s })} />
+      {(scoped.length > 0 || query) && <Input label="Filter TODO items" query value={query} onInput={setQuery} />}
+    </>
+  );
   if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
+  if (state === "done" && hits.length === 0 && query.trim()) {
+    return (
+      <>
+        {announce}
+        {scope}
+        <Placeholder action={{ label: "Clear filter", run: () => setQuery("") }}>No TODO items match the filter.</Placeholder>
+      </>
+    );
+  }
   if (state === "done" && hits.length === 0) {
     return (
       <>

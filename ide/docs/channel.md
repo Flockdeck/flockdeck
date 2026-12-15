@@ -259,6 +259,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `files.read` | Watch | With `have`, the version the device holds, a file still at that version comes back as `same` and opens no stream |
 | `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
+| `files.find` | Watch | The checkout's files whose path has the letters of `query` in order, whatever their case, as a stream of one JSON string per line: the files git tracks first, then those it neither tracks nor ignores. From minor 7; the command box uses `files.names` with an older host |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
 | `files.watch` | Owner | |
@@ -471,6 +472,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `settings.set` | Owner | `debug.jsDebug` is empty, or a whole path of at most 1024 bytes without control characters |
 | `settings.setModel` | Owner | |
 | `settings.setProvider` | Owner | The provider a project's sessions start on when neither the session nor its role names one; empty is Anthropic |
+| `state.notices` | Owner | The state files the host could not read and moved aside, each with where it is kept and what was lost, until dismissed |
+| `state.dismiss` | Owner | Marks a file from `state.notices` seen |
+| `state.reveal` | Owner | Shows a file from `state.notices` in the file manager; only from this computer |
 | `templates.list` | Owner | The person's live templates, kept on the host in templates.json, never read from a repository. The `templates.changed` event carries nothing, so Watch connections learn nothing of them |
 | `templates.set` | Owner | Replaces them: at most 200, each an abbreviation of at most 30 letters, digits or `_`, for Go, TypeScript, Python or every language, and a body of at most 4096 bytes of plain text |
 | `keys.list` | Owner | |

@@ -6,7 +6,7 @@
 import type { ComponentChildren } from "preact";
 import { memo } from "../app/memo.ts";
 import { useCallback, useMemo, useRef } from "preact/hooks";
-import type { TestRef, TestTree } from "../../../proto/ts/proto.ts";
+import type { TestNode, TestRef, TestTree } from "../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { DockHead } from "../app/DockHead.tsx";
@@ -16,6 +16,7 @@ import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { Button, Checkbox, Placeholder } from "../controls/index.ts";
+import { copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
@@ -89,9 +90,28 @@ function TestList({ tree }: { tree: TestTree }) {
   // A run's tree is read again whole as each test ends: the rows are worked
   // out again only then, and a row redraws only if what it shows changed.
   const rows = useMemo(() => listed(tree.nodes, passedShown), [tree.nodes, passedShown]);
+  // A test's menu: run it again, find where it is written, or copy its name.
+  const itemsOf = (n: TestNode): MenuItem[] => [
+    { label: "Run again", owner: true, disabled: app.readOnly, run: () => void app.desk.tests.rerun([pickOf(n)]) },
+    ...(n.test ? [{ label: "Go to the test", run: () => app.store.set({ command: { chip: "Symbols", query: n.test!.split("/")[0]! } }) }] : []),
+    copyItem("Copy name", n.test ?? n.package, (t) => app.say(t)),
+  ];
+  const menu = useMenu();
+  menu.offer(() => {
+    const n = tree.nodes.find((x) => String(x.id) === menu.inHand());
+    return n && { what: visible(nodeName(n)), items: itemsOf(n) };
+  });
+  // The same function each time, so a row is not drawn again for it.
+  const latest = useRef({ menu, itemsOf, nodes: tree.nodes });
+  latest.current = { menu, itemsOf, nodes: tree.nodes };
+  const openMenu = useCallback((e: Event, id: number) => {
+    const n = latest.current.nodes.find((x) => x.id === id);
+    if (n) latest.current.menu.open(e, latest.current.itemsOf(n));
+  }, []);
   return (
     <div class="debug-frames tests-list">
-      <ul aria-label="Tests" ref={box}>
+      {menu.node}
+      <ul aria-label="Tests" ref={box} onFocusIn={menu.hold}>
         <li>
           <button type="button" class={chosen === 0 ? "tests-node on" : "tests-node"} data-key="0" aria-current={chosen === 0 ? "true" : undefined} onKeyDown={keyDown} onClick={() => void app.desk.tests.choose(0)}>
             <span class="muted">All output</span>
@@ -113,7 +133,7 @@ function TestList({ tree }: { tree: TestTree }) {
           </li>
         )}
         {rows.map(({ node: n, depth }) => (
-          <TestRow key={n.id} id={n.id} state={n.state} name={nodeName(n)} elapsed={n.elapsed} depth={depth} chosen={n.id === chosen} keyDown={keyDown} />
+          <TestRow key={n.id} id={n.id} state={n.state} name={nodeName(n)} elapsed={n.elapsed} depth={depth} chosen={n.id === chosen} keyDown={keyDown} menu={openMenu} />
         ))}
       </ul>
       {tree.cut && <p class="muted tests-cut">The run had more tests than are listed.</p>}
@@ -122,10 +142,19 @@ function TestList({ tree }: { tree: TestTree }) {
 }
 
 /** One row of the tree, by the values it shows, so that it redraws only when one changes. */
-const TestRow = memo(function TestRow(p: { id: number; state: string; name: string; elapsed: number | undefined; depth: number; chosen: boolean; keyDown: (e: KeyboardEvent) => void }) {
+const TestRow = memo(function TestRow(p: {
+  id: number;
+  state: string;
+  name: string;
+  elapsed: number | undefined;
+  depth: number;
+  chosen: boolean;
+  keyDown: (e: KeyboardEvent) => void;
+  menu: (e: Event, id: number) => void;
+}) {
   const app = useApp();
   return (
-    <li>
+    <li data-menu-key={String(p.id)} onContextMenu={(e) => p.menu(e, p.id)}>
       <button
         type="button"
         class={p.chosen ? "tests-node on" : "tests-node"}

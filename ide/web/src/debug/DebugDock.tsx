@@ -14,8 +14,9 @@ import { visible } from "../app/text.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { debugSteps, maxWatches, stateText } from "./debug.ts";
+import { debugSteps, frameLine, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
+import { copyItem, useMenu } from "../app/bits.tsx";
 import { baseOf } from "../files/ops.ts";
 
 /** A page of an array or slice's elements. */
@@ -100,10 +101,21 @@ function Frames() {
   const { frames, frame } = useStore(app.desk.debug.store);
   const framesBox = useRef<HTMLUListElement>(null);
   useRoving(framesBox, ".debug-frame");
+  // A frame, or the whole stack, copied as text to paste into a note or a session.
+  const items = (f: (typeof frames)[number]) => [
+    copyItem("Copy frame", frameLine(f), (t) => app.say(t)),
+    { ...copyItem("Copy stack", frames.map(frameLine).join("\n"), (t) => app.say(t)), separated: false },
+  ];
+  const menu = useMenu();
+  menu.offer(() => {
+    const f = frames.find((x) => String(x.id) === menu.inHand());
+    return f && { what: visible(f.name), items: items(f) };
+  });
   return (
-    <ul aria-label="Frames" ref={framesBox}>
+    <ul aria-label="Frames" ref={framesBox} onFocusIn={menu.hold}>
+      {menu.node}
       {frames.map((f) => (
-        <li key={f.id}>
+        <li key={f.id} data-menu-key={String(f.id)} onContextMenu={(e) => menu.open(e, items(f))}>
           <button
             type="button"
             class={f.id === frame ? "debug-frame on" : "debug-frame"}

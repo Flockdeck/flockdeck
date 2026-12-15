@@ -32,6 +32,38 @@ export interface BranchAction {
 
 type Base = { projectId: string; checkout: string };
 
+/** Whether git refused a checkout because it would write over uncommitted changes. */
+export const blockedByChanges = (e: unknown): boolean =>
+  e instanceof HostError && /would be overwritten by (checkout|switch)|Please commit your changes or stash them/.test(`${e.message}\n${e.detail ?? ""}`);
+
+/**
+ * Checks out branch. When git refuses because uncommitted changes would be
+ * written over, offers to stash them first and check out then; the stash is
+ * in Stashes, to apply on either branch.
+ */
+async function checkOut(w: BranchWindow, base: Base, branch: string, remote: boolean): Promise<void> {
+  const done = `Checked out ${visible(branch)}.`;
+  const go = () => operate(w, base.checkout, () => w.transport.call("vcs.switch", { ...base, branch, ...(remote && { remote: true }) }), done);
+  try {
+    await go();
+  } catch (e) {
+    if (!blockedByChanges(e)) throw e;
+    w.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Stash your changes and check out ${visible(branch)}?`,
+        text: "Your uncommitted changes touch files that differ on that branch, so git will not check it out over them. Stashing keeps them in Stashes, to apply on either branch later.",
+        action: "Stash and check out",
+        busy: "Stashing...",
+        run: async () => {
+          await w.transport.call("vcs.stash", { ...base, message: `Before checking out ${branch}` });
+          await go();
+        },
+      },
+    });
+  }
+}
+
 /** Asks for the name of a new branch at from, and checks it out. */
 export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: string): void {
   w.store.set({
@@ -90,7 +122,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
       : [];
   if (b.remote) {
     return [
-      { label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name, remote: true }), `Checked out ${visible(b.name)}.`)) },
+      { label: "Check out", run: andClose(() => checkOut(w, base, b.name, true)) },
       fromHere,
       ...compare,
     ];
@@ -113,7 +145,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
   };
   if (b.name === current) return [fromHere, rename];
   const actions: BranchAction[] = [];
-  if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => operate(w, base.checkout, () => call("vcs.switch", { ...base, branch: b.name }), `Checked out ${visible(b.name)}.`)) });
+  if (!local?.worktree) actions.push({ label: "Check out", run: andClose(() => checkOut(w, base, b.name, false)) });
   actions.push(fromHere, ...compare);
   if (current) {
     actions.push(

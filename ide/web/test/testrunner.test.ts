@@ -16,10 +16,10 @@ import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, historyDiff, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret, testMarks } from "../src/editor/testmarks.ts";
 import { finderOf, goMain, goTests, isJsTest, isPyTest, jsTests, mainConfig, newMainConfig, pyTests, runActions, testConfig, type RunWindow } from "../src/testing/marks.ts";
-import type { RunConfig } from "../../proto/ts/proto.ts";
+import type { RunConfig, TestTree } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { isOff, mount, settled, until, window } from "./dom.ts";
+import { clipboard, isOff, mount, settled, until, window } from "./dom.ts";
 import { fileKey } from "../src/files/buffers.ts";
 
 const testFile = ["package a", "", 'import "testing"', "", "func TestOK(t *testing.T) {}", "", "func helper() {}", "", "func TestTable(t *testing.T) {", "\tt.Run(\"empty\", nil)", "}", "", "func TestMain(m *testing.M) {}"].join("\n");
@@ -562,4 +562,35 @@ test("before any run the Tests view opens Run configurations, and its boxes are 
   assert.ok(rerun, "Rerun on save is the shared box");
   assert.ok(isOff(rerun.querySelector("input")!));
   assert.equal(rerun.title, app.whyReadOnly);
+});
+
+test("a test's menu runs it again, finds where it is written and copies its name", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const written = clipboard(t, async () => "");
+  const summary = { projectId: "p", run: "r1", state: "done", counts: { passed: 0, failed: 1, skipped: 0, running: 0 }, title: "unit" };
+  const tree: TestTree = { summary, folder: "", nodes: [
+    { id: 1, package: "example.com/m/a", name: "example.com/m/a", state: "fail" },
+    { id: 2, parent: 1, package: "example.com/m/a", test: "TestSubmit/empty", name: "empty", state: "fail" },
+  ] };
+  app.desk.tests.store.set({ summary, tree });
+  const reruns: unknown[] = [];
+  app.desk.tests.rerun = (async (picks: unknown) => void reruns.push(picks)) as typeof app.desk.tests.rerun;
+  const view = await mount(h(App.Provider, { value: app }, h(TestsDock, {})));
+  t.after(() => view.unmount());
+  const item = async (label: string) => {
+    const row = [...view.root.querySelectorAll(".tests-node")].find((b) => b.textContent?.includes("empty"))!.closest("li")!;
+    await settled(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
+    await settled(() => [...view.root.querySelectorAll<HTMLElement>("[role=menuitem]")].find((m) => m.textContent?.startsWith(label))!.click());
+  };
+  await item("Run again");
+  assert.equal(reruns.length, 1);
+  await item("Go to the test");
+  assert.deepEqual(app.state.command, { chip: "Symbols", query: "TestSubmit" }, "the function a subtest is in");
+  await item("Copy name");
+  await until(() => written.length === 1);
+  assert.equal(written[0], "TestSubmit/empty");
 });

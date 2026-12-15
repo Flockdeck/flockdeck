@@ -416,3 +416,6 @@ export function stateText(s: DebugState | undefined): string {
       return s.error ? `Ended: ${s.error}` : s.exitCode !== undefined ? `Ended with exit code ${s.exitCode}` : "Ended";
   }
 }
+
+/** A frame as copied: its function, then where it is, as a stack trace names it. */
+export const frameLine = (f: { name: string; path?: string; source?: string; line: number }): string => `${f.name} ${f.path || f.source || ""}:${f.line}`;

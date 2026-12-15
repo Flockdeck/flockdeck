@@ -11,6 +11,7 @@ import { useSelect } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import { plural, visible } from "../../app/text.ts";
 import { Placeholder } from "../../controls/index.ts";
+import { copyItem, useMenu, type MenuItem } from "../../app/bits.tsx";
 import { fileKey } from "../../files/buffers.ts";
 import { maxProblemsShown, problemGroups, severityOf, type Severity } from "./model.ts";
 import type { LSPDiagnostic } from "../../../../proto/ts/proto.ts";
@@ -34,8 +35,25 @@ export const ProblemsView = memo(function ProblemsView() {
   useRoving(box, ".problems-item");
   const flip = (s: Severity) => app.desk.lsp.store.set({ problemsShown: shown.has(s) ? problemsShown.filter((x) => x !== s) : [...problemsShown, s] });
   const toggle = useCallback((key: string) => setClosed((c) => (c.has(key) ? new Set([...c].filter((k) => k !== key)) : new Set([...c, key]))), []);
+  // A problem's menu: its place, and the whole of it copied, to paste into a session or a note.
+  const itemsOf = (ref: FileRef, d: LSPDiagnostic): MenuItem[] => [
+    { label: "Go to the problem", run: () => goTo(app, ref, d) },
+    copyItem("Copy problem", problemText(ref, d), (t) => app.say(t)),
+  ];
+  const menu = useMenu();
+  menu.offer(() => {
+    const [key, i] = (menu.inHand() ?? "").split("#");
+    const g = groups.find((x) => fileKey(x.ref) === key);
+    const d = g?.list[Number(i)];
+    return g && d && { what: visible(d.message.split("\n")[0]!), items: itemsOf(g.ref, d) };
+  });
+  // The same function each time, so a file's problems are not drawn again for it.
+  const latest = useRef({ menu, itemsOf });
+  latest.current = { menu, itemsOf };
+  const openMenu = useCallback((e: Event, ref: FileRef, d: LSPDiagnostic) => latest.current.menu.open(e, latest.current.itemsOf(ref, d)), []);
   return (
     <>
+      {menu.node}
       <div class="problems-filters" role="group" aria-label="Show">
         {(Object.keys(names) as Severity[]).map((s) => (
           <label key={s}>
@@ -49,10 +67,10 @@ export const ProblemsView = memo(function ProblemsView() {
         ) : (
           <Placeholder>No problems. The language servers report errors and warnings here.</Placeholder>
         ))}
-      <ul class="problems" aria-label="Problems" ref={box}>
+      <ul class="problems" aria-label="Problems" ref={box} onFocusIn={menu.hold}>
         {groups.map((g) => {
           const key = fileKey(g.ref);
-          return <FileProblems key={key} fileKey={key} fileRef={g.ref} list={g.list} open={!closed.has(key)} toggle={toggle} box={box} />;
+          return <FileProblems key={key} fileKey={key} fileRef={g.ref} list={g.list} open={!closed.has(key)} toggle={toggle} box={box} menu={openMenu} />;
         })}
       </ul>
       {cut && <p class="muted">Only the first {maxProblemsShown} problems are listed.</p>}
@@ -61,7 +79,15 @@ export const ProblemsView = memo(function ProblemsView() {
 });
 
 /** One file's problems, redrawn only when they, or whether the file is open, change. */
-const FileProblems = memo(function FileProblems(p: { fileKey: string; fileRef: FileRef; list: LSPDiagnostic[]; open: boolean; toggle: (key: string) => void; box: RefObject<HTMLUListElement | null> }) {
+const FileProblems = memo(function FileProblems(p: {
+  fileKey: string;
+  fileRef: FileRef;
+  list: LSPDiagnostic[];
+  open: boolean;
+  toggle: (key: string) => void;
+  box: RefObject<HTMLUListElement | null>;
+  menu: (e: Event, ref: FileRef, d: LSPDiagnostic) => void;
+}) {
   const app = useApp();
   const { fileKey: key, fileRef: ref, list, open, box } = p;
   const toggle = () => p.toggle(key);
@@ -80,13 +106,15 @@ const FileProblems = memo(function FileProblems(p: { fileKey: string; fileRef: F
       {open && (
         <ul>
           {list.map((d, i) => (
-            <li key={i}>
+            <li key={i} data-menu-key={`${key}#${i}`} onContextMenu={(e) => p.menu(e, ref, d)}>
               <button
                 type="button"
                 class="lsp-row problems-item"
+                // The whole message, where the row shows its first line.
+                title={d.message.includes("\n") ? visible(d.message) : undefined}
                 data-key={`${key}:${i}`}
                 onKeyDown={(e) => treeKeyDown(e, box.current, ".problems-item", { parent: false, open: false, toggle: () => undefined })}
-                onClick={() => app.open({ kind: "file", path: ref.path, checkout: ref.checkout, line: d.range.start.line + 1, col: d.range.start.character + 1 })}
+                onClick={() => goTo(app, ref, d)}
               >
                 <span class={`problems-mark problems-${severityOf(d)}`} aria-hidden="true">
                   {marks[severityOf(d)]}
@@ -105,3 +133,11 @@ const FileProblems = memo(function FileProblems(p: { fileKey: string; fileRef: F
     </li>
   );
 });
+
+const goTo = (app: { open: (t: { kind: "file"; path: string; checkout: string; line: number; col: number }) => void }, ref: FileRef, d: LSPDiagnostic) =>
+  app.open({ kind: "file", path: ref.path, checkout: ref.checkout, line: d.range.start.line + 1, col: d.range.start.character + 1 });
+
+/** A problem as copied: where it is, then the whole message, as a compiler prints it. */
+// not shown: copied as it is, so what is pasted names the real file
+export const problemText = (ref: FileRef, d: LSPDiagnostic): string =>
+  `${ref.path}:${d.range.start.line + 1}:${d.range.start.character + 1}: ${d.source ? `${d.source}: ` : ""}${d.message}`;

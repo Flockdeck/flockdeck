@@ -24,9 +24,10 @@ import (
 //   - 5: requests may follow hello before its answer, and are served
 //     after it.
 //   - 6: an answer's Answers, every question of a request at once.
+//   - 7: files.find, the command box's files found by the host.
 const (
 	Major = 1
-	Minor = 6
+	Minor = 7
 )
 
 // How a local client connects.

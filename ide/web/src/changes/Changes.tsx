@@ -33,6 +33,7 @@ import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
 import { ShelfList, shelve } from "./Shelf.tsx";
+import { remoteFailure } from "./remotefail.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -74,6 +75,7 @@ export function ChangesTool() {
   // message or a status read that leaves a row as it was does not draw it again.
   const on = useRef(noHandlers);
   const list = useRef<HTMLDivElement>(null);
+  const messageBox = useRef<HTMLTextAreaElement>(null);
   const rowWindow = useRef<WindowControl>(undefined);
   // Typing a name moves to the file, drawn or not.
   const [typing] = useState(() => new TypeAhead());
@@ -214,7 +216,16 @@ export function ChangesTool() {
   return (
     <>
       {header}
-      <div class="tool-body changes-list" ref={list}>
+      {/* From the files, the key that commits goes to the message first: each row has several Tab stops. */}
+      <div
+        class="tool-body changes-list"
+        ref={list}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || !messageBox.current || messageBox.current.disabled) return;
+          e.preventDefault();
+          messageBox.current.focus();
+        }}
+      >
         {menu.node}
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
@@ -228,7 +239,7 @@ export function ChangesTool() {
         {pushRejected && (
           <Card tone="error">
             <b role="alert">Push rejected</b>
-            {/fetch first|non-fast-forward/.test(pushRejected) && <span>The remote has commits you do not have.</span>}
+            <span>{remoteFailure(pushRejected)}</span>
             <pre class="output">{pushRejected.replace(/^git push failed\n/, "")}</pre>
             <OwnerButton
               small
@@ -279,6 +290,7 @@ export function ChangesTool() {
       </div>
       <div class="tool-foot commit">
         <textarea
+          ref={messageBox}
           class="input"
           rows={1}
           aria-label="Commit message"
@@ -348,9 +360,10 @@ export function ChangesTool() {
         <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
-          <pre class="output is-bad" role="alert">
-            {error}
-          </pre>
+          <div role="alert">
+            {remoteFailure(error) && <p class="is-bad">{remoteFailure(error)}</p>}
+            <pre class="output is-bad">{error}</pre>
+          </div>
         )}
         <div class="actions">
           <OwnerButton

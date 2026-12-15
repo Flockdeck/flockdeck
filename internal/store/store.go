@@ -187,6 +187,10 @@ func writeLock(path string) *sync.Mutex {
 // at once.
 var beforeRename func(path string)
 
+// writeFile writes the temporary file. A test makes it fail part way, as a full
+// disk does.
+var writeFile = (*os.File).Write
+
 // writeAtomic replaces a file with new contents, leaving either the old file
 // or the new one behind and never a half-written mixture of the two.
 //
@@ -228,7 +232,7 @@ func writeAtomic(path string, data []byte) error {
 	tmp := f.Name()
 	defer os.Remove(tmp) // no-op once the rename below has succeeded
 
-	if _, err := f.Write(data); err != nil {
+	if _, err := writeFile(f, data); err != nil {
 		f.Close()
 		return err
 	}
