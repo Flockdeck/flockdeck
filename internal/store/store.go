@@ -149,19 +149,13 @@ func Dir() (string, error) {
 	return dir, nil
 }
 
-// makePrivate narrows a directory that was created before it was kept private,
-// or by a umask that let group and other in. Windows does not express
-// permissions this way and os.Chmod there means something else entirely, so it
-// is left alone.
+// makePrivate narrows a directory that was created before it was kept
+// private, by a umask that let group and other in, or on Windows in a folder
+// whose access lets other accounts in.
 func makePrivate(dir string) {
-	if runtime.GOOS == "windows" {
-		return
+	if private, err := Private(dir); err == nil && !private {
+		_ = narrow(dir)
 	}
-	fi, err := os.Stat(dir)
-	if err != nil || fi.Mode().Perm()&0o077 == 0 {
-		return
-	}
-	_ = os.Chmod(dir, 0o700)
 }
 
 // WriteAtomic is writeAtomic for the packages that keep a file of their own in

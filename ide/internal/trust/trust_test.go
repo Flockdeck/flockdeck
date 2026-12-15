@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/redact/redacttest"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -914,4 +915,19 @@ func TestAClockPutBackDoesNotKeepADeviceWaiting(t *testing.T) {
 	if list, _ := f.s.List(); len(list) != 0 {
 		t.Fatal("with the clock put back an hour, still waiting", list)
 	}
+}
+
+// A target is redacted as it is written, so the downloaded log holds no
+// secret even when a caller names one.
+func TestTheAuditLogHoldsNoSecret(t *testing.T) {
+	a := OpenAudit(t.TempDir(), nil)
+	for _, s := range redacttest.Secrets {
+		a.Write(Entry{Action: ActionRole, Target: s.Line, Outcome: OutcomeOK})
+	}
+	a.Close()
+	got, err := os.ReadFile(a.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	redacttest.Leaked(t, string(got))
 }

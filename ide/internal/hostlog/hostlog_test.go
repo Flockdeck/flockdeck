@@ -2,38 +2,35 @@ package hostlog
 
 import (
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/redact/redacttest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
+// The log file holds none of the known secrets a host may come to print.
 func TestTheLogHoldsNoTokensOrKeys(t *testing.T) {
-	secret := []string{
-		strings.Repeat("ab12", 16),
-		"sk-ant-api03-abcdefgh_1234",
-		"hunter2hunter2",
-		"Qm9ndXNLZXlNYXRlcmlhbDEyMzQ1Njc4OTBhYmNkZWZH",
-		"MC4CAQAwBQYDK2VwBCIEIA",
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	in := "token " + secret[0] + "\nkey " + secret[1] + "\npassword=" + secret[2] + "\nblob " + secret[3] +
-		"\n-----BEGIN PRIVATE KEY-----\n" + secret[4] + "\n-----END PRIVATE KEY-----\n" +
-		"Authorization: Bearer abcdefgh12345\nat http://127.0.0.1:5/#t=abcdefgh12345\n"
-	got := Scrub(in)
-	for _, s := range append(secret, "abcdefgh12345") {
-		if strings.Contains(got, s) {
-			t.Errorf("%q was kept in:\n%s", s, got)
-		}
+	defer l.Close()
+	logger := log.New(l, "flockdeck: ", log.LstdFlags)
+	for _, s := range redacttest.Secrets {
+		logger.Print(s.Line)
 	}
-	plain := `open C:\Users\someone\a-very-long-folder-name-that-goes-on-and-on-and-on\x.go: access denied`
-	if Scrub(plain) != plain {
-		t.Errorf("a path was changed: %s", Scrub(plain))
+	got, err := l.All()
+	if err != nil {
+		t.Fatal(err)
 	}
+	redacttest.Leaked(t, string(got))
 }
 
 func TestRotationKeepsFiveFiles(t *testing.T) {
@@ -93,33 +90,6 @@ func TestTheLogComesBackAfterAFailedRotation(t *testing.T) {
 
 // A code= value with a letter, a % or six or more characters is hidden; a
 // short number, as an exit or status code, is kept.
-func TestAnExitCodeIsKept(t *testing.T) {
-	for _, c := range []struct {
-		in     string
-		hidden bool
-	}{
-		{"claude exited with exit code: 1", false},
-		{"status code=404", false},
-		{"code=1", false},
-		{"code 3", false},
-		{"code=4/0AeanS0abc-def", true},
-		{"?code=Zx81kQ92&state=1", true},
-		{`"code": "a1b2c3d4e5"`, true},
-		{"?code=4%2F0AeaYabc&state=1", true},
-		{"code=ab12", true},
-		{"code=4%2F", true},
-		{"code=123456", true},
-	} {
-		got := Scrub(c.in)
-		if c.hidden && (!strings.Contains(got, "[hidden]") || strings.Contains(got, "2F") || strings.Contains(got, "ab12")) {
-			t.Errorf("%q was kept: %q", c.in, got)
-		}
-		if !c.hidden && got != c.in {
-			t.Errorf("%q became %q", c.in, got)
-		}
-	}
-}
-
 // A log file another program held could not be moved aside, but the older
 // files were moved up on every write after, so the history was pushed out
 // while the file stayed where it was.
