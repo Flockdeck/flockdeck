@@ -64,6 +64,9 @@ Fixes:
   its action twice.
 - A busy button counts seconds after 5 s ("Merging... 7 s").
 - Team says "Loading the team..." while it reads, not "No helpers yet".
+- On Windows, renames, deletes, discards, dropping a shelf, removing
+  a worktree folder and git staging wait up to a second for a file
+  another program holds, then name the likely cause.
 - A panic in background work no longer ends the host: the watchers,
   stuck detection, update checks, the relay and language servers
   restart, and the doctor's Background work check names any that
