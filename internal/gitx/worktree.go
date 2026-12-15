@@ -665,7 +665,7 @@ const detailLookups = 8
 
 // worktreeStatus reads one worktree's status for ListDetailed. It is a
 // variable so a test can count how many are read at once.
-var worktreeStatus = StatusOf
+var worktreeStatus = StatusKeyed
 
 // ListDetailed returns every worktree with its status filled in.
 //

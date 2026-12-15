@@ -39,6 +39,12 @@ type InUse = func(path string) bool
 
 // Worktrees lists the working trees of the repository at root.
 func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, error) {
+	trees, _, err := worktreesKeyed(ctx, root, used)
+	return trees, err
+}
+
+// worktreesKeyed is Worktrees with each tree's gitx.Status.Key, by its path.
+func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Worktree, map[string]string, error) {
 	// Both only read; the list is let go if root is no repository.
 	var all []gitx.Worktree
 	var listErr error
@@ -46,11 +52,12 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 	_, err := repo(ctx, root)
 	listed()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if listErr != nil {
-		return nil, gitFailed(listErr)
+		return nil, nil, gitFailed(listErr)
 	}
+	keys := map[string]string{}
 	var base string
 	for _, w := range all {
 		if w.Main {
@@ -64,6 +71,7 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 		}
 		t := proto.Worktree{Path: filepath.Clean(w.Path), Branch: w.Label(), Main: w.Main, Prunable: w.Prunable,
 			Dirty: w.Status.Dirty + w.Status.Untracked, Made: !w.Main && !w.Prunable && madeByFlockdeck(w.Path)}
+		keys[t.Path] = w.Status.Key
 		if !w.Main && !w.Prunable && base != "" && w.Head != "" {
 			// Merged is nothing ahead. A count git cannot give keeps the tree.
 			behind, ahead, ok := apart(ctx, root, base, w.Head)
@@ -87,7 +95,7 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out, keys, nil
 }
 
 // apart counts the commits of base that head lacks, and of head that base
@@ -119,25 +127,40 @@ func apart(ctx context.Context, root, base, head string) (behind, ahead int, ok 
 // answer (see gitx.Unanswered) is an error: leaving out what it did not read
 // would say "no conflicts" where nobody looked.
 func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto.Overlap, []proto.MergeOrder, error) {
+	if len(trees) < 2 {
+		return []proto.Overlap{}, []proto.MergeOrder{}, nil
+	}
+	common, err := gitx.CommonDir(root)
+	if err != nil {
+		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
+	}
+	scratch, err := gitx.NewScratch(common)
+	if err != nil {
+		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
+	}
+	defer scratch.Close()
+	return forecastIn(ctx, root, trees, scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
+		return snapshotTree(ctx, t.Path, scratch, base, t.Dirty > 0)
+	})
+}
+
+// snapshotTree is gitx.Snapshot, which a test counts.
+var snapshotTree = gitx.Snapshot
+
+// forecastIn is Forecast in scratch, with each tree's snapshot from snap.
+// base is the project folder's commit; snap is called for a few trees at
+// once.
+func forecastIn(ctx context.Context, root string, trees []proto.Worktree, scratch *gitx.Scratch, snap func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error)) ([]proto.Overlap, []proto.MergeOrder, error) {
 	out := []proto.Overlap{}
 	order := []proto.MergeOrder{}
 	if len(trees) < 2 {
 		return out, order, nil
 	}
-	common, err := gitx.CommonDir(root)
-	if err != nil {
-		return out, order, gitFailed(err)
-	}
-	scratch, err := gitx.NewScratch(common)
-	if err != nil {
-		return out, order, gitFailed(err)
-	}
-	defer scratch.Close()
 	base, err := gitx.ReadOnly(ctx, root, "rev-parse", "HEAD")
 	if err != nil {
 		return out, order, unanswered(err)
 	}
-	type snap struct {
+	type pathSnap struct {
 		path string
 		gitx.Snap
 	}
@@ -150,7 +173,7 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 	// A few trees at a time, in order, until maxCompared differ: one after
 	// another, five checkouts of 100,000 files took 15 s, each git reading
 	// its own tree whole.
-	var snaps []snap
+	var snaps []pathSnap
 	for len(wanted) > 0 && len(snaps) < maxCompared {
 		batch := wanted[:min(snapshotsAtOnce, len(wanted))]
 		wanted = wanted[len(batch):]
@@ -158,7 +181,7 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 		errs := make([]error, len(batch))
 		waits := make([]func(), len(batch))
 		for i, t := range batch {
-			waits[i] = meanwhile(func() { got[i], errs[i] = gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0) })
+			waits[i] = meanwhile(func() { got[i], errs[i] = snap(ctx, t, strings.TrimSpace(base)) })
 		}
 		for _, wait := range waits {
 			wait()
@@ -168,7 +191,7 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 				return out, order, err
 			}
 			if errs[i] == nil && !got[i].Empty && len(snaps) < maxCompared {
-				snaps = append(snaps, snap{t.Path, got[i]})
+				snaps = append(snaps, pathSnap{t.Path, got[i]})
 			}
 		}
 	}
@@ -622,14 +645,14 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		}
 		repo := named(p).Repo
 		return worktreeLists.get(ctx, filepath.Clean(dir)+"\x00"+repo, func(ctx context.Context) (proto.WorktreeList, error) {
-			trees, err := Worktrees(ctx, dir, used)
+			trees, keys, err := worktreesKeyed(ctx, dir, used)
 			if err != nil {
 				return none, err
 			}
 			for i := range trees {
 				trees[i].Repo = repo
 			}
-			overlaps, order, err := Forecast(ctx, dir, trees)
+			overlaps, order, err := keptForecasts.forecast(ctx, dir, trees, keys)
 			if err != nil {
 				return none, err
 			}
