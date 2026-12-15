@@ -6,6 +6,7 @@ import { pageNotifier, readSettings, writeSettings, type Notifier, type NotifySe
 import { addNotice, type Notice } from "../notify/recent.ts";
 import { hostHas } from "./hostcaps.ts";
 import { shared } from "./reads.ts";
+import { ordered } from "./latest.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import { announce } from "./spoken.ts";
 import { limitedText } from "../limits/text.ts";
@@ -691,9 +692,7 @@ export class Controller {
 
   // Sessions changed while a list read is on its way, one map for each read.
   #changedDuringList = new Set<Map<string, Session>>();
-  // List reads in the order they were asked, and the latest one shown.
-  #listsAsked = 0;
-  #listShown = 0;
+  #lists = ordered();
 
   /** Reads the list again. A session that changed while the read was on its
    * way keeps the change: the host may have read the list before it, and its
@@ -703,12 +702,11 @@ export class Controller {
   async loadSessions(): Promise<void> {
     const changed = new Map<string, Session>();
     this.#changedDuringList.add(changed);
-    const asked = ++this.#listsAsked;
+    const take = this.#lists.ask();
     try {
       await this.attempt(async () => {
         const { sessions } = await this.transport.call("sessions.list", {});
-        if (asked < this.#listShown) return;
-        this.#listShown = asked;
+        if (!take()) return;
         const listed = sessions.map((s) => changed.get(s.id) ?? s);
         const missed = [...changed.values()].filter((s) => !sessions.some((x) => x.id === s.id));
         this.store.set({ sessions: [...listed, ...missed] });
