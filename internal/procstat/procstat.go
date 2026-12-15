@@ -50,3 +50,13 @@ func Children() map[int][]int {
 	}
 	return kids
 }
+
+// Trees is Tree of each of roots, from one look at the process table.
+func Trees(roots []int) map[int]map[int]Metric {
+	kids, read := snapshot()
+	trees := make(map[int]map[int]Metric, len(roots))
+	for _, root := range roots {
+		trees[root] = Tree(root, kids, read)
+	}
+	return trees
+}

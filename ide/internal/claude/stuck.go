@@ -44,14 +44,7 @@ type ProcessSampler interface {
 // procTrees reads the trees from the operating system.
 type procTrees struct{}
 
-func (procTrees) Trees(roots []int) map[int]map[int]procstat.Metric {
-	kids := procstat.Children()
-	trees := make(map[int]map[int]procstat.Metric, len(roots))
-	for _, root := range roots {
-		trees[root] = procstat.Tree(root, kids, procstat.Read)
-	}
-	return trees
-}
+func (procTrees) Trees(roots []int) map[int]map[int]procstat.Metric { return procstat.Trees(roots) }
 
 // idleWatch is what the detector knows of a quiet session's processes.
 type idleWatch struct {
