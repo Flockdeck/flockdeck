@@ -28,7 +28,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   // What an action opens goes where this popup's opener puts it: on the
   // phone, its own screen.
   const open = useOpen();
-  const w: BranchWindow = { transport: app.transport, store: app.store, open, say: (text) => app.say(text), refreshStatus: () => app.refreshStatus() };
+  const w: BranchWindow = { transport: app.transport, store: app.store, open, say: (text, action) => app.say(text, action), refreshStatus: () => app.refreshStatus() };
 
   const list = refs.value;
   const base = { projectId: projectId!, checkout };

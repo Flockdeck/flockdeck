@@ -99,20 +99,27 @@ export function newBranch(w: BranchWindow, base: Base, from: string, fromLabel: 
   });
 }
 
-/** Asks before deleting a branch, and asks again, to force it, when git finds it not merged. */
-export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
+/**
+ * Deletes a branch with no question, since Undo puts it back where it was,
+ * and asks first only when git finds it not merged, to force it.
+ */
+export function deleteBranch(w: BranchWindow, base: Base, name: string): Promise<void> {
   const del = (force: boolean) => async () => {
     try {
       const gone = await w.transport.call("vcs.branchDelete", { ...base, name, force });
       // Its commits are kept by git for a while, found again by the commit it was at.
-      w.say(`Deleted ${visible(name)} at ${gone.short}. git branch ${visible(name)} ${gone.short} restores it.`);
+      const undo = () =>
+        void w.transport
+          .call("vcs.branchCreate", { ...base, name, from: gone.commit })
+          .then(() => w.say(`${visible(name)} is back at ${gone.short}.`), (e: unknown) => w.say(`${visible(name)} could not be put back: ${e instanceof Error ? e.message : String(e)}`));
+      w.say(`Deleted ${visible(name)} at ${gone.short}. git branch ${visible(name)} ${gone.short} restores it.`, { label: "Undo", run: undo });
     } catch (e) {
       if (force || !(e instanceof HostError) || e.code !== "conflict") throw e;
       w.store.set({
         dialog: {
           kind: "confirm",
           title: `Delete ${visible(name)} anyway?`,
-          text: `${visible(name)} has commits that are not merged. Deleting it loses them unless another branch holds them.`,
+          text: `${visible(name)} has commits that are not merged, which no branch will hold once it is deleted. Undo, offered once it is gone, puts the branch back where it was.`,
           action: "Delete anyway",
           busy: "Deleting...",
           danger: true,
@@ -121,9 +128,7 @@ export function deleteBranch(w: BranchWindow, base: Base, name: string): void {
       });
     }
   };
-  w.store.set({
-    dialog: { kind: "confirm", title: `Delete the branch ${visible(name)}?`, text: "Only the branch is deleted; its commits stay where another branch holds them.", action: "Delete", busy: "Deleting...", danger: true, run: del(false) },
-  });
+  return del(false)();
 }
 
 /** The actions for a branch picked in the popup. close closes the popup. */
@@ -174,7 +179,7 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
     );
   }
   actions.push(rename);
-  if (!local?.worktree) actions.push({ label: "Delete...", danger: true, run: async () => deleteBranch(w, base, b.name) });
+  if (!local?.worktree) actions.push({ label: "Delete", danger: true, run: () => deleteBranch(w, base, b.name) });
   return actions;
 }
 

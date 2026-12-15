@@ -44,7 +44,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
       dialog: {
         kind: "confirm",
         title: "Drop this stash?",
-        text: `${visible(s.message)}. Its changes are lost.`,
+        text: `${visible(s.message)}. Its changes are lost, and this cannot be undone.`,
         action: "Drop",
         busy: "Dropping...",
         danger: true,
@@ -72,8 +72,8 @@ export function StashesTab({ checkout }: { checkout: string }) {
             <Button small variant="link" label={`To branch: apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
               To branch...
             </Button>
-            <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
-              Drop
+            <Button small variant="link" label={`Drop... ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
+              Drop...
             </Button>
           </div>
         ))}

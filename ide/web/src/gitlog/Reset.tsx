@@ -38,6 +38,8 @@ export function resetText(p: ResetPreview, mode: ResetMode, commit: string): str
       "Local history keeps a copy of each file it changes.",
     );
   }
+  // The commits stay in git's reflog, so the branch can go back to them.
+  lines.push(mode === "hard" && p.filesTotal > 0 ? "Undo, offered after, moves the branch back to its commits; the uncommitted changes come back only from local history." : "Undo, offered after, moves the branch back.");
   return lines;
 }
 
@@ -50,7 +52,12 @@ export function ResetDialog({ spec, close }: { spec: ResetSpec; close: () => voi
   const run = useAction();
   const reset = () =>
     run.run(async () => {
-      await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.commit, mode, expectedHead: spec.head }), `Reset the branch to ${shortId(spec.commit)}.`);
+      // Undo resets back to where the branch was, in the same mode, while it is still where this left it.
+      const undo = () =>
+        void app.attempt(async () => {
+          await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.head, mode, expectedHead: spec.commit }), `The branch is back at ${shortId(spec.head)}.`);
+        });
+      await operate(app, spec.checkout, () => app.transport.call("vcs.reset", { ...base, commit: spec.commit, mode, expectedHead: spec.head }), `Reset the branch to ${shortId(spec.commit)}.`, { label: "Undo", run: undo });
       close();
     });
   return (

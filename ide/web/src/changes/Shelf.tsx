@@ -92,7 +92,7 @@ export function ShelfList({ base }: { base: Base }) {
       dialog: {
         kind: "confirm",
         title: `Delete the shelf ${visible(s.name)}?`,
-        text: `Its changes to ${plural(s.files.length, "file")} are lost.`,
+        text: `Its changes to ${plural(s.files.length, "file")} are lost, and this cannot be undone.`,
         action: "Delete",
         busy: "Deleting...",
         danger: true,

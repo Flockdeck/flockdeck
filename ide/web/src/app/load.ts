@@ -12,7 +12,7 @@ export interface Loaded<T> {
   error: string | undefined;
   /** What kind of failure the last one was, which says what can mend it. */
   failed: FailKind;
-  /** Whether the read under way has waited stillWaiting with no answer. It goes on: Try again starts another. */
+  /** Whether the read under way has waited the window's stillWaiting with no answer. It goes on: Try again starts another. */
   slow: boolean;
   setError(error: string | undefined): void;
   /** Puts in a value the view already has, such as the list an action replied with. */
@@ -37,9 +37,6 @@ export interface LoadOptions {
 }
 
 
-/** How long a read waits with no answer, in milliseconds, before the view says so and offers Try again. */
-export const stillWaiting = 10_000;
-
 /**
  * Reads with read when connected and when deps change. While away it reads
  * nothing, since every call would fail; it reads again on reconnect.
@@ -62,7 +59,7 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
     // A new read drops the answer of the one before, if it ever comes.
     const wanted = ask();
     setSlow(false);
-    const late = setTimeout(() => wanted() && setSlow(true), stillWaiting);
+    const late = setTimeout(() => wanted() && setSlow(true), app.stillWaiting);
     try {
       const key = share.current;
       const found = await (key ? shared(app.transport, key, () => reader.current()) : reader.current());

@@ -494,6 +494,9 @@ export class Controller {
     return c.status === "connected" && c.hello.role !== "owner";
   }
 
+  /** How long a view's read waits with no answer, in milliseconds, before it says so and offers Try again. */
+  stillWaiting = 10_000;
+
   get machine(): string {
     const c = this.state.conn;
     return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this machine");

@@ -317,3 +317,27 @@ test("a project whose folder was deleted says so in the tree, with what to do", 
   await until(() => !!view.root.querySelector(".tree-note"));
   assert.equal(view.root.querySelector(".tree-note")!.textContent, "/work/orchard is not there any more. Put the folder back, or close the project from Projects.");
 });
+
+test("deleting a file says local history keeps it, and Undo writes it back; a folder points to local history", { timeout: 20000 }, async (t) => {
+  const { host, app, view, file } = await setup(t);
+  await choose(view.root, "a.txt", "Delete...");
+  assert.match(dialog(view.root).textContent!, /Local history keeps it if it is text under 1 MB, and Undo brings it back\./);
+  assert.ok(!dialog(view.root).textContent!.includes("git can restore it only if it was committed"));
+  await settled(() => button(dialog(view.root), "Delete").click());
+  await until(() => file("a.txt") === undefined && !!app.state.toast);
+  const toast = () => app.state.toast as { text: string; action?: { label: string; run: () => void } };
+  await until(() => toast().action?.label === "Undo");
+  assert.equal(toast().text, "Deleted a.txt.");
+  await settled(() => toast().action!.run());
+  await until(() => file("a.txt") === "a\n");
+  assert.equal(toast().text, "a.txt is back.");
+
+  await choose(view.root, "lib", "Delete...");
+  assert.match(dialog(view.root).textContent!, /Local history keeps each text file under 1 MB in it\./);
+  await settled(() => button(dialog(view.root), "Delete").click());
+  await until(() => toast().text === "Deleted lib.");
+  assert.equal(toast().action?.label, "Local history");
+  await settled(() => toast().action!.run());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "folderHistory" && x.path === "lib")));
+  assert.equal(sent(host, "files.delete").length, 2);
+});
