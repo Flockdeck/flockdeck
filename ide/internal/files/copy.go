@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 )
 
 // copied is one thing a copy makes, relative to the copy's source, with a
@@ -38,7 +39,7 @@ func Copy(dir, from, to string) error {
 		if err != nil {
 			return fsError(err)
 		}
-		if !src.IsDir() && !src.Mode().IsRegular() {
+		if !src.IsDir() && !diskfile.Regular(src, filepath.Join(root.Name(), a)) {
 			return errNotPlain(filepath.ToSlash(a))
 		}
 		if _, err := root.Lstat(b); !errors.Is(err, fs.ErrNotExist) {
@@ -65,7 +66,7 @@ func copyPlan(root *os.Root, from string) ([]copied, error) {
 	var plan []copied
 	var size int64
 	err := walkTree(root, from, func(rel string, d fs.DirEntry, info fs.FileInfo) error {
-		if !d.IsDir() && !info.Mode().IsRegular() {
+		if !d.IsDir() && !diskfile.Regular(info, filepath.Join(root.Name(), from, filepath.FromSlash(rel))) {
 			return errNotPlain(path.Join(filepath.ToSlash(from), rel))
 		}
 		if len(plan) == proto.MaxCopyFiles {
@@ -141,7 +142,7 @@ func copyFile(root *os.Root, from, to string, c copied) error {
 		return err
 	}
 	defer in.Close()
-	if fi, err := in.Stat(); err != nil || !fi.Mode().IsRegular() {
+	if fi, err := in.Stat(); err != nil || !diskfile.Regular(fi, filepath.Join(root.Name(), from)) {
 		return errNotPlain(filepath.ToSlash(from))
 	}
 	if isStateFile(in) {

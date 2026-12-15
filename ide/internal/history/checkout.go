@@ -15,6 +15,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -28,6 +29,10 @@ var _ Source = Checkouts{}
 // and git's own files however they are reached.
 func (Checkouts) Read(dir, rel string) ([]byte, error) {
 	if files.InGit(dir, rel) {
+		return nil, ErrNotKept
+	}
+	// A file kept online only would be downloaded to be kept.
+	if fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil && diskfile.OnlineOnly(fi) {
 		return nil, ErrNotKept
 	}
 	if n, err := files.Size(dir, rel); err != nil {
@@ -240,8 +245,9 @@ func modifiedIn(dir string) (map[string]string, error) {
 		if !inside {
 			continue
 		}
-		fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
-		if err != nil || !fi.Mode().IsRegular() {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		fi, err := os.Lstat(full)
+		if err != nil || !diskfile.Regular(fi, full) {
 			continue
 		}
 		changed[rel] = fmt.Sprintf("%d %d", fi.Size(), fi.ModTime().UnixNano())

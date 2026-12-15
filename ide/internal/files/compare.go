@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 )
 
 // compareRead is proto.MaxCompareRead, a variable so a test can lower it.
@@ -128,7 +129,8 @@ func folderFiles(root *os.Root, top string, hides func(string) bool) (map[string
 		}
 		switch {
 		case d.IsDir():
-		case !info.Mode().IsRegular():
+		// A file kept online only would be downloaded to be compared.
+		case !diskfile.Regular(info, filepath.Join(root.Name(), top, filepath.FromSlash(rel))) || diskfile.OnlineOnly(info):
 			skipped++
 		case len(files) == proto.MaxCompareFiles:
 			return api.Errorf(proto.CodeTooLarge, "%s has more than %d files to compare", path.Clean(filepath.ToSlash(top)), proto.MaxCompareFiles)
@@ -150,7 +152,7 @@ func sameFile(root *os.Root, a, b string, size int64) (bool, error) {
 			return false, err
 		}
 		defer f.Close()
-		if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() != size {
+		if fi, err := f.Stat(); err != nil || !diskfile.Regular(fi, filepath.Join(root.Name(), p)) || fi.Size() != size {
 			return false, nil
 		}
 		if isStateFile(f) {

@@ -19,6 +19,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -115,7 +116,7 @@ func marked(dir, path string) (bool, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, coded(proto.CodeConflict, path+" no longer exists; choose Delete")
 	}
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !diskfile.Regular(fi, filepath.Join(root.Name(), name)) {
 		return false, err
 	}
 	f, err := root.Open(name)

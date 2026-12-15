@@ -53,8 +53,7 @@ func within(top, dir string) bool {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	rel, err := filepath.Rel(top, dir)
-	return err == nil && filepath.IsLocal(rel)
+	return files.InDir(top, dir)
 }
 
 // GitRuns keeps files as they are before git changes them, and takes what

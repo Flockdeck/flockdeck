@@ -18,6 +18,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -184,7 +185,7 @@ func newFilePatch(dir, rel string) (string, error) {
 	defer root.Close()
 	file := filepath.FromSlash(rel)
 	fi, err := root.Lstat(file)
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !diskfile.Regular(fi, filepath.Join(root.Name(), file)) {
 		return "", coded(proto.CodeInvalid, rel+" is not a plain file, so it is not shelved")
 	}
 	if fi.Size() > maxShelfPatch {

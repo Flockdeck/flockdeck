@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -307,6 +308,7 @@ func (m *Manager) begin(s *server, program string, args []string, settings map[s
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 2 * time.Second
 	tree, err := proctree.Start(cmd)
+	err = sysproc.StartError(runtime.GOOS, cmd.Dir, err)
 	inR.Close()
 	outW.Close()
 	if err != nil {

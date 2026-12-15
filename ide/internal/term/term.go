@@ -8,12 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
+
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
@@ -148,7 +150,7 @@ func start(id string, spec Spec) (*Term, error) {
 	if ext := filepath.Ext(exe); (strings.EqualFold(ext, ".cmd") || strings.EqualFold(ext, ".bat")) && !strings.EqualFold(filepath.Base(cmd.Path), "node.exe") {
 		cmd.Env = append(cmd.Env, sysproc.NoCwdSearch)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := sysproc.StartError(runtime.GOOS, spec.Dir, cmd.Start()); err != nil {
 		p.Close()
 		return nil, fmt.Errorf("term: start %s: %w", argv[0], err)
 	}

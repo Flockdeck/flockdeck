@@ -16,6 +16,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // File is where a project's checks are listed, relative to the checkout.
@@ -415,6 +417,7 @@ func (r *Runner) one(dir, commit, id, command string) {
 	// A process left behind holding the output open is not waited for.
 	cmd.WaitDelay = 5 * time.Second
 	tree, err := proctree.Start(cmd)
+	err = sysproc.StartError(runtime.GOOS, cmd.Dir, err)
 	if err != nil {
 		fmt.Fprintf(f, "flockdeck: could not start: %v\n", err)
 		return
