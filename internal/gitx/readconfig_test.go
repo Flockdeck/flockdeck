@@ -39,6 +39,7 @@ func readEntryPoints(t *testing.T, dir, m string, diffs ...string) {
 		call func()
 	}{
 		{"StatusOf", func() { StatusOf(dir) }},
+		{"RefreshIndex", func() { _ = RefreshIndex(context.Background(), dir) }},
 	}
 	for _, p := range diffs {
 		steps = append(steps, struct {

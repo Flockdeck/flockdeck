@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -19,7 +20,12 @@ import (
 // Callers asking for one folder at once share a run (see statusShare).
 func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, error) {
 	return statuses.get(ctx, projectID, dir, func(ctx context.Context) (proto.StatusResult, error) {
-		return statusWith(ctx, "", dir, statusRuns)
+		start := time.Now()
+		res, err := statusWith(ctx, "", dir, statusRuns)
+		if err == nil {
+			refresh.after(ctx, dir, time.Since(start), nil)
+		}
+		return res, err
 	})
 }
 
