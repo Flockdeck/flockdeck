@@ -303,7 +303,7 @@ test("Send to the manager now queues the prompt that hands it its helpers' answe
 });
 
 test("Next finished reviews the finished helpers' branches one after another", { timeout: 20000 }, async (t) => {
-  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], waitingOn: [], ...patch });
+  const node = (id: string, patch: Partial<Node>): Node => ({ id, name: id, state: "idle", depth: 1, unread: 0, finished: true, open: true, files: 0, checkout: `/w/${id}`, worktrees: [], waitingOn: [], running: 0, holding: [], ...patch });
   const list = finishedBranches([node("lead", { depth: 0 }), node("a", {}), node("busy", { finished: false }), node("set", { checkout: "/w/set", worktrees: ["/w/set/api", "/w/set/web"] }), node("shared", { checkout: "" })]);
   assert.deepEqual(list.map((b) => b.label), ["a", "set, api", "set, web"]);
   assert.equal(nextFinished(list, "")!.checkout, "/w/a");
@@ -415,4 +415,68 @@ test("on the phone a screen reader hears who started each helper, which the eye 
   await until(() => !!row("api"));
   assert.equal(row("api")!.querySelector(".sr")?.textContent, "started by Lead");
   assert.equal(row("Lead")!.querySelector(".sr"), null, "the session at the top was started by no one");
+});
+
+test("a session at its limit of helpers says which finished ones to end to start another", () => {
+  const four = ["a", "b", "c", "d"];
+  const sessions = [session("lead", { state: "idle" }), ...four.map((id) => session(id, { parentId: "lead", state: id === "a" || id === "c" ? "idle" : "working" }))];
+  const helpers = four.map((id) => helper(id, "lead", { finished: id === "a" || id === "c", readByParent: true }));
+  const nodes = tree(sessions, helpers, "p");
+  assert.equal(nodes[0]!.running, 4);
+  assert.match(nodeLine(nodes[0]!, "manager"), /, 4 of 4 helpers running, the most at once: end a and c, finished, to start another$/);
+  // None answered: ending one is the only way.
+  const busy = tree(sessions, four.map((id) => helper(id, "lead")), "p");
+  assert.match(nodeLine(busy[0]!, "manager"), /4 of 4 helpers running, the most at once: another starts when one is ended$/);
+  // One ended frees its place, and the line says nothing of places.
+  const three = tree([...sessions.slice(0, 4), session("d", { parentId: "lead", state: "exited" })], helpers, "p");
+  assert.equal(three[0]!.running, 3);
+  assert.doesNotMatch(nodeLine(three[0]!, "manager"), /helpers running/);
+  // A helper's cost is in its line, from usage.
+  assert.equal(nodeLine(nodes[2]!, "worker", "~$1.20"), "worker, working, ~$1.20");
+});
+
+for (const where of ["desk", "phone"] as const) {
+  test(`on the ${where} a lead at its limit names the finished helpers to end, ends them in one, and each helper says what it cost`, { timeout: 20000 }, async (t) => {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o");
+    const lead = host.addSession(p.id, "Lead");
+    const four = ["api", "web", "docs", "tests"].map((name, i) => host.addSession(p.id, name, { parentId: lead.id, checkout: `/o-${name}`, state: i < 2 ? "idle" : "working" }));
+    host.team = { helpers: four.map((s, i) => ({ sessionId: s.id, parentId: lead.id, name: s.name, state: i < 2 ? "finished" : "working", finished: i < 2, readByParent: true })), pending: [] };
+    host.usage = { statusLine: true, windows: [], sessions: [{ id: four[2]!.id, costUsd: 1.2 }] };
+    const app = deskController(createClient(host.connect), memoryStorage(), where === "desk" ? 1400 : 390);
+    t.after(() => app.dispose());
+    await until(() => (app.state.sessions?.length ?? 0) === 5);
+    const view = await mount(h(App.Provider, { value: app }, where === "desk" ? h(TeamTab, {}) : h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+    t.after(() => view.unmount());
+    await until(() => /4 of 4 helpers running, the most at once: end api and web, finished, to start another/.test(view.root.textContent!));
+    assert.match(view.root.textContent!, /docs[^]*working, ~\$1\.20/);
+    const row = [...view.root.querySelectorAll<HTMLButtonElement>(where === "desk" ? ".team-node" : ".phone-row")].find((b) => b.querySelector("b")?.textContent?.startsWith("Lead"))!;
+    await settled(() => row.click());
+    await settled(() => button(view.root, "End 2 finished helpers").click());
+    const dialog = app.state.dialog;
+    assert.ok(dialog?.kind === "confirm" && dialog.title === "End 2 finished helpers?");
+    await dialog.run();
+    await until(() => host.sessions.length === 3);
+    assert.deepEqual(host.sessions.map((x) => x.name), ["Lead", "docs", "tests"], "those at work are left alone");
+  });
+}
+
+test("on the desk a helper still running has End in Team, which frees its place", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, state: "idle" });
+  host.team = { helpers: [{ sessionId: api.id, parentId: lead.id, name: "api", state: "finished", finished: true, readByParent: true }], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".team-node").length === 2);
+  const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === "api")!;
+  await settled(() => node.click());
+  const end = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === "End api" || b.textContent === "End session...")!;
+  assert.ok(end, "End is in Team, not only in the menu");
+  await settled(() => end.click());
+  assert.equal(app.state.dialog?.kind === "confirm" && app.state.dialog.title, 'End "api"?');
 });

@@ -7,13 +7,14 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, useMenu } from "../app/bits.tsx";
-import { queueAfter, queuePrompt, sessionMenu } from "../sessions/actions.ts";
+import { end, endHelpers, queueAfter, queuePrompt, sessionMenu, whyNoEnd } from "../sessions/actions.ts";
+import { cost } from "../usage/model.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, placesText, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -152,12 +153,36 @@ export function MessageBox({ node }: { node: Node }) {
  */
 function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
   const app = useApp();
+  const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
   const of = (text: string) => (named ? `${text} of ${node.name}` : undefined);
   return (
     <>
       <Button small label={of("Open session")} disabledReason={node.open ? undefined : "The session has ended"} onClick={() => app.openSession(node.id)}>
         Open session
       </Button>
+      {/* A helper runs, holding one of its lead's places, until it is ended, answered or not. */}
+      {node.depth > 0 && s && s.state !== "exited" && !app.watchOnly && (
+        <OwnerButton
+          small
+          variant={node.finished ? undefined : "danger"}
+          label={`End ${node.name}`}
+          hint={node.finished ? "It has answered: ending it frees its place for another helper. Its branch stays." : "Stops it before it answers. Its branch stays."}
+          disabledReason={whyNoEnd(s)}
+          onClick={() => end(app, s)}
+        >
+          End session...
+        </OwnerButton>
+      )}
+      {/* At its limit, the helpers whose places can be freed, in one. */}
+      {placesText(node) && node.holding.length > 0 && !app.watchOnly && (
+        <OwnerButton
+          small
+          label={of(`End ${plural(node.holding.length, "finished helper")}`)}
+          onClick={() => endHelpers(app, (app.state.sessions ?? []).filter((x) => node.holding.some((h) => h.id === x.id)))}
+        >
+          End {plural(node.holding.length, "finished helper")}
+        </OwnerButton>
+      )}
       {/* A helper in a worktree of its own: its branch is its work, to review and merge. In a
           worktree set each repository's branch is reviewed and merged on its own. */}
       {node.checkout !== "" && node.worktrees.length === 0 && (
@@ -197,8 +222,8 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
   return Object.assign(open, { node: menu.node });
 }
 
-/** A node of the team as drawn, with the dot of its session. */
-type DrawnNode = Node & { dot: Dot };
+/** A node of the team as drawn, with the dot of its session and what it has cost. */
+type DrawnNode = Node & { dot: Dot; cost: string };
 
 const sameNodes = (a: DrawnNode[], b: DrawnNode[]) => a.length === b.length && a.every((n, i) => shallowEqual(n, b[i]));
 
@@ -220,7 +245,7 @@ function useNodes() {
       const sessions = st.sessions ?? [];
       return tree(sessions, team?.helpers ?? [], projectId).map((n) => {
         const s = sessions.find((x) => x.id === n.id);
-        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed" };
+        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)) };
       });
     },
     sameNodes,
@@ -407,7 +432,7 @@ export function TeamTab() {
                   <StateDot state={n.dot} />
                   <span>
                     <b>{n.name}</b>
-                    <span class="list-line">{nodeLine(n, roleName(n.roleId))}</span>
+                    <span class="list-line">{nodeLine(n, roleName(n.roleId), n.cost)}</span>
                   </span>
                 </button>
               </div>

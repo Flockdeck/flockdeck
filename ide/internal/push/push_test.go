@@ -606,3 +606,29 @@ func TestAnHourOfFiveHelpersPushesWhatNeedsThePerson(t *testing.T) {
 		t.Errorf("pushes = %d, want 15: 10 waits and 5 helpers done", relay.count())
 	}
 }
+
+// TestAFinishedPushGoesOnlyForTheSessionItWasFor covers a push held while
+// someone was at the desk: it went if any session was at rest by then, so a
+// turn answered at the desk was pushed for another session idle for hours.
+func TestAFinishedPushGoesOnlyForTheSessionItWasFor(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Waiting: true, Finished: true, Error: true})
+	during := func() {}
+	s.sleep = func(context.Context, time.Duration) bool { during(); return true }
+	s.show(nil, viewer{everyone: true, focused: true})
+	s.Observe("session.changed", proto.Session{ID: "old", State: proto.StateFinished})
+	s.Wait()
+	sent := relay.count()
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWorking})
+	during = func() { s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWorking}) }
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != sent {
+		t.Fatalf("a turn gone on with at the desk was pushed for another session at rest: sent %d, want %d", relay.count(), sent)
+	}
+	during = func() {}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != sent+1 {
+		t.Fatalf("a turn still ended: sent %d, want %d", relay.count(), sent+1)
+	}
+}

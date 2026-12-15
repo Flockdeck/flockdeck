@@ -117,3 +117,18 @@ test("the phone's Start warns before a session on Anthropic while it has run out
   });
   assert.ok(!text(view.root).includes("would stop at its first prompt"));
 });
+
+test("a lead's screen on the phone names a helper waiting for the person and opens it", { timeout: 20000 }, async (t) => {
+  const { host, app, p, s } = await phone(t, { state: "idle", provider: undefined, limit: undefined });
+  const web = host.addSession(p.id, "web", { parentId: s.id, state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.emit("session.changed", web);
+  await until(() => app.state.sessions?.length === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => text(view.root).includes("Fix the form"));
+  await settled(() => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${s.id}"]`)!.click());
+  await until(() => text(view.root).includes("1 helper running: web waiting: Bash, which only you can answer"));
+  await settled(() => button(view.root, "Open web").click());
+  await until(() => !text(view.root).includes("1 helper running"));
+  assert.match(text(view.root), /‹ Backweb/, "web's own screen");
+});

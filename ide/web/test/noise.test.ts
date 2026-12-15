@@ -59,7 +59,8 @@ export async function playHour(t: { after: (f: () => unknown) => void }, width: 
   let alerts = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (alerts++, true) };
   app.setNotify({ browser: true });
-  app.helperSettleMs = 60;
+  // Long enough that the lead's next message, sent at once, always comes first.
+  app.helperSettleMs = 1500;
   await until(() => app.state.sessions?.length === 6);
   let notices = 0;
   let stale = 0;
@@ -76,13 +77,17 @@ export async function playHour(t: { after: (f: () => unknown) => void }, width: 
   for (const step of hour()) {
     mock.timers.setTime(step.at);
     const id = helpers[step.helper]!.id;
+    const before = notices;
     host.setSession(id, step.patch);
     if (step.thenWork) {
       await settled();
       host.setSession(id, { state: "working" });
     }
     await settled();
-    await pause(90);
+    // A wait is told at once, a helper done once the hold is over: waited
+    // for, not timed, so a slow machine counts the same.
+    if (step.patch.state === "waiting" || (step.patch.state === "finished" && !step.thenWork)) await until(() => notices > before);
+    else await pause(20);
     // A finished notice that names a helper at work again.
     const shown = app.state.toast;
     if (shown && !shown.waiting && (shown.burst ?? [shown.sessionId]).some((x) => x && working(x))) stale++;
