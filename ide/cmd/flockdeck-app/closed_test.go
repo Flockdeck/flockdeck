@@ -9,6 +9,7 @@ import (
 type notices []attention.Notice
 
 func (n *notices) Notify(x attention.Notice) { *n = append(*n, x) }
+func (n *notices) Withdraw()                 {}
 
 // The first close says the app is still running, where to find it, and how
 // to quit; no close after it does, nor after a restart. Quitting is not a

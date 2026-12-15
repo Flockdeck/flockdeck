@@ -243,15 +243,26 @@ test("a remote window clears its machine's notifications once nothing there wait
   app.transport.close();
 });
 
-test("a window tells the host which sessions it has on screen, and none while the page is out of view", async () => {
+test("a window tells the host which sessions it has on screen and whether it has the focus, and none while the page is out of view", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   const app = deskController(createClient(host.connect, { backoff: [600] }), memoryStorage());
   app.showing = () => [s.id];
-  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
-  const stop = reportShowing(app, page as unknown as Document);
+  let focus = false;
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState, hasFocus: () => focus });
+  const win = new EventTarget();
+  const stop = reportShowing(app, page as unknown as Document, win as unknown as Window);
   await until(() => host.showing?.[0] === s.id);
+  const lastFocused = () => host.calls.filter((c) => c.method === "push.showing").at(-1)?.params.focused;
+  assert.equal(lastFocused(), undefined, "a window without the focus says nothing of it");
+  // The person is at this window: the host holds a push a moment for an answer here.
+  focus = true;
+  win.dispatchEvent(new Event("focus"));
+  await until(() => lastFocused() === true);
+  focus = false;
+  win.dispatchEvent(new Event("blur"));
+  await until(() => lastFocused() === undefined);
   page.visibilityState = "hidden";
   page.dispatchEvent(new Event("visibilitychange"));
   await until(() => host.showing?.length === 0);
@@ -262,6 +273,20 @@ test("a window tells the host which sessions it has on screen, and none while th
   stop();
   app.dispose();
   app.transport.close();
+  // An older host is not told: it has no word for it.
+  const old = new FakeHost();
+  old.minor = 7;
+  const q = old.addProject("orchard", "/work/orchard");
+  const t = old.addSession(q.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app7 = deskController(createClient(old.connect, { backoff: [600] }), memoryStorage());
+  app7.showing = () => [t.id];
+  const stop7 = reportShowing(app7, Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState, hasFocus: () => true }) as unknown as Document, new EventTarget() as unknown as Window);
+  await until(() => old.showing?.[0] === t.id && app7.state.conn.status === "connected");
+  await settle();
+  assert.ok(old.calls.filter((c) => c.method === "push.showing" && c.params.focused).length === 0, "an older host was told of the focus");
+  stop7();
+  app7.dispose();
+  app7.transport.close();
 });
 
 test("a worker scope is only ever under /push/, for a base64url machine id", () => {

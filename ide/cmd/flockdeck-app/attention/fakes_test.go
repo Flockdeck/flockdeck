@@ -18,11 +18,14 @@ type fakes struct {
 	signIn   []bool
 	restarts int
 	quit     int
+	// withdrawn counts notifications taken back.
+	withdrawn int
 }
 
 func (f *fakes) Show(m Menu)              { f.mu.Lock(); f.menus = append(f.menus, m); f.mu.Unlock() }
 func (f *fakes) SetCount(n int)           { f.badge = n }
 func (f *fakes) Notify(n Notice)          { f.notices = append(f.notices, n) }
+func (f *fakes) Withdraw()                { f.withdrawn++ }
 func (f *fakes) Focused() bool            { return f.focused }
 func (f *fakes) Open()                    { f.opened++ }
 func (f *fakes) OpenSession(id string)    { f.sessions = append(f.sessions, id) }

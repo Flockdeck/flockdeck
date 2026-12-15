@@ -486,3 +486,43 @@ func TestASessionStuckTenMinutesIsPushed(t *testing.T) {
 		t.Fatalf("told a device that does not ask about waiting: %d", relay.count())
 	}
 }
+
+// While someone is at an Owner window, a push waits a moment for an answer
+// there, and is not sent once the session has been dealt with. A failure is
+// not held, and an unfocused window holds nothing.
+func TestAPushWaitsWhileSomeoneIsAtTheDesk(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Waiting: true, Finished: true, Error: true})
+	var held []time.Duration
+	answer := func() {}
+	s.sleep = func(_ context.Context, d time.Duration) bool {
+		held = append(held, d)
+		answer()
+		return true
+	}
+	s.show(nil, viewer{everyone: true, focused: true})
+	answer = func() { s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWorking}) }
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 0 || !slices.Equal(held, []time.Duration{atDesk}) {
+		t.Fatalf("a wait answered at the desk: sent %d, held %v", relay.count(), held)
+	}
+	answer = func() {}
+	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateWorking})
+	s.Observe("session.changed", proto.Session{ID: "2", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("a finished turn left alone at the desk: sent %d, want 1", relay.count())
+	}
+	held = nil
+	s.Observe("session.exited", proto.SessionExited{ID: "3", ExitCode: 2})
+	s.Wait()
+	if relay.count() != 2 || len(held) != 0 {
+		t.Fatalf("a failure: sent %d, held %v", relay.count(), held)
+	}
+	s.show(nil, viewer{everyone: true})
+	s.Observe("session.changed", proto.Session{ID: "4", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 3 || len(held) != 0 {
+		t.Fatalf("no window with the focus: sent %d, held %v", relay.count(), held)
+	}
+}

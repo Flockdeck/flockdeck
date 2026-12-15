@@ -289,3 +289,27 @@ func TestHelpersFinishingTogetherSoundOnce(t *testing.T) {
 		t.Fatalf("after the burst: %+v", f.notices)
 	}
 }
+
+// A notification about sessions is taken back once each of them, those
+// joined into it within the burst too, has been answered or has gone.
+func TestANoticeIsTakenBackOnceDealtWith(t *testing.T) {
+	d, f := newDesk()
+	at := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	d.now = func() time.Time { return at }
+	d.Sessions([]proto.Session{session("a", proto.StateWorking), session("b", proto.StateWorking)})
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWorking)})
+	at = at.Add(2 * time.Second)
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting), session("b", proto.StateWaiting)})
+	d.Sessions([]proto.Session{session("a", proto.StateWorking), session("b", proto.StateWaiting)})
+	if len(f.notices) != 1 || f.withdrawn != 0 {
+		t.Fatalf("b still waits: %d notices, %d withdrawn", len(f.notices), f.withdrawn)
+	}
+	d.Sessions([]proto.Session{session("a", proto.StateWorking)})
+	if f.withdrawn != 1 {
+		t.Fatalf("every session it told of is dealt with: %d withdrawn", f.withdrawn)
+	}
+	d.Sessions([]proto.Session{session("a", proto.StateWorking)})
+	if f.withdrawn != 1 {
+		t.Fatalf("taken back again: %d", f.withdrawn)
+	}
+}

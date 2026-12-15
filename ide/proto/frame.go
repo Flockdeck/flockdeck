@@ -25,9 +25,10 @@ import (
 //     after it.
 //   - 6: an answer's Answers, every question of a request at once.
 //   - 7: files.find, the command box's files found by the host.
+//   - 8: push.showing's Focused, a window with the focus holding pushes.
 const (
 	Major = 1
-	Minor = 7
+	Minor = 8
 )
 
 // How a local client connects.

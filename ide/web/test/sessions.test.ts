@@ -360,6 +360,44 @@ test("notices follow this client's settings, and the browser's says nothing abou
   assert.equal(shownCount, 1);
 });
 
+test("a browser notification is taken back once every session it stands for has been answered", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const a = host.addSession(p.id, "A", { state: "working" });
+  const b = host.addSession(p.id, "B", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  let cleared = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => true, clear: () => void cleared++ };
+  await settle();
+  app.setNotify({ inApp: false, browser: true });
+  host.setSession(a.id, { state: "waiting" });
+  await settle();
+  // Within the burst: the one notification stands for both.
+  host.setSession(b.id, { state: "waiting" });
+  await settle();
+  host.setSession(a.id, { state: "working" });
+  await settle();
+  assert.equal(cleared, 0, "B still waits");
+  host.setSession(b.id, { state: "working" });
+  await settle();
+  assert.equal(cleared, 1);
+  // The browser's own is closed.
+  let closed = 0;
+  class Fake {
+    static permission = "granted";
+    onclick: (() => void) | null = null;
+    close() {
+      closed++;
+    }
+  }
+  const real = browserNotifier(Fake as unknown as typeof Notification);
+  real.show();
+  real.clear!();
+  assert.equal(closed, 1);
+  app.dispose();
+  app.transport.close();
+});
+
 test("closing a project with things running asks, with the counts", async () => {
   const x = await fakeDesk();
   x.host.addSession(x.p.id, "work");

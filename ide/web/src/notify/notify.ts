@@ -31,6 +31,8 @@ export interface Notifier {
   ask(): Promise<Permission>;
   /** Shows the fixed text. Reports false where the browser will not. */
   show(onClick?: () => void): boolean;
+  /** Takes back the notification shown, once what it was about is dealt with. */
+  clear?(): void;
   /**
    * The desktop app shows the notifications itself, from the host's sessions,
    * with the window closed too: the page shows none of its own, and show
@@ -59,14 +61,19 @@ export function appNotifier(post: Post): Notifier {
 }
 
 export function browserNotifier(api: typeof Notification | undefined = globalThis.Notification): Notifier {
+  let shown: Notification | undefined;
   return {
+    clear() {
+      shown?.close();
+      shown = undefined;
+    },
     permission: () => api?.permission ?? "unsupported",
     ask: async () => (api ? api.requestPermission() : "unsupported"),
     show(onClick) {
       if (api?.permission !== "granted") return false;
       try {
         // One at a time: a later one replaces it.
-        const n = new api(title, { body, icon, tag: "flockdeck-waiting" });
+        const n = (shown = new api(title, { body, icon, tag: "flockdeck-waiting" }));
         n.onclick = () => {
           globalThis.focus?.();
           onClick?.();

@@ -6,6 +6,7 @@ package attention
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,9 +25,10 @@ type Badge interface {
 }
 
 // Notifier shows a system notification. Clicking it is reported to
-// Desk.Clicked.
+// Desk.Clicked. Withdraw takes the one shown back, where the system can.
 type Notifier interface {
 	Notify(Notice)
+	Withdraw()
 }
 
 // Window is the app's window, as far as notifications care.
@@ -159,6 +161,15 @@ type Desk struct {
 	// last showed.
 	now  func() time.Time
 	told time.Time
+	// standsFor is the sessions the notification out now is about, as they
+	// were when told: once each has moved on, it says nothing true.
+	standsFor map[string]toldAs
+}
+
+// toldAs is a session as a notification told of it.
+type toldAs struct {
+	state proto.SessionState
+	stuck bool
 }
 
 // New returns a Desk with the default prefs and no sessions, and shows its
@@ -192,16 +203,56 @@ func (d *Desk) Sessions(all []proto.Session) {
 	}
 	now := d.now()
 	soon := now.Sub(d.told) < burst
+	withdraw := d.dealtWithLocked(all)
 	d.mu.Unlock()
 	d.redraw()
-	if len(notices) == 0 || soon || d.window.Focused() {
+	if withdraw {
+		d.notifier.Withdraw()
+	}
+	if len(notices) == 0 || d.window.Focused() {
 		return
 	}
 	d.mu.Lock()
+	if soon {
+		// Joined into the notification out, if there is one.
+		if len(d.standsFor) > 0 {
+			d.tellLocked(all, notices)
+		}
+		d.mu.Unlock()
+		return
+	}
 	d.told = now
+	d.standsFor = map[string]toldAs{}
+	d.tellLocked(all, notices)
 	d.mu.Unlock()
 	// One at a time, as the page shows them: the latest stands for the rest.
 	d.notifier.Notify(notices[len(notices)-1])
+}
+
+// tellLocked has the notification out stand for the sessions of notices too.
+func (d *Desk) tellLocked(all []proto.Session, notices []Notice) {
+	for _, n := range notices {
+		for _, s := range all {
+			if s.ID == n.SessionID {
+				d.standsFor[s.ID] = toldAs{s.State, s.StuckLong}
+			}
+		}
+	}
+}
+
+// dealtWithLocked forgets the sessions the notification out stands for that
+// have moved on or gone, and reports whether that left none.
+func (d *Desk) dealtWithLocked(all []proto.Session) bool {
+	if len(d.standsFor) == 0 {
+		return false
+	}
+	for id, was := range d.standsFor {
+		i := slices.IndexFunc(all, func(s proto.Session) bool { return s.ID == id })
+		if i < 0 || all[i].State != was.state || was.stuck && !all[i].StuckLong {
+			delete(d.standsFor, id)
+		}
+	}
+	return len(d.standsFor) == 0
 }
 
 // DeviceNotices is told the host's device notices each time they change. A
@@ -217,6 +268,10 @@ func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
 		added = added || !first && !d.notices[n.ID] && n.Kind == proto.DeviceNoticeEmail
 	}
 	d.notices = known
+	if added && !d.window.Focused() {
+		// It replaces any notice about sessions, which is then not to be taken back.
+		d.standsFor = nil
+	}
 	d.mu.Unlock()
 	if added && !d.window.Focused() {
 		d.notifier.Notify(Notice{Title: noticeTitle, Body: emailBody})
