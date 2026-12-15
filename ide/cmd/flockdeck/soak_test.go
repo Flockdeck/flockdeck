@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/procstat"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -84,16 +85,15 @@ func TestSoak(t *testing.T) {
 	}
 	t.Logf("%6s %6s %9s %9s %6s %7s %5s %6s %8s", "cycle", "secs", "heapKB", "heapObjs", "gorout", "handles", "procs", "files", "stateKB")
 	sample := func(i int) {
-		runtime.GC()
-		var m runtime.MemStats
-		runtime.ReadMemStats(&m)
+		p := procstat.Now()
 		files, size := folderSize(state)
-		t.Logf("%6d %6.0f %9d %9d %6d %7d %5d %6d %8d", i, time.Since(start).Seconds(), m.HeapInuse>>10, m.HeapObjects,
-			runtime.NumGoroutine(), openHandles(), len(descendants(os.Getpid())), files, size>>10)
+		t.Logf("%6d %6.0f %9d %9d %6d %7d %5d %6d %8d", i, time.Since(start).Seconds(), p.HeapKB, p.HeapObjects,
+			p.Goroutines, p.Handles, len(descendants(os.Getpid())), files, size>>10)
 		if out := os.Getenv("SOAK_OUT"); out != "" && (i == 2*every || i == cycles) {
 			for name, write := range map[string]func(io.Writer) error{
 				"heap":       pprof.WriteHeapProfile,
 				"goroutines": func(w io.Writer) error { return pprof.Lookup("goroutine").WriteTo(w, 1) },
+				"state":      func(w io.Writer) error { return listFolder(w, state) },
 			} {
 				if f, err := os.Create(filepath.Join(out, fmt.Sprintf("%s-%d.out", name, i))); err == nil {
 					_ = write(f)
@@ -244,6 +244,20 @@ func folderSize(dir string) (files int, size int64) {
 		return nil
 	})
 	return files, size
+}
+
+// listFolder writes each file under dir with its bytes, for diffing two
+// samples' state.
+func listFolder(w io.Writer, dir string) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if fi, err := d.Info(); err == nil {
+				rel, _ := filepath.Rel(dir, path)
+				fmt.Fprintf(w, "%10d %s\n", fi.Size(), filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
 }
 
 // until waits up to a minute for done.
