@@ -161,3 +161,16 @@ func TestEnvIsCheckedOnSave(t *testing.T) {
 		t.Error("ran with an env file that is not there")
 	}
 }
+
+// A file Windows PowerShell 5.1 or an older Notepad saved as UTF-8 starts with
+// a byte order mark, which is not part of the first name. It was read into
+// the name, and the first line refused as not NAME=value.
+func TestAnEnvFileWithAByteOrderMarkIsRead(t *testing.T) {
+	got, err := ParseEnvFile("\uFEFFA=1\r\nB=2\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != (proto.EnvVar{Name: "A", Value: "1"}) || got[1] != (proto.EnvVar{Name: "B", Value: "2"}) {
+		t.Fatalf("read %+v", got)
+	}
+}
