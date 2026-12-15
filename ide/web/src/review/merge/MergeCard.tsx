@@ -134,9 +134,12 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         setDone(`The merge has ${plural(result.conflicts.length, "conflicting file")}. Resolve ${result.conflicts.length === 1 ? "it" : "them"} in the project folder, then commit.`);
         showConflicts(result.conflicts.map((c) => c.path));
       } else {
-        setDone(fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`);
+        const merged = fastForward ? `${visible(shown.into)} fast-forwarded to ${shortId(result.commit!)}.` : `Merged as ${shortId(result.commit!)}.`;
+        setDone(merged);
         setMerged(true);
-        if (removeAfter && removable) await act!.removeAfterMerge(removable);
+        // The merge is done whatever the removal does: a removal that fails
+        // is said here with it, and the dialog does not offer the merge again.
+        if (removeAfter && removable) await act!.removeAfterMerge(removable).catch((e: Error) => setDone(`${merged} The worktree was not removed: ${e.message}`));
       }
     };
     app.store.set({

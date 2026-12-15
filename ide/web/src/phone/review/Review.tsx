@@ -30,6 +30,7 @@ import { NoProject } from "../start/NoProject.tsx";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
+import { DiffNav } from "./DiffNav.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
@@ -325,7 +326,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                 <pre class="phone-diff">
                   {fileLines?.map((l, i) => (
                     <Fragment key={i}>
-                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
+                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined} {...(l.sign === "@" && { "data-hunk": "", tabIndex: -1 })}>
                         {l.at && <LineNumber at={l.at} class="phone-diff-num" />}
                         {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
                       </div>
@@ -335,6 +336,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                   {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
+                <DiffNav path={c.path} paths={s.changes.map((x) => x.path)} onFile={setShown} />
                 {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(app.projectFile(checkout, c.path).path)}>
                   Open file
@@ -399,3 +401,4 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
     </CommentsProvider>
   );
 }
+

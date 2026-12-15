@@ -10,6 +10,7 @@ import { errorText } from "../../app/errors.ts";
 import { visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { diffLines } from "./diffLines.ts";
+import { DiffNav } from "./DiffNav.tsx";
 import { allActions, checkChange, commitAllBlocked, groupLine, useAllChanges } from "../../repos/AllChanges.tsx";
 import { changeKey, commitAllLabel } from "../../repos/reads.ts";
 import { repoFolder } from "../../repos/repos.ts";
@@ -79,11 +80,12 @@ export function PhoneAllChanges(p: { onOpen: (path: string) => void }) {
                           {!diff.diff && (diff.error ? `The diff could not be read: ${diff.error}` : "Reading...")}
                           {diff.diff &&
                             diffLines(diff.diff.diff).map((l, i) => (
-                              <div key={i} class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
+                              <div key={i} class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined} {...(l.sign === "@" && { "data-hunk": "", tabIndex: -1 })}>
                                 {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
                               </div>
                             ))}
                         </pre>
+                        <DiffNav path={c.path} paths={changes.map((x) => x.path)} onFile={(path) => show(r.path, path)} />
                         <Button variant="link" onClick={() => p.onOpen(key)}>
                           Open file
                         </Button>

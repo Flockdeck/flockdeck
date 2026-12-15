@@ -120,3 +120,18 @@ test("Ctrl+Enter, or Cmd+Enter on a Mac, is the merge key", () => {
   assert.ok(!isMergeKey(k({ ctrl: true, shift: true }), false));
   assert.ok(!isMergeKey(k({}), false));
 });
+
+test("when the worktree cannot be removed after a merge, the card says both, and the dialog does not offer the merge again", { timeout: 20000 }, async (t) => {
+  const { host, app } = await project(t);
+  host.merge = { ...host.merge, branch: "open" };
+  const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
+  await settled(() => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]")!.click());
+  host.failing.add("vcs.worktrees.remove");
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => /Merged as \w+\. The worktree was not removed: The machine is busy/.test(view.root.textContent!));
+  assert.equal(view.root.querySelector(".dialog"), null, "the merge is done, so its dialog goes");
+});

@@ -676,3 +676,25 @@ test("a repository ticked for a worktree set and then chosen as the session's ow
   await settled(() => choose("api"));
   assert.deepEqual(set!.also, [], "web stays unticked once it was the chosen one");
 });
+
+test("in the phone's grouped Review, the diff buttons go on to the repository's next file and say where they landed", { timeout: 20000 }, async (t) => {
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.diffs.set("app.ts", "@@ -1 +1 @@\n-a\n+b\n");
+  x.host.diffs.set("index.html", "@@ -1 +1 @@\n-c\n+d\n");
+  const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => (view.unmount(), announcer.unmount()));
+  const said = (text: string) => until(() => announcer.root.textContent === text);
+  await until(() => /app\.ts/.test(view.root.textContent ?? ""));
+  const row = [...view.root.querySelectorAll<HTMLButtonElement>("section.repo-group[aria-label=web] button[aria-expanded]")].find((b) => /app\.ts/.test(b.textContent ?? ""))!;
+  await settled(() => row.click());
+  await until(() => !!view.root.querySelector(".phone-diff [data-hunk]"));
+  await settled(() => button(view.root, "Next change").click());
+  assert.equal(window.document.activeElement, view.root.querySelector(".phone-diff [data-hunk]"));
+  await said("Change 1 of 1, in app.ts.");
+  await settled(() => button(view.root, "Next file").click());
+  await said("File 2 of 2: index.html.");
+  await until(() => /\+ d/.test(view.root.querySelector(".phone-diff")?.textContent ?? ""));
+});

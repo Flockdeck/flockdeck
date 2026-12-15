@@ -219,3 +219,22 @@ test("a closed project is listed under Recently closed, newest first and at most
   await until(() => !reopen.isConnected);
   await until(() => document.activeElement !== document.body && root.contains(document.activeElement));
 });
+
+test("a project renamed is shown by its new name and the dialog closes, even when the list cannot be read again just then", { timeout: 20000 }, async (t) => {
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.projects?.length === 1);
+  const view = await mount(h(App.Provider, { value: app }, [h(ProjectsTab, {}), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Rename...").click());
+  const field = view.root.querySelector<HTMLInputElement>(".dialog input")!;
+  await typeInto(field, "grove");
+  host.failing.add("projects.list");
+  await settled(() => button(view.root, "Rename").click());
+  await until(() => !view.root.querySelector(".dialog"));
+  assert.equal(app.state.projects![0]!.name, "grove");
+  assert.ok(view.root.textContent!.includes("grove"));
+});
