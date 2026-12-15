@@ -8,14 +8,16 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { nameList, plural } from "../app/text.ts";
 import { anthropicId } from "../providers/model.ts";
-import { movedOff } from "./model.ts";
+import { betweenTurns, movedOff } from "./model.ts";
 import { errorText } from "../app/errors.ts";
 
 export function MoveBack(p: { sessions: readonly Session[] }) {
   const app = useApp();
   const [later, setLater] = useState(false);
   const moving = useAction();
-  const moved = movedOff(p.sessions);
+  // One in a turn is offered once the turn ends, so the move does not cut it short.
+  const moved = movedOff(p.sessions).filter(betweenTurns);
+  const busy = movedOff(p.sessions).filter((s) => !betweenTurns(s));
   if (moved.length === 0 || later) return null;
   const back = () =>
     moving.run(async () => {
@@ -28,6 +30,7 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
     <Banner tone="info" title="Claude's usage limit has reset">
       <span>
         {nameList(moved.map((s) => s.name))} {moved.length === 1 ? "is" : "are"} still on another provider. Move {moved.length === 1 ? "it" : "them"} back to Anthropic? Each starts again and resumes its conversation.
+        {busy.length > 0 && ` ${nameList(busy.map((s) => s.name))} ${busy.length === 1 ? "is" : "are"} offered once ${busy.length === 1 ? "its" : "their"} turn ends.`}
       </span>
       <div class="actions">
         <OwnerButton small variant="primary" busyLabel={moving.busy ? "Moving..." : undefined} onClick={() => void back()}>

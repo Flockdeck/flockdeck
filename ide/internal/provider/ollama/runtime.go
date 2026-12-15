@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -285,6 +286,7 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 	defer stopPull()
 	s.mu.Lock()
 	s.stopPull, s.cancelled = stopPull, false
+	proc := s.proc
 	s.mu.Unlock()
 	// The first size Ollama gives, the model's largest part, is weighed
 	// against the disk and the GPU before the rest comes down.
@@ -310,6 +312,7 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 			progress(p)
 		}
 	})
+	died := err != nil && pullCtx.Err() == nil && proc != nil && stoppedSoon(proc)
 	s.mu.Lock()
 	cancelled := s.cancelled
 	s.stopPull, s.cancelled = nil, false
@@ -323,6 +326,9 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 	case cancelled:
 		err = nil
 		s.setLocked(Status{State: Refused, Code: CodeModelMissing, Reason: fmt.Sprintf("The download of %s was cancelled. What came down is kept, so downloading it again goes on from there.", spec.Model)})
+	case died:
+		err = fmt.Errorf("%w during the download of %s", proc.exitError(), spec.Model)
+		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: explain(err) + ". What came down is kept, so downloading it again goes on from there."})
 	case err != nil && noSpace(err):
 		s.setLocked(Status{State: Refused, Code: CodePullFailed, Reason: fmt.Sprintf("The disk that holds %s is full, so the download of %s stopped. Free some space, then download it again: what came down is kept.", s.rt.opts.ModelsDir, spec.Model)})
 	case err != nil:
@@ -336,6 +342,17 @@ func (r *Runtime) Pull(ctx context.Context, spec Spec, progress func(PullProgres
 }
 
 func percent(done, total int64) int64 { return done * 100 / total }
+
+// stoppedSoon says proc has ended, or ends within a moment: a download cut
+// off is seen before the process that cut it is.
+func stoppedSoon(proc *serveProcess) bool {
+	select {
+	case <-proc.exited:
+		return true
+	case <-time.After(2 * time.Second):
+		return false
+	}
+}
 
 // diskSpare is the space left free after a download, for Ollama's own files.
 const diskSpare = 1 << 30
@@ -528,9 +545,15 @@ func (s *server) start(ctx context.Context, spec Spec) error {
 	running := s.proc != nil && s.proc.running()
 	same := s.spec.sameServer(spec)
 	busy := s.refs > 0
+	was := s.spec
 	s.mu.Unlock()
 	if running && same {
 		return nil
+	}
+	if running && busy && !sameModel(was.Model, spec.Model) {
+		// Ollama keeps one model loaded, so a second would push the first
+		// out on every turn.
+		return fmt.Errorf("Ollama is running %s for this provider's other sessions and loads one model at a time. Use %s, or end those sessions to use %s", was.Model, was.Model, spec.Model)
 	}
 	if running && busy {
 		return errors.New("Ollama is running with this provider's earlier settings; end its sessions to use the new ones")
@@ -545,9 +568,7 @@ func (s *server) start(ctx context.Context, spec Spec) error {
 	s.setLocked(Status{State: Starting})
 	s.mu.Unlock()
 	a := s.api()
-	// Anything already answering on the port is not ours, and our server
-	// would fail to listen there.
-	if probe(ctx, a) == nil {
+	if taken(ctx, a, spec) {
 		return fmt.Errorf("port %d is already in use by another program. Choose another port for this provider in Settings > Providers", spec.Port)
 	}
 	proc, err := startServe(program, spec.serverEnv(os.Environ()))
@@ -611,6 +632,21 @@ func (s *server) restart() {
 		// fail leaves a server in use alone; this one is no use to them.
 		s.set(Status{State: Refused, Reason: "Ollama stopped by itself and could not be started again. " + explain(err), Code: codeOf(err)})
 	}
+}
+
+// taken says something not ours holds spec's port, so our server would
+// fail to listen there: another Ollama answering, or a program that is not
+// Ollama at all.
+func taken(ctx context.Context, a api, spec Spec) bool {
+	if probe(ctx, a) == nil {
+		return true
+	}
+	l, err := net.Listen("tcp", spec.hostPort())
+	if err != nil {
+		return true
+	}
+	_ = l.Close()
+	return false
 }
 
 // probe asks the server for its version once, briefly.

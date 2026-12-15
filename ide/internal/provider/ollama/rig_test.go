@@ -52,6 +52,8 @@ type fakeConfig struct {
 	Says      []string `json:"says"`
 	PullTotal int64    `json:"pullTotal"`
 	PullHold  bool     `json:"pullHold"`
+	PullCrash bool     `json:"pullCrash"`
+	PullCut   bool     `json:"pullCut"`
 }
 
 // rig is a Runtime whose ollama is the fake, with a test clock for the idle
