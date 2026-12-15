@@ -155,8 +155,10 @@ test("a session that runs out is told on the desktop with its reset time, and se
   const p = host.addProject("orchard", "/o");
   const a = host.addSession(p.id, "Fix the form", { state: "working" });
   const b = host.addSession(p.id, "Write the docs", { state: "working" });
+  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
+  await until(() => (app.state.providers?.providers.length ?? 0) === 2);
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
   app.setNotify({ browser: true });
@@ -252,4 +254,16 @@ test("a move refused because Ollama is not installed links to where to get it", 
   assert.equal(error.textContent, said.replace(/\.$/, ""), "the words are as the host said them");
   const link = error.querySelector("a")!;
   assert.deepEqual([link.textContent, link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")], ["ollama.com", "https://ollama.com", "_blank", "noreferrer"]);
+});
+
+test("with no provider but Anthropic, the notice of a session that ran out says to add one, not to continue locally", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const a = host.addSession(p.id, "Fix the form", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => app.state.providers !== undefined && (app.state.sessions?.length ?? 0) === 1);
+  host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit" } });
+  await until(() => app.state.toast !== undefined);
+  assert.equal(app.state.toast!.text, "Fix the form is out of Claude usage: add another provider to continue it meanwhile, or wait");
 });

@@ -833,7 +833,7 @@ export class Controller {
     const visible = this.visibleSessions().includes(s.id);
     // Reviewing a branch reads its merge, which needs an Owner.
     const review = kind === "finished" && !this.watchOnly && this.ownBranch(s);
-    const text = waiting ? waitingText(s) : limited ? limitedText(s) : kind === "stuck" ? `${s.name} may be stuck: restart it to resume its conversation` : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+    const text = waiting ? waitingText(s) : limited ? limitedText(s, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${s.name} may be stuck: restart it to resume its conversation` : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
       // Joins the notice on screen if it is one of the same kind from moments ago.
