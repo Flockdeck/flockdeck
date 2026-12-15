@@ -160,14 +160,18 @@ func allowed(t *testing.T, c *testClient, method string, params any) {
 }
 
 // settledHost waits up to 20 seconds for the goroutines to come down to
-// want, 0 being whatever they settle at, and measures the host.
+// want, 0 being whatever they settle at, and measures the host. A measure
+// taken as the history sweep starts counts the sweep's git, so it waits on.
 func settledHost(t *testing.T, want int) hostState {
 	t.Helper()
 	last, still := runtime.NumGoroutine(), 0
 	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		n := runtime.NumGoroutine()
 		if want > 0 && n <= want {
-			break
+			if s := snapshot(); s.goroutines <= want {
+				return s
+			}
+			continue
 		}
 		// Settled: the same count for two seconds.
 		if want == 0 {
@@ -180,7 +184,6 @@ func settledHost(t *testing.T, want int) hostState {
 			}
 		}
 	}
-	runtime.GC()
 	return snapshot()
 }
 
