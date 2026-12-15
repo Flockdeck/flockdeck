@@ -6,12 +6,13 @@
 import type { LSPAction } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import { plural, visible } from "../app/text.ts";
+import { errorText } from "../app/errors.ts";
 import type { FileRef } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
 export type Place = Omit<FileRef, "path">;
 
-export type MoveWindow = Pick<Controller, "transport" | "desk" | "buffers" | "store" | "pathMoved" | "say">;
+export type MoveWindow = Pick<Controller, "transport" | "desk" | "buffers" | "store" | "pathMoved" | "say" | "machine">;
 
 /**
  * Asks for a new name for a file, then moves it in its folder as the file
@@ -66,7 +67,7 @@ export async function moveEntry(w: MoveWindow, place: Place, from: string, to: s
       dialog: {
         kind: "confirm",
         title: `Move ${from}?`,
-        text: `The imports and other references cannot be updated: ${(e as Error).message}. Move it without updating them?`,
+        text: `The imports and other references cannot be updated. ${errorText(e, w.machine)}. Move it without updating them?`,
         action: "Move",
         busy: "Moving...",
         run: go,

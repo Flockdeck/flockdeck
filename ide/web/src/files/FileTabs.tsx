@@ -5,6 +5,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { Changed } from "./Changed.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { errorText } from "../app/errors.ts";
 import { locationTab, tabId, type Tab } from "../app/layout.ts";
 import { useSelect } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
@@ -274,7 +275,7 @@ function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: 
       (blame) => current && setRead({ blame, text }),
       (e: Error) => {
         if (!current) return;
-        app.say(e.message);
+        app.say(errorText(e, app.machine));
         off();
       },
     );

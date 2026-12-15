@@ -15,7 +15,8 @@ const firstNames = 50;
 
 export interface FileNames {
   value?: string[];
-  error?: string;
+  /** Why the names could not be read, as thrown. */
+  error?: unknown;
 }
 
 /**

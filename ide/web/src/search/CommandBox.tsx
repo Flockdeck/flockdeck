@@ -4,6 +4,7 @@ import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
+import { errorText } from "../app/errors.ts";
 import { copyOrSay } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import type { Controller } from "../app/controller.ts";
@@ -295,7 +296,7 @@ function Search({ docked }: { docked: boolean }) {
           setSymbols(r.symbols);
           setSymbolNote(r.symbols.length === 0 ? "No matches" : r.truncated ? "More results. Narrow the search." : undefined);
         },
-        (e: Error) => !stale && setSymbolNote(e.message),
+        (e: unknown) => !stale && setSymbolNote(errorText(e, app.machine)),
       );
     }, typingPause);
     return () => {
@@ -405,7 +406,7 @@ function Search({ docked }: { docked: boolean }) {
   let note: string | undefined;
   if (conn.status !== "connected") note = "Not connected";
   else if (chip === "Symbols") note = symbolNote;
-  else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
+  else if (text && typeof searching === "object") note = `Search failed: ${errorText(searching.error, app.machine)}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
   else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", changedOn(app.state.settings)), isMac())} bookmarks the caret's line.`;
@@ -451,7 +452,7 @@ function Search({ docked }: { docked: boolean }) {
       <Announce text={note ?? `${found ?? plural(list.length, "result")}.`} />
       {note && <Placeholder>{note}</Placeholder>}
       {found && (!note || searching === "running") && <p class="muted command-count">{searching === "running" ? `${found} so far` : found}</p>}
-      {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
+      {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {errorText(names.error, app.machine)}</Placeholder>}
       <div class="command-results" role="listbox" id={ids + "-results"}>
         {list.map((row, i) => (
           <button

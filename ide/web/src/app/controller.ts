@@ -267,7 +267,7 @@ export class Controller {
     // A device that opened a project before it kept which release's notes it
     // was offered has used Flockdeck before: an update, not a first install.
     this.#usedBefore = storage.getItem("flockdeck.project") !== null;
-    this.buffers = new Buffers(transport);
+    this.buffers = new Buffers(transport, (e) => errorText(e, this.machine));
     const width = widthClass(px);
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),

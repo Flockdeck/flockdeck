@@ -4,6 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
+import { errorText } from "../../app/errors.ts";
 import { onFilesChanged } from "../../compare/follow.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey } from "../../files/buffers.ts";
@@ -97,7 +98,7 @@ export function Search(p: {
               ))}
               {state === "running" && <Placeholder>Searching...</Placeholder>}
               {state === "done" && current?.hits.length === 0 && matches.length === 0 && <Placeholder>No matches</Placeholder>}
-              {typeof state === "object" && <Placeholder>{state.error}</Placeholder>}
+              {typeof state === "object" && <Placeholder>{errorText(state.error, app.machine)}</Placeholder>}
             </>
           )}
         </>

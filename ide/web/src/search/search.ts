@@ -139,7 +139,8 @@ interface TextSearch {
   cancel(): void;
 }
 
-export type SearchState = "running" | "done" | { error: string };
+/** error: why it failed, as thrown; a view says it with errorText. */
+export type SearchState = "running" | "done" | { error: unknown };
 
 /** Searches the text of a checkout's files. */
 export const textSearch = (transport: Transport, params: SearchParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
@@ -195,10 +196,10 @@ function jsonLines<T>(transport: Transport, start: () => Promise<StreamResult>, 
       });
       stream.done.then(
         () => !full && report("done"),
-        (e: Error) => !full && report({ error: e.message }),
+        (e: unknown) => !full && report({ error: e }),
       );
     },
-    (e: Error) => report({ error: e.message }),
+    (e: unknown) => report({ error: e }),
   );
   return {
     cancel() {

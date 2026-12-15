@@ -5,6 +5,7 @@ import { createStore, type Store } from "../app/store.ts";
 import { HostError, readAll, writeAll, type Transport } from "../net/transport.ts";
 import { utf8 } from "../net/frames.ts";
 import { visible } from "../app/text.ts";
+import { errorText } from "../app/errors.ts";
 
 export interface FileRef {
   projectId: string;
@@ -84,8 +85,12 @@ export class Buffers {
   /** The editors' own state for each file held, so undo survives switching tabs. */
   readonly editors = new Map<string, unknown>();
 
-  constructor(transport: Transport) {
+  /** A failed read or write as the person reads it. */
+  #say: (e: unknown) => string;
+
+  constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the host")) {
     this.#transport = transport;
+    this.#say = say;
   }
 
   get(key: string): Buffer | undefined {
@@ -137,7 +142,7 @@ export class Buffers {
       else this.#patch(key, { status: "error", error: `${visible(ref.path)} no longer exists` });
     } catch (e) {
       const err = e as HostError;
-      this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: err.message });
+      this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: this.#say(err) });
     }
   }
 
@@ -210,7 +215,7 @@ export class Buffers {
       this.#patch(key, { saving: false });
       if (err.code === "conflict") await this.changedOnDisk(key);
       // A conflict that left nothing to choose about still has to be said.
-      if (err.code !== "conflict" || !this.get(key)?.disk) this.#patch(key, { saveError: err.message });
+      if (err.code !== "conflict" || !this.get(key)?.disk) this.#patch(key, { saveError: this.#say(err) });
       return false;
     }
   }
@@ -232,8 +237,8 @@ export class Buffers {
       if (err.code !== "too_large" && err.code !== "invalid") return;
       const now = this.get(key);
       if (!now || now.saving) return;
-      if (isDirty(now)) return this.#patch(key, { disk: { text: undefined, version: "", why: err.message } });
-      return this.#patch(key, err.code === "too_large" ? { status: "tooLarge", disk: undefined } : { status: "error", error: err.message, disk: undefined });
+      if (isDirty(now)) return this.#patch(key, { disk: { text: undefined, version: "", why: this.#say(err) } });
+      return this.#patch(key, err.code === "too_large" ? { status: "tooLarge", disk: undefined } : { status: "error", error: this.#say(err), disk: undefined });
     }
     const b = this.get(key); // the user may have typed while it was read
     if (!b || b.saving) return;

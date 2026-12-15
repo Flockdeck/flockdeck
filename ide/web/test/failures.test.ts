@@ -171,3 +171,24 @@ test("a search stops the host once it has as many hits as are shown", async () =
   // The cancel is this window's own doing, not an error to show.
   assert.equal(states.at(-1), "done");
 });
+
+test("a file that fails to open or save, and a search or file list that fails, say what to do and where the log has it", async () => {
+  const x = await window("files.read", "files.search", "files.find");
+  const { fileKey } = await import("../src/files/buffers.ts");
+  const ref = { projectId: x.project.id, checkout: "", path: "a.txt" };
+  await x.app.buffers.open(ref);
+  // Not the host's log line, "something went wrong", but a sentence with a next step.
+  const said = /^Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, says what failed$/;
+  assert.match(x.app.buffers.get(fileKey(ref))!.error!, said);
+  x.failing.delete("files.read");
+  await x.app.buffers.open(ref);
+  x.failing.add("files.write");
+  x.app.buffers.edit(fileKey(ref), "b");
+  assert.equal(await x.app.buffers.save(fileKey(ref)), false);
+  assert.match(x.app.buffers.get(fileKey(ref))!.saveError!, said);
+  let state: unknown;
+  textSearch(x.app.transport, { projectId: x.project.id, checkout: "", query: "q", caseSensitive: false }, (_, s) => (state = s));
+  await x.settle();
+  const { errorText } = await import("../src/app/errors.ts");
+  assert.match(errorText((state as { error: unknown }).error, "home"), /^Something went wrong on home\./, "the search keeps what failed for the view to word");
+});

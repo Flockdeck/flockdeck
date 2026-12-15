@@ -154,7 +154,7 @@ test("a move whose edits are refused asks before moving without them, and a drag
   const { host, view, file } = await setup(t);
   host.moveEdits = new HostError("invalid", "the edits would change files outside the checkout");
   await drag(await row(view.root, "a.txt"), await row(view.root, "lib"));
-  await until(() => !!dialog(view.root)?.textContent?.includes("cannot be updated: the edits would change files outside the checkout"));
+  await until(() => !!dialog(view.root)?.textContent?.includes("cannot be updated. The edits would change files outside the checkout. Move it"));
   assert.equal(file("lib/a.txt"), undefined);
   await settled(() => button(dialog(view.root), "Move").click());
   await until(() => file("lib/a.txt") === "a\n");
