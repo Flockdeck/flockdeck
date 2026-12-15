@@ -150,14 +150,17 @@ export function readConversation(app: Pick<Controller, "open">, projectId: strin
 
 /** Opens an earlier conversation, or with fork a new session on a copy of it, then opens the session with open. */
 export async function resume(app: Controller, projectId: string, conversationId: string, fork = false, open = (id: string) => app.openSession(id)): Promise<void> {
-  await app.attempt(() =>
-    startOrAsk(app, async (startAnyway) => {
-      const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
-      app.keepSession(s);
-      await app.loadSessions();
-      open(s.id);
-    }),
-  );
+  await app.attempt(() => resumeOrThrow(app, projectId, conversationId, fork, open));
+}
+
+/** resume, for a view that shows its own failure: it throws what went wrong. */
+export async function resumeOrThrow(app: Controller, projectId: string, conversationId: string, fork: boolean, open: (id: string) => void): Promise<void> {
+  await startOrAsk(app, async (startAnyway) => {
+    const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, startAnyway, ...termSize });
+    app.keepSession(s);
+    await app.loadSessions();
+    open(s.id);
+  });
 }
 
 /** Uploads an image and returns where the host put it. */
