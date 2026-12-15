@@ -7,7 +7,9 @@ import { ago, dot, filterFrom, sessionMatches, shownText, waitedEvery } from "..
 import { useNow } from "../../app/now.ts";
 import { raiseText } from "../../devices/trouble.ts";
 import { cardLine, roster, usageLine } from "./groups.ts";
-import { useStore } from "../../app/store.ts";
+import { useCurrent, useStore } from "../../app/store.ts";
+import { memo } from "../../app/memo.ts";
+import type { Session } from "../../../../proto/ts/proto.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";
 import { useTeam } from "../../team/state.ts";
 import { teamText } from "../team/model.ts";
@@ -16,6 +18,36 @@ import { RemoteContext } from "../../devices/Remote.tsx";
 import { offerPutOff } from "./offer.ts";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { MoveBackNotice } from "../../limits/MoveBackNotice.tsx";
+
+interface RowHandlers {
+  open(e: MouseEvent, id: string): void;
+  branch(e: MouseEvent, id: string): void;
+}
+
+/** A session's row, drawn again only when its session or what it says changes, not for another session's event. */
+const RosterRow = memo(function RosterRow(p: { s: Session; line: string; clash?: string; on: { current: RowHandlers } }) {
+  const { s } = p;
+  return (
+    <div class="phone-row-pair">
+      <button type="button" class="phone-row" data-focus-key={s.id} onClick={(e) => p.on.current.open(e, s.id)}>
+        <StateDot state={dot(s)} />
+        <span class="phone-row-text">
+          <b>
+            {s.name}
+            <ProviderBadge id={s.provider} />
+            {s.pinned && <span class="muted"> (pinned)</span>}
+          </b>
+          <span class="muted">{p.line}</span>
+          {p.clash && <span class="muted">{p.clash}</span>}
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="phone-row-side" data-focus-key={`${s.id} branch`} aria-label={`Branch: what ${s.name} did`} onClick={(e) => p.on.current.branch(e, s.id)}>
+        Branch
+      </button>
+    </div>
+  );
+});
 
 type Offer = typeof import("./PushOffer.tsx").PushOffer;
 
@@ -51,6 +83,10 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   // press is not, as it acts on the row that has the focus.
   const moved = useMoved(groups.map((g) => `${g.title}:${g.sessions.map((s) => s.id).join(",")}`).join("\n"));
   const tap = (e: MouseEvent, go: () => void) => (moved && e.detail > 0 ? undefined : go());
+  const on = useCurrent<RowHandlers>({
+    open: (e, id) => tap(e, () => p.onOpen(id)),
+    branch: (e, id) => tap(e, () => p.onBranch(id, helpers.find((h) => h.sessionId === id)?.worktrees)),
+  });
   // Only a remote window is a device of the machine's, which push reaches.
   const machine = useContext(RemoteContext)?.machineId;
   const PushOffer = useOffer(!!machine && !offerPutOff(app.storage, machine));
@@ -110,29 +146,11 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
       {groups.map((g) => (
         <section key={g.title} aria-label={g.title}>
           <h2 class="phone-heading">{g.title}</h2>
-          {g.sessions.map((s) => (
-            <div key={s.id} class="phone-row-pair">
-              <button type="button" class="phone-row" data-focus-key={s.id} onClick={(e) => tap(e, () => p.onOpen(s.id))}>
-                <StateDot state={dot(s)} />
-                <span class="phone-row-text">
-                  <b>
-                    {s.name}
-                    <ProviderBadge id={s.provider} />
-                    {s.pinned && <span class="muted"> (pinned)</span>}
-                  </b>
-                  <span class="muted">
-                    {cardLine(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests, several)}
-                    {g.title === "Needs you" && `, ${ago(s.stateSince, now)} ago`}
-                  </span>
-                  {sessionClashes(forecast, s).length > 0 && <span class="muted">{clashText(sessionClashes(forecast, s))}</span>}
-                </span>
-                <span aria-hidden="true">›</span>
-              </button>
-              <button type="button" class="phone-row-side" data-focus-key={`${s.id} branch`} aria-label={`Branch: what ${s.name} did`} onClick={(e) => tap(e, () => p.onBranch(s.id, helpers.find((h) => h.sessionId === s.id)?.worktrees))}>
-                Branch
-              </button>
-            </div>
-          ))}
+          {g.sessions.map((s) => {
+            const clashes = sessionClashes(forecast, s);
+            const line = cardLine(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests, several) + (g.title === "Needs you" ? `, ${ago(s.stateSince, now)} ago` : "");
+            return <RosterRow key={s.id} s={s} line={line} clash={clashes.length > 0 ? clashText(clashes) : undefined} on={on} />;
+          })}
         </section>
       ))}
       {helpers.length === 0 && !app.watchOnly && !finding && teamRow}
