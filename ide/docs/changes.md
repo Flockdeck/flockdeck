@@ -27,6 +27,18 @@ Review:
 - Uncommitted changes are drawn as you scroll.
 - Files over 1,000 lines are folded, with Show its lines.
 
+Fixes:
+
+- A panic in background work no longer ends the host: the watchers,
+  stuck detection, update checks, the relay and language servers
+  restart, and the doctor's Background work check names any that
+  stopped for good.
+- A session whose screen can no longer be followed says so.
+- A branch name check git did not answer no longer reads as "not a
+  branch name".
+- A JavaScript debug session whose program ends quickly ends with its
+  exit code.
+
 Performance:
 
 - The phone redraws far less while sessions stream (a session's
