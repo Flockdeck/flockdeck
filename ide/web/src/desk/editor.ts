@@ -1,7 +1,8 @@
 // The editor's tabs and groups, saved per project on this device. The desk
 // owns them, so a phone, which shows one screen at a time, never loads them.
 import type { State } from "../app/controller.ts";
-import { activeTab, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, type Layout, type Tab } from "../app/layout.ts";
+import { activeTab, emptyLayout, find, groupsAllowed, heldFile, tabId, type Layout, type Tab } from "../app/layout.ts";
+import { closeTab, focusTab, landTab, openTab, parseLayout, pinTab, splitRight, unsplit, unsplitAll } from "../app/tabMoves.ts";
 import type { Storage } from "../app/storage.ts";
 import type { Store } from "../app/store.ts";
 import { dropClipboard } from "../compare/clipboards.ts";
