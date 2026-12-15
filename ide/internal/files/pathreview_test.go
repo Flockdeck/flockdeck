@@ -19,6 +19,8 @@ func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
 		"sub/a.txt:stream", "NUL", "nul", "con", "CONIN$", "CONOUT$", "COM1", "LPT1", "COM\u00b9", "sub/nul",
 		// Windows drops a trailing dot or space, so these name another file.
 		"a.txt.", "a.txt ", "dir./x", "dir /x", "...", "a/.../b",
+		// Characters no Windows name may hold.
+		"a*b", "a?b", "a<b", "a>b", "a|b", `a"b`, "sub/.. *0", "a\x01b",
 	}
 	bad := everywhere
 	if runtime.GOOS == "windows" {
