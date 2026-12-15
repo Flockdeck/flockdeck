@@ -137,18 +137,19 @@ func sentBy(ctx context.Context, dir, remote, target string) string {
 // newBranchAhead is, for branch, which has no upstream, how many of its
 // commits a push would send, as the push plan counts them, and whether a push
 // would publish it: false when there is no remote to push it to. remotes are
-// the repository's, as gitx.Remotes lists them.
-func newBranchAhead(ctx context.Context, dir, branch string, remotes []string) (int, bool) {
+// the repository's, as gitx.Remotes lists them. git that gave no answer (see
+// gitx.Unanswered) is an error, not nothing to send.
+func newBranchAhead(ctx context.Context, dir, branch string, remotes []string) (int, bool, error) {
 	remote, ok := gitx.PushRemoteOf(remotes, branch)
 	if !ok {
-		return 0, false
+		return 0, false, nil
 	}
 	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--count", "HEAD", "--not", sentBy(ctx, dir, remote, branch), "--")
 	if err != nil {
-		return 0, true
+		return 0, true, unanswered(err)
 	}
 	n, _ := strconv.Atoi(strings.TrimSpace(out))
-	return n, true
+	return n, true, nil
 }
 
 // commitsIn lists the commits revs select, newest first, at most

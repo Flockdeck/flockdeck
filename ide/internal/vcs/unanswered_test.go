@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -82,5 +83,52 @@ func TestAMergePreviewGitDidNotAnswerIsAnError(t *testing.T) {
 	failMergeTree(t, context.DeadlineExceeded)
 	if s, err := MergePreview(ctx, side, main); err == nil {
 		t.Fatalf("a preview whose prediction timed out gave conflicts %v and no error", s.Conflicts)
+	}
+}
+
+// failRun makes each git command with all of words fail with
+// context.DeadlineExceeded until the test ends. Not for a parallel test.
+func failRun(t *testing.T, words ...string) {
+	t.Helper()
+	restore := gitx.Intercept(func(_ context.Context, args []string) error {
+		for _, w := range words {
+			if !slices.Contains(args, w) {
+				return nil
+			}
+		}
+		return context.DeadlineExceeded
+	})
+	t.Cleanup(restore)
+}
+
+// The commits a push of a branch with no upstream would send, which git did
+// not count, fail the status: they read as nothing to push.
+func TestANewBranchGitDidNotCountIsAnErrorNotNothingToPush(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "switch", "-c", "fresh")
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "commit", "-am", "second")
+	failRun(t, "rev-list", "--count")
+	if res, err := Status(ctx, "p", work); err == nil {
+		t.Fatalf("a count git did not give is ahead %d and no error", res.Checkout.Ahead)
+	}
+}
+
+// A shelf whose repository's first commits git did not give is not made: kept
+// without them, it was never found again once the folder was renamed.
+func TestAShelveWhoseRootsGitDidNotGiveFails(t *testing.T) {
+	work, _ := repos(t)
+	store := OpenShelves(t.TempDir())
+	write(t, work, "a.txt", "mine\n")
+	failRun(t, "rev-list", "--max-parents=0")
+	_, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "mine", Paths: []string{"a.txt"}})
+	if err == nil {
+		t.Fatal("shelved without its roots")
+	}
+	if len(shelfList(t, store, "")) != 0 {
+		t.Error("a shelf was kept")
+	}
+	if text := read(t, work, "a.txt"); text != "mine\n" {
+		t.Errorf("the change was taken out: %q", text)
 	}
 }

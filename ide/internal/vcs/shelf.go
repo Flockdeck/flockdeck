@@ -101,7 +101,13 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	}
 	files := slices.Concat(whole.files, hunks.files)
 	slices.Sort(files)
-	s := Shelved{Shelf: proto.Shelf{ID: id.New(8), Name: name, Date: time.Now().UTC().Format(time.RFC3339), Files: files}, Patch: patch, Roots: rootCommits(ctx, dir)}
+	// A shelf kept without its roots is never found again once the
+	// repository's folder is renamed, so git not giving them stops the shelve.
+	roots, err := rootCommits(ctx, dir)
+	if err != nil {
+		return none, err
+	}
+	s := Shelved{Shelf: proto.Shelf{ID: id.New(8), Name: name, Date: time.Now().UTC().Format(time.RFC3339), Files: files}, Patch: patch, Roots: roots}
 	if err := store.Put(project, repo, s); err != nil {
 		return none, err
 	}
@@ -466,15 +472,16 @@ func shelfRepo(resolve resolver, p proto.CheckoutParams, dir string) (string, er
 
 // rootCommits is the commits with no parent that HEAD of the checkout at dir
 // comes from, sorted: what a repository is known by when its folder is
-// renamed. A branch with no commits has none.
-func rootCommits(ctx context.Context, dir string) []string {
+// renamed. A branch with no commits has none. git that gave no answer (see
+// gitx.Unanswered) is an error.
+func rootCommits(ctx context.Context, dir string) ([]string, error) {
 	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--max-parents=0", "HEAD", "--")
 	if err != nil {
-		return nil
+		return nil, unanswered(err)
 	}
 	roots := outputLines(out)
 	slices.Sort(roots)
-	return roots
+	return roots, nil
 }
 
 // adoptMoved gives repository repo of project, whose checkout is at dir, the
@@ -496,7 +503,9 @@ func adoptMoved(ctx context.Context, store ShelfStore, project, repo, dir string
 	if len(orphans) == 0 {
 		return nil
 	}
-	roots := rootCommits(ctx, dir)
+	// Not read is as good as none here: the shelves are looked for again at
+	// the next open.
+	roots, _ := rootCommits(ctx, dir)
 	if len(roots) == 0 {
 		return nil
 	}

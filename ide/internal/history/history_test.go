@@ -419,7 +419,7 @@ func TestAWorktreeInAFolderOfRepositoriesSaysWhatItIgnores(t *testing.T) {
 // first changes it, is read from its own repository's HEAD.
 func TestEachRepositoryOfAFolderGivesItsCommittedFiles(t *testing.T) {
 	root := gittest.MultiRepo(t)
-	got := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md"})
+	got, _ := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md"})
 	if len(got) != 2 || string(got["api/README.md"]) != "# api\n" || string(got["libs/shared/README.md"]) != "# libs/shared\n" {
 		t.Errorf("Committed = %q", got)
 	}

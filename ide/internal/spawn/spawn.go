@@ -330,7 +330,10 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, base
 			return ok && t.checkout.Hash(checkout, name) == before
 		})
 		if c.Own && base != "" {
-			made = t.checkout.Made(ctx, checkout, base)
+			var merr error
+			if made, merr = t.checkout.Made(ctx, checkout, base); merr != nil && err == nil {
+				err = merr
+			}
 		}
 	}
 	if err != nil {
@@ -354,6 +357,12 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, base
 	if len(made) > 0 {
 		t.made(made, name)
 	}
+}
+
+// headUnread is the error of a helper not started because git did not say
+// what its folder has checked out.
+func headUnread(err error) error {
+	return fmt.Errorf("the helper was not started: git did not say what the folder has checked out, so its changes could not be told apart (%w); try again", err)
 }
 
 // SpawnArgs are the arguments of the spawn tool.
@@ -441,12 +450,18 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		at, set = proto.CheckoutParams{ProjectID: parent.ProjectID}, a.Repos
 		bases = make(map[string]string, len(set))
 		for _, r := range set {
-			bases[r] = t.checkout.Head(ctx, filepath.Join(project.Root, filepath.FromSlash(r)))
+			if bases[r], err = t.checkout.Head(ctx, filepath.Join(project.Root, filepath.FromSlash(r))); err != nil {
+				return "", headUnread(err)
+			}
 		}
 	}
+	// What the helper's commits are counted from. Started without it, the
+	// helper would be reported to have changed nothing.
 	var base string
 	if bases == nil {
-		base = t.checkout.Head(ctx, from)
+		if base, err = t.checkout.Head(ctx, from); err != nil {
+			return "", headUnread(err)
+		}
 	}
 	var dirty map[string]string
 	if a.Worktree == "" {

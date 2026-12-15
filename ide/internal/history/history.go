@@ -74,8 +74,9 @@ type Source interface {
 	// by their paths in dir, each with a stamp that changes when the file does.
 	Modified(dir, repo string) (map[string]string, error)
 	// Committed returns the checked-out commit's version of each of rels that
-	// has one of at most MaxSize bytes.
-	Committed(dir string, rels []string) map[string][]byte
+	// has one of at most MaxSize bytes. An error says git did not give them
+	// all; those it did are returned with it.
+	Committed(dir string, rels []string) (map[string][]byte, error)
 	// ModTime is when a file was last written, and false when that cannot be
 	// read.
 	ModTime(dir, rel string) (time.Time, bool)
@@ -315,7 +316,10 @@ func (b *Book) Changed(dir string, rels []string) {
 	ignored := b.o.Source.Ignored(dir, rels)
 	fresh = slices.DeleteFunc(fresh, func(r string) bool { return ignored[r] })
 	if len(fresh) > 0 {
-		base := b.o.Source.Committed(dir, fresh)
+		// A file's first version in the book is its committed one. One git
+		// did not give is said, not taken for a file with none.
+		base, err := b.o.Source.Committed(dir, fresh)
+		b.failed("reading the committed versions of what changed", err)
 		for _, rel := range fresh {
 			if data, ok := base[rel]; ok && Text(data) {
 				_, err := b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)

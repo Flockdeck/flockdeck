@@ -36,7 +36,11 @@ func (t *Team) setChanges(ctx context.Context, set string, bases map[string]stri
 			files = append(files, repo+"/"+name)
 		}
 		if bases[repo] != "" {
-			made = append(made, t.checkout.Made(ctx, dir, bases[repo])...)
+			m, merr := t.checkout.Made(ctx, dir, bases[repo])
+			if merr != nil && err == nil {
+				err = merr
+			}
+			made = append(made, m...)
 		}
 	}
 	return branch, commits[:min(len(commits), maxEach)], files[:min(len(files), maxEach)], made, err
