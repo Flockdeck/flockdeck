@@ -76,6 +76,8 @@ Fixes:
 - On macOS, a file with a decomposed accented name is listed as git
   names it.
 - On Windows, a device name such as CON or NUL is refused as one.
+- A device announcing a large message no longer reserves 1 MB for it;
+  memory grows with what arrives.
 
 Performance:
 
