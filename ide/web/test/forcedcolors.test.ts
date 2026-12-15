@@ -40,6 +40,14 @@ test("under a high-contrast setting lines picked for a comment, the ring on a ch
   assert.match(block, /\.cm-insertedLine,\s*\.cm-deletedLine \{\s*border-left: 3px solid Highlight/);
 });
 
+// Less motion: nothing in the stylesheets moves, and nothing scrolls smoothly, so there is nothing for the setting to turn off.
+test("no stylesheet animates or scrolls smoothly, and no code asks for a smooth scroll", () => {
+  const moving = sheets.filter((css) => /(^|[;{\s])(transition|animation)(-[a-z-]+)?\s*:|@keyframes|scroll-behavior:\s*smooth/m.test(css));
+  assert.deepEqual(moving, []);
+  const code = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).filter((f) => /behavior:\s*"smooth"/.test(readFileSync(join(src, f), "utf8")));
+  assert.deepEqual(code, []);
+});
+
 // 1280 wide at 200% zoom is 640: the toolbar's fixed minimums give way below 900.
 test("in a small or zoomed window the toolbar's search field and names give way, so its end stays on screen", () => {
   const shell = readFileSync(join(src, "styles", "shell.css"), "utf8");
