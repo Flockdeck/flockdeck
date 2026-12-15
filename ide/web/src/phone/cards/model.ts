@@ -111,7 +111,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
   if (r.kind === "plan") {
     const plan = str(input["plan"]);
     if (r.truncated || plan === undefined) {
-      return { title: "Plan ready", parts: [], canAllow: false, note: r.truncated ? tooLarge : "This plan cannot be shown here." };
+      return { title: "Plan ready", parts: [], canAllow: false, note: r.truncated ? tooLarge : "This plan cannot be shown here. Read it in the terminal, or reject it." };
     }
     return { title: "Plan ready", parts: [{ text: visible(plan) }], canAllow: true, prose: true };
   }
