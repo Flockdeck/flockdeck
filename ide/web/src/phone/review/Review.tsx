@@ -224,7 +224,7 @@ interface HeadHandlers {
 const ChangeHead = memo(function ChangeHead(p: { path: string; name: string; dir?: string | undefined; line?: string | undefined; tone: string; checked: boolean; checkable: boolean; open: boolean; on: { current: HeadHandlers } }) {
   return (
     <div class="phone-change">
-      {p.checkable && <Checkbox label={p.path} hideLabel checked={p.checked} onChange={(on) => p.on.current.check(p.path, on)} />}
+      {p.checkable && <Checkbox label={visible(p.path)} hideLabel checked={p.checked} onChange={(on) => p.on.current.check(p.path, on)} />}
       <button type="button" aria-expanded={p.open} onClick={() => p.on.current.show(p.path)}>
         <span class="phone-change-name">
           <b>
