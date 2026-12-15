@@ -44,6 +44,7 @@ export function landedText(to: "change" | "file", index: number, step: 1 | -1, o
 export const diffKeys = (mac: boolean): [string, string][] => [
   [mac ? "Cmd+F7 / Cmd+Shift+F7" : "Ctrl+F7 / Ctrl+Shift+F7", "Next or previous change, in a diff"],
   ["Alt+Down / Alt+Up", "Next or previous file, in a diff"],
+  ["Alt+Shift+Down / Alt+Shift+Up", "Next or previous comment, in a branch's diff"],
   ["Down / Up", "Next or previous line, from a line number in a branch's diff"],
 ];
 
