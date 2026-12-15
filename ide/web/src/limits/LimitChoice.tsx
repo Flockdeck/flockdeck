@@ -10,7 +10,7 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useProviders } from "../providers/state.ts";
 import { continueChoices } from "./model.ts";
-import { limitTitle } from "./text.ts";
+import { limitTitle, resetText } from "./text.ts";
 import { useProviderStatus } from "../providers/status.ts";
 import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";
@@ -24,7 +24,17 @@ export function LimitChoice(p: LimitNoticeProps) {
   const [waiting, setWaiting] = useState(false);
   const moving = useAction();
   const s = p.session;
-  if (s.state !== "limited" || waiting || app.watchOnly) return null;
+  if (s.state !== "limited" || app.watchOnly) return null;
+  // Waiting is not a dead end: it says what happens next, and the choice can be had again.
+  if (waiting)
+    return (
+      <p class="muted limit-waiting">
+        {s.limit?.resetsAt ? `Waiting for Claude's usage to reset at ${resetText(s.limit.resetsAt)}.` : "Waiting for Claude's usage to reset."} Send the session a message then to carry on.{" "}
+        <Button small variant="link" onClick={() => setWaiting(false)}>
+          Continue elsewhere instead
+        </Button>
+      </p>
+    );
   const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
   const to = chosen ?? first;
   const target = list.find((x) => x.id === to);

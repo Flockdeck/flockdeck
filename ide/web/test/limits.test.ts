@@ -186,3 +186,15 @@ test("moving back tries every session, and a refusal names the session it was fo
   assert.equal(host.calls.filter((c) => c.method === "sessions.moveTo").length, 2, "the second is tried after the first is refused");
   assert.ok(view.root.textContent!.includes("Fix the form was not moved back: The machine is busy"));
 });
+
+test("Wait says when the usage resets and what to do then, and the choice can be had again", async (t) => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit", resetsAt } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await settled(() => button(view.root, "Wait").click());
+  assert.match(view.root.textContent!, new RegExp(`Waiting for Claude's usage to reset at ${resetText(resetsAt)}\\. Send the session a message then to carry on\\.`));
+  await settled(() => button(view.root, "Continue elsewhere instead").click());
+  assert.ok(button(view.root, "Continue on Local"));
+});
