@@ -24,6 +24,7 @@ import { fileOpener } from "./files.ts";
 import { clipboardKey, zoomAfter, zoomsBy } from "./zoom.ts";
 import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
 import { pastable } from "./paste.ts";
+import { errorText } from "../app/errors.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 // xterm.js draws these itself, so they are the tokens' values, not var().
@@ -179,7 +180,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     // xterm answers the queries in the replayed output; those are old.
     if (replay.replaying || app.readOnly) return;
     takeSize();
-    void app.transport.call("term.input", { id, data }).catch((e: Error) => fail(e.message));
+    void app.transport.call("term.input", { id, data }).catch((e: unknown) => fail(errorText(e, app.machine)));
   });
 
   let settings = app.state.settings;
@@ -277,7 +278,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
           },
         });
       },
-      (e: Error) => wanted && fail(e.message),
+      (e: unknown) => wanted && fail(errorText(e, app.machine)),
     );
   };
   let stopAttach = () => {};

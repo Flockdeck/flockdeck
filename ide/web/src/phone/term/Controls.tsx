@@ -16,6 +16,7 @@ import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
 import { draftKey, useDraft } from "../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
+import { errorText } from "../../app/errors.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
 
@@ -95,7 +96,7 @@ export function Controls(p: {
   };
   const write = async (data: string) => {
     p.onError(undefined);
-    await input(data).catch((e: Error) => p.onError(e.message));
+    await input(data).catch((e: unknown) => p.onError(errorText(e, app.machine)));
   };
 
   // The dialog's own choices are offered as buttons that press its keys.
@@ -142,7 +143,7 @@ export function Controls(p: {
       gone();
     } catch (e) {
       if (e instanceof TypedNotSent) gone();
-      p.onError((e as Error).message);
+      p.onError(errorText(e, app.machine));
     } finally {
       setSending(false);
     }
