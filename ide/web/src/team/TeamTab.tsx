@@ -10,10 +10,10 @@ import { StateDot, useMenu } from "../app/bits.tsx";
 import { queueAfter, queuePrompt, sessionMenu } from "../sessions/actions.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
-import { shallowEqual, useSelect } from "../app/store.ts";
+import { useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -200,11 +200,6 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
 /** A node of the team as drawn, with the dot of its session. */
 type DrawnNode = Node & { dot: Dot };
 
-// A node's lists are made anew on each read, so they are compared by what they hold.
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-const sameNode = (a: DrawnNode, b: DrawnNode) =>
-  shallowEqual({ ...a, worktrees: 0, waitingOn: 0 }, { ...b, worktrees: 0, waitingOn: 0 }) && sameList(a.worktrees, b.worktrees) && sameList(a.waitingOn, b.waitingOn);
-const sameNodes = (a: DrawnNode[], b: DrawnNode[]) => a.length === b.length && a.every((n, i) => sameNode(n, b[i]!));
 
 /**
  * The roles of a project and the nodes of its team. Drawn again when a node
