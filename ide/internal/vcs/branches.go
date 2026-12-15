@@ -7,6 +7,7 @@ package vcs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -175,6 +176,12 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 		if err := localBranch(ctx, dir, name); err != nil {
 			return err
 		}
+		if other, err := checkedOutElsewhere(dir, name); err != nil || other != "" {
+			if err != nil {
+				return err
+			}
+			return coded(proto.CodeConflict, fmt.Sprintf("%s is checked out in the worktree %s, and a branch can be checked out in one place only. Open that worktree, or make a new branch from %s", name, filepath.Base(other), name))
+		}
 		if err := switchTargets(ctx, dir, "refs/heads/"+name); err != nil {
 			return err
 		}
@@ -192,6 +199,21 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	// Named in full: git refuses a bare name a tag also has, and the local
 	// branch's name is still taken from the remote one's.
 	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", "refs/remotes/"+name))
+}
+
+// checkedOutElsewhere is the path of the worktree that has local branch name
+// checked out, when that is not dir's own, or "".
+func checkedOutElsewhere(dir, name string) (string, error) {
+	all, err := gitx.Branches(dir)
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	for _, b := range all {
+		if b.Name == name && b.CheckedIn != "" && !b.Current {
+			return b.CheckedIn, nil
+		}
+	}
+	return "", nil
 }
 
 // CreateBranch makes local branch name at the commit from names, or at HEAD
@@ -256,8 +278,11 @@ func DeleteBranch(ctx context.Context, dir, name string, force bool) (proto.Bran
 		return gone, gitFailed(err)
 	}
 	for _, b := range all {
+		if b.Name == name && b.Current {
+			return gone, coded(proto.CodeInvalid, name+" is checked out here; check out another branch first")
+		}
 		if b.Name == name && b.CheckedIn != "" {
-			return gone, coded(proto.CodeInvalid, name+" is checked out; check out another branch first")
+			return gone, coded(proto.CodeInvalid, fmt.Sprintf("%s is checked out in the worktree %s; remove that worktree, or check out another branch there, first", name, filepath.Base(b.CheckedIn)))
 		}
 	}
 	ref := "refs/heads/" + name
