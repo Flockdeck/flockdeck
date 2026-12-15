@@ -8,6 +8,42 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.29 (15 December 2026)
+
+Reviews:
+
+- A review over 1,500 lines draws files as they come near: 1,000 files
+  open in 0.7 s instead of 3.4 s. Ctrl+F draws it all.
+- Comments follow moved lines and are outdated only when their lines
+  change; a draft on a file that left the change is listed as outdated.
+- Previous comment and Next comment, with "Comment N of M", and
+  Alt+Shift+Down and Alt+Shift+Up, on the computer and the phone.
+
+Starting up:
+
+- Folders of repositories resolve without git: a 20-project first
+  screen in about 800 ms instead of about 950 ms, 22 git runs from 30.
+- The local window retries its host at 0.25, 0.5 and 1 s after a
+  restart, not 1, 2 and 4 s.
+
+Errors:
+
+- Host faults say "Something went wrong on <machine>. Try again." and
+  where the log has the error, across files, search, sessions, git,
+  review, settings, pairing and the debugger; a Watch device's refusal
+  says it needs an Owner device.
+
+Fixes:
+
+- GIT_DIR, GIT_WORK_TREE and GIT_COMMON_DIR from the host's own
+  environment no longer send its git to another repository.
+
+Security:
+
+- A connection with no hello within 30 s is closed, and a stream opened
+  as its connection ends no longer holds it (protocol minor 9).
+- Windows file names with < > " | ? * or control characters are refused.
+
 ## v1.0.28 (15 December 2026)
 
 Permission mode:
