@@ -225,11 +225,15 @@ test("sessions that may be stuck are a group of their own after Waiting, and a p
   const list = [session("a", { state: "working" }), session("b", { state: "working", stuckSince: "2026-12-12T00:00:00Z" }), session("c", { state: "waiting" })];
   assert.deepEqual(stateGroups(list, [{ id: "p" }]).map((g) => `${g.state}:${g.list.map((s) => s.id)}`), ["waiting:c", "stuck:b", "working:a"]);
 
-  const { host, app, view } = await many(t);
+  const { host, app, view, titles } = await many(t);
+  assert.equal(button(view.root, "All 6") && [...view.root.querySelectorAll("button")].some((b) => b.textContent!.startsWith("May be stuck")), false, "offered only while a session may be stuck");
   const lead = app.state.sessions!.find((s) => s.name === "Lead")!;
   host.setSession(lead.id, { stuckSince: new Date().toISOString() });
   const head = () => [...view.root.querySelectorAll<HTMLButtonElement>(".session-fold")].find((b) => b.textContent!.includes("orchard"))!;
   await until(() => /1 waiting, 1 may be stuck, 3$/.test(head().textContent!));
+  await settled(() => button(view.root, "May be stuck 1").click());
+  assert.deepEqual(titles(), ["Lead"]);
+  await settled(() => button(view.root, "All 6").click());
   await settled(() => button(view.root, "State").click());
   assert.deepEqual([...view.root.querySelectorAll(".session-fold .grow")].map((x) => x.textContent), ["Waiting", "May be stuck", "Working", "Idle", "Finished"]);
 });
