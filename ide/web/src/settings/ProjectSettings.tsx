@@ -1,11 +1,9 @@
 // This project: what the host keeps for the open project, apart from the
 // settings of the window and the computer.
-import { Button, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Button, Placeholder, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { modelOptions } from "../sessions/model.ts";
-import { isAnthropic, providerName } from "../providers/model.ts";
-import { ProjectProviderSelect } from "../providers/ProjectProvider.tsx";
+import { ProjectRunsOn } from "../providers/RunsOn.tsx";
 import { useProviders } from "../providers/state.ts";
 
 export function ProjectSettings() {
@@ -26,22 +24,9 @@ export function ProjectSettings() {
       </Placeholder>
     );
   const save = (call: () => Promise<unknown>) => void saving.run(call);
-  const local = !isAnthropic(project.provider);
   return (
     <div class="settings-stack">
-      <ProjectProviderSelect project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings > Providers." />
-      {local ? (
-        <p class="muted">New sessions run the model {providerName(providers, project.provider)} is set to, unless a session names another.</p>
-      ) : (
-        <Select
-          label="Model for new sessions"
-          hint={modelHint}
-          value={project.model ?? ""}
-          options={modelOptions(project.model)}
-          onInput={(model) => save(async () => app.replaceProject(await app.transport.call("settings.setModel", { projectId: project.id, model })))}
-          disabled={app.readOnly}
-        />
-      )}
+      <ProjectRunsOn project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings > Providers." />
       <Switch
         label="Ask before a session starts a helper"
         hint="Off, a manager session starts its helpers without asking you first."
@@ -67,7 +52,3 @@ export function ProjectSettings() {
     </div>
   );
 }
-
-/** What the model choice means: the empty choice, and that it is for new sessions only. */
-export const modelHint =
-  "Claude's own default is the model Claude Code picks for your account, or the one its own settings name. Sessions already running keep the model they started with.";

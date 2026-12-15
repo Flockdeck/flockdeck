@@ -1,17 +1,16 @@
 // The phone's Providers, for an Owner: the servers sessions can run on, each
 // opened to test, download its model, edit or remove it, one added from a
-// preset, and the project's default. The same calls as the desk's settings.
+// preset. The same calls as the desk's settings. What the project runs on is
+// in its own section, RunsOn.
 import { useState } from "preact/hooks";
 import type { Provider } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Status } from "../../controls/index.ts";
-import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { isAnthropic } from "../../providers/model.ts";
 import { providerLine } from "../../providers/setup.ts";
 import { AddProvider, DownloadButton, askRemove, useProviderTests, whyNoProviders } from "../../providers/ProviderActions.tsx";
 import { ProviderDialog } from "../../providers/ProviderForm.tsx";
-import { ProjectProviderSelect } from "../../providers/ProjectProvider.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { useProviderList } from "../../providers/state.ts";
 
@@ -21,7 +20,6 @@ export function Providers() {
   useAppPick("conn", "projects", "projectId");
   const list = useProviderList();
   const tests = useProviderTests();
-  const saving = useAction();
   const [picked, setPicked] = useState<string>();
   const [editing, setEditing] = useState<Provider>();
   if (app.watchOnly) return null;
@@ -64,10 +62,6 @@ export function Providers() {
           )}
           <div class="more-pad">
             <AddProvider presets={list.value?.presets ?? []} onAdd={setEditing} />
-            {app.project && (
-              <ProjectProviderSelect project={app.project} providers={providers} save={(call) => void saving.run(call)} addHint="Add a local model or another service above." />
-            )}
-            {saving.error && <ErrorText>{saving.error}</ErrorText>}
             {list.error && <ErrorText>{list.error}</ErrorText>}
           </div>
         </>
