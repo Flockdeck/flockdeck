@@ -79,7 +79,7 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 	defer remotesRead()
 	out, err := g.status(ctx, dir)
 	if errors.Is(err, gitx.ErrTooLarge) {
-		return res, coded(proto.CodeTooLarge, "too many changed files to list")
+		return res, coded(proto.CodeTooLarge, tooManyChanges)
 	}
 	if err != nil {
 		return res, gitFailed(err)
@@ -97,6 +97,9 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 		if from := res.Changes[i].From; from != "" && hidden(from) {
 			res.Changes[i].From = ""
 		}
+	}
+	if len(res.Changes) > maxChanges {
+		return res, coded(proto.CodeTooLarge, tooManyChanges)
 	}
 	res.Checkout.Dirty = len(res.Changes) > 0
 	res.Operation = operationFrom(ctx, dir, answers)
