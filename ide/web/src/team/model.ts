@@ -2,6 +2,7 @@
 import type { Helper, Session, SessionState, TeamState } from "../../../proto/ts/proto.ts";
 import { nameList, plural } from "../app/text.ts";
 import { stateLine } from "../sessions/model.ts";
+import { shallowEqual } from "../app/store.ts";
 
 export interface Node {
   id: string;
@@ -223,3 +224,15 @@ export function teamSummary(nodes: readonly Node[]): string {
   const said = parts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
   return `${plural(helpers.length, "helper")}${said.length ? `: ${said.join(", ")}` : ""}`;
 }
+
+// A node's lists are made anew on each read, so they are compared by what
+// they hold, item by item: any list, so that one added to Node is too.
+const sameValue = (a: unknown, b: unknown) =>
+  Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => shallowEqual(x, b[i])) : Object.is(a, b);
+const sameNode = (a: Node, b: Node) => {
+  const keys = Object.keys(a) as (keyof Node)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => sameValue(a[k], b[k]));
+};
+
+/** Whether two reads of a team's nodes draw the same, for a view selecting them from the window's state. */
+export const sameNodes = <N extends Node>(a: readonly N[], b: readonly N[]) => a.length === b.length && a.every((n, i) => sameNode(n, b[i]!));

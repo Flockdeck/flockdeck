@@ -11,10 +11,10 @@ import { end, endHelpers, queueAfter, queuePrompt, sessionMenu, whyNoEnd } from 
 import { cost } from "../usage/model.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
-import { shallowEqual, useSelect } from "../app/store.ts";
+import { useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import "./team.css";
@@ -226,13 +226,6 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
 /** A node of the team as drawn, with the dot of its session, what it has cost and the provider it runs on. */
 type DrawnNode = Node & { dot: Dot; cost: string; provider: string | undefined };
 
-// A node's lists are made anew on each read, so they are compared by what they hold.
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-const sameHolding = (a: Node["holding"], b: Node["holding"]) => a.length === b.length && a.every((h, i) => h.id === b[i]!.id && h.name === b[i]!.name);
-const lists = { worktrees: 0, waitingOn: 0, holding: 0 };
-const sameNode = (a: DrawnNode, b: DrawnNode) =>
-  shallowEqual({ ...a, ...lists }, { ...b, ...lists }) && sameList(a.worktrees, b.worktrees) && sameList(a.waitingOn, b.waitingOn) && sameHolding(a.holding, b.holding);
-const sameNodes = (a: DrawnNode[], b: DrawnNode[]) => a.length === b.length && a.every((n, i) => sameNode(n, b[i]!));
 
 /**
  * The roles of a project and the nodes of its team. Drawn again when a node

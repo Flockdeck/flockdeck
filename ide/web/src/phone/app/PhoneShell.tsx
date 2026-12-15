@@ -15,7 +15,7 @@ import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
 import { SpawnAsk } from "../../team/SpawnQuestion.tsx";
-import { useStore, type Store } from "../../app/store.ts";
+import { useSelect, useStore, type Store } from "../../app/store.ts";
 import { Announce, Button } from "../../controls/index.ts";
 import { refocus } from "../../controls/opener.ts";
 import { Logo } from "../../controls/Icon.tsx";
@@ -84,16 +84,28 @@ const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) =>
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
+  const { conn, everConnected, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
   const { tab, screen, reviewFile } = useStore(nav);
+  // Of the sessions, only what the shell draws: it is drawn again when one of
+  // these changes, not for every session's event.
+  const { known, open, branchOf, nextAsking, waiting } = useSelect(app.store, (st) => {
+    const all = st.sessions;
+    const find = (id: string) => all?.find((s) => s.id === id);
+    const open = screen?.kind === "session" ? find(screen.sessionId) : undefined;
+    // The session that has waited longest for an answer, after the one open.
+    const nextAsking =
+      open && screen?.kind === "session" && screen.cards === true
+        ? roster(all ?? []).find((g) => g.title === "Needs you")?.sessions.find((s) => s.id !== open.id && openCount(st.requests, s.id) > 0)
+        : undefined;
+    return { known: !!all, open, branchOf: screen?.kind === "branch" ? find(screen.sessionId) : undefined, nextAsking, waiting: waitingCount(all) };
+  });
 
   useWindow(app);
   // The system's back gesture closes the screen that is open.
   useEffect(() => followBack(nav, history, window), [nav]);
   useEffect(() => app.statusOnDemand(), [app]);
 
-  const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.
   const openSession = (sessionId: string) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
@@ -103,7 +115,6 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     if (app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
-  const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // In the session's project, whose branch its merge card merges into.
   const showBranch = (sessionId: string, worktrees: string[] = [], worktree = worktrees[0]) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
@@ -119,9 +130,9 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined, reviewFile: file && editedPath(app.state.checkout || app.project?.root || "", s.checkout, file) }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
-    if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
-    if (screen?.kind === "branch" && sessions && !branchOf) nav.set({ screen: undefined });
-  }, [screen, sessions, open, branchOf]);
+    if (screen?.kind === "session" && known && !open) nav.set({ screen: undefined });
+    if (screen?.kind === "branch" && known && !branchOf) nav.set({ screen: undefined });
+  }, [screen, known, open, branchOf]);
   // No notice about the session being looked at.
   useEffect(() => {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
@@ -150,6 +161,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   // With the requests read too, so that a session waiting on one opens on its cards.
   const { requestsRead } = useAppPick("requestsRead");
   useEffect(() => {
+    const sessions = app.state.sessions;
     if (!tapped || !sessions || !requestsRead) return;
     setTapped(false);
     // A Watch device, or a host without remote, has no devices to show.
@@ -157,7 +169,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       (l) => go(tapTarget(sessions, Date.now(), l.devices ?? [])),
       () => go(tapTarget(sessions)),
     );
-  }, [tapped, sessions, requestsRead]);
+  }, [tapped, known, requestsRead]);
   const go = (target: TapTarget | undefined) => {
     if (target?.kind === "devices") nav.set({ tab: "more", screen: undefined });
     else if (target?.kind === "session") openSession(target.sessionId);
@@ -168,8 +180,6 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;
-  // The session that has waited longest for an answer, after the one open.
-  const nextAsking = open && cards ? roster(sessions ?? []).find((g) => g.title === "Needs you")?.sessions.find((s) => s.id !== open.id && openCount(requests, s.id) > 0) : undefined;
 
   const [query, setQuery] = useState("");
   const file = screen?.kind === "file" ? screen : undefined;
@@ -322,7 +332,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} badge={everConnected && open ? <ProviderBadge id={open.provider} /> : undefined} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waitingCount(sessions)}>
+    <Frame nav={nav} badge={everConnected && open ? <ProviderBadge id={open.provider} /> : undefined} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting}>
       <ViewOnly />
       {over && <Unreachable over />}
       <StateNotices />
@@ -343,7 +353,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           words={false}
           onOpen={openSession}
           onReview={(id) => {
-            const s = sessions?.find((x) => x.id === id);
+            const s = app.state.sessions?.find((x) => x.id === id);
             if (s) review(s);
           }}
         />
