@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+
+	"github.com/jmwri/flockdeck/ide/proto/wire"
 )
 
 // Request is a control message from a client. ID is chosen by the client, is
@@ -116,26 +118,15 @@ type Error struct {
 
 func (e *Error) Error() string { return string(e.Code) + ": " + e.Message }
 
-// Role is what a connection may do.
-type Role string
+// Role is what a connection may do. It is wire's, which the secure channel
+// shares.
+type Role = wire.Role
 
 // Roles. An owner may do everything a watcher may.
 const (
-	RoleOwner Role = "owner"
-	RoleWatch Role = "watch"
+	RoleOwner = wire.RoleOwner
+	RoleWatch = wire.RoleWatch
 )
-
-// Allows reports whether a connection with role r may use something that needs
-// need. An unknown role is allowed nothing.
-func (r Role) Allows(need Role) bool {
-	switch r {
-	case RoleOwner:
-		return need == RoleOwner || need == RoleWatch
-	case RoleWatch:
-		return need == RoleWatch
-	}
-	return false
-}
 
 // Limits that are not settings.
 const (
