@@ -24,11 +24,16 @@ func Parents() map[int]int {
 	return psParents(string(out))
 }
 
-// SessionMembers returns the descendants of sid. macOS's ps cannot name a
-// process's session, and a leader's descendants are its session's members
-// unless one called setsid. Those whose parent has ended are not found, so a
-// leader that has gone has none here.
-func SessionMembers(sid int) []int { return descendants(sid, Parents()) }
+// SessionMembers returns the processes in the session sid, other than sid
+// itself, as the kernel lists them. Where it will not, they are taken to be
+// sid's descendants: those whose parent has ended are not found then, and
+// one that called setsid while its parent runs is.
+func SessionMembers(sid int) []int {
+	if members, err := sessionOf(sid); err == nil {
+		return members
+	}
+	return descendants(sid, Parents())
+}
 
 // psParents reads the lines "pid ppid" of ps.
 func psParents(out string) map[int]int {

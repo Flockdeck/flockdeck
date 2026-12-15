@@ -20,9 +20,9 @@
 //     SIGTERM, so a program that treats HUP as a reload is killed after 500 ms.
 //   - Containment has limits. A descendant that calls setsid or setpgid leaves
 //     the session and is not reached, as a closing terminal does not reach it.
-//     On macOS, which cannot name a process's session, Parents and
-//     SessionMembers come from ps, and a session's members are taken to be
-//     its leader's descendants. Unix has nothing like Windows'
+//     On macOS Parents comes from ps and SessionMembers from the kernel,
+//     falling back to the leader's descendants where the kernel will not
+//     list a session. Unix has nothing like Windows'
 //     KILL_ON_JOB_CLOSE: if Flockdeck dies without running Go, the agent's tree
 //     is left running on Unix.
 //   - After the process has been reaped its id can belong to another process.
