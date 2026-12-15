@@ -16,10 +16,16 @@ Commits:
   committed or cleared.
 - A first line over 72 characters is pointed out.
 - The commit box names a session working in that checkout.
+- It also names a session that wrote a checked file in the last
+  5 minutes, even once idle (protocol minor 10).
 
 Phone:
 
 - Undo last commit... in Review.
+- Over the relay, terminals not on screen take no output; on show the
+  latest comes after "[Skipped ahead to the latest output]" (3 MB to
+  768 KB in the test).
+- A network change or wake sends one connection check, not three.
 
 ## v1.0.30 (15 December 2026)
 
