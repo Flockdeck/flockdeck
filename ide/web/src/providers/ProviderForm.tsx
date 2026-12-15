@@ -70,7 +70,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
     >
       <Input label="Name" value={v.name} onInput={(name) => set({ name })} />
       {!ollama && <Input label="Address" value={v.baseUrl ?? ""} onInput={(baseUrl) => set({ baseUrl })} hint="Without /v1, such as http://127.0.0.1:8080. Claude Code adds the rest." />}
-      <ModelField providerId={p.start.id || undefined} value={v.model ?? ""} onInput={(model) => set({ model })} hint="The model id the server knows, such as qwen3-coder." />
+      <ModelField providerId={p.start.id || undefined} value={v.model ?? ""} onInput={(model) => set({ model })} hint={ollama ? ollamaModelHint : "The model id the server knows, such as qwen3-coder."} />
       {!ollama && (
         <>
           <Input
@@ -96,7 +96,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
       )}
       {ollama && (
         <>
-          <Input label="Context length" value={numbers.contextLength} onInput={(contextLength) => setNumbers((n) => ({ ...n, contextLength }))} hint="Tokens. Claude Code needs about 64k." />
+          <Input label="Context length" value={numbers.contextLength} onInput={(contextLength) => setNumbers((n) => ({ ...n, contextLength }))} hint={contextHint} />
           <Select label="KV cache type" value={v.kvCacheType ?? "q8_0"} options={cacheTypes} onInput={(kvCacheType) => set({ kvCacheType })} />
           <Input label="Parallel requests" value={numbers.parallel} onInput={(parallel) => setNumbers((n) => ({ ...n, parallel }))} hint="Each one holds its own cache in GPU memory." />
           <Input label="Stop the server after" value={v.idleTimeout ?? ""} onInput={(idleTimeout) => set({ idleTimeout })} hint="Idle time after the last session, such as 10m." />
@@ -109,3 +109,9 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
     </Dialog>
   );
 }
+
+/** What an Ollama provider's model is: a name from Ollama's library, downloaded once saved. */
+export const ollamaModelHint = "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.";
+
+/** What the context length costs. */
+export const contextHint = "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.";

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
@@ -31,7 +32,7 @@ func gitFailed(err error) error {
 	if len(lines) > detailLines {
 		lines = lines[:detailLines]
 	}
-	return &proto.Error{Code: proto.CodeGit, Message: err.Error(), Detail: strings.Join(lines, "\n")}
+	return &proto.Error{Code: proto.CodeGit, Message: api.Plain(err), Detail: strings.Join(lines, "\n")}
 }
 
 // repo returns dir's path inside its repository, "" at the top and otherwise

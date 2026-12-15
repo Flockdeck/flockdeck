@@ -1,6 +1,6 @@
-// What only the desktop window has: the language servers, run
-// configurations, the debugger, tests, live templates and the trail of places
-// visited. Its code comes with the desktop window (app/Shell.tsx), which
+// What only the desktop window has: its panes, tabs and shells, the
+// language servers, run configurations, the debugger, tests, live templates
+// and the trail of places visited. Its code comes with the desktop window (app/Shell.tsx), which
 // attaches it to the controller, so a phone never loads it.
 import type { Project, Terminal } from "../../../proto/ts/proto.ts";
 import type { DockView, State } from "../app/controller.ts";
@@ -13,7 +13,10 @@ import type { Buffers, FileRef } from "../files/buffers.ts";
 import type { Transport } from "../net/transport.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
+import { EditorTabs } from "./editor.ts";
+import { DeskPanes } from "./panes.ts";
 import { Runs } from "../runs/runs.ts";
+import { Shells } from "../term/shells.ts";
 import { Templates } from "../templates/model.ts";
 import { Tests } from "../testing/tests.ts";
 
@@ -33,16 +36,22 @@ export interface DeskHost {
   here(): Place | undefined;
   activeTab(): Tab | undefined;
   project(): Project | undefined;
-  /** Opens a place without counting it as a jump. */
-  show(place: Place): void;
   open(tab: Tab): void;
   showDock(view: DockView): void;
   /** Puts a terminal in the dock and shows it there, in place of earlier. */
   dockTerminal(t: Terminal, earlier: string | undefined): void;
   replaceProject(changed: Project): void;
+  fileRef(tab: { path: string; checkout: string }): FileRef;
+  /** A tab closed: what goes with it beyond the tab itself, such as the sign-in terminal. */
+  tabClosed(tab: Tab): void;
+  /** Tells the terminal views that this terminal is closed. */
+  dropTerminal(id: string): void;
 }
 
 export class Desk {
+  readonly panes: DeskPanes;
+  readonly tabs: EditorTabs;
+  readonly shells: Shells;
   readonly lsp: Lsp;
   readonly runs: Runs;
   readonly nav: Nav;
@@ -61,8 +70,16 @@ export class Desk {
     const attempt = (action: () => Promise<unknown>) => h.attempt(action);
     const dockTerminal = (t: Terminal, earlier: string | undefined) => h.dockTerminal(t, earlier);
     const here = () => ({ projectId: store.get().projectId ?? "", checkout: store.get().checkout });
+    this.panes = new DeskPanes({ store, storage, open: (tab) => h.open(tab), closeIfOpen: (id) => this.tabs.closeIfOpen(id) });
+    this.tabs = new EditorTabs({
+      store, storage, buffers: h.buffers, say,
+      fileRef: (tab) => h.fileRef(tab),
+      movedOut: () => this.panes.movedOut(),
+      tabClosed: (tab) => h.tabClosed(tab),
+    });
+    this.shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => h.dropTerminal(id) });
     this.lsp = new Lsp(transport, h.buffers, () => !h.readOnly());
-    this.nav = new Nav({ storage, here: () => h.here(), show: (p) => h.show(p), say });
+    this.nav = new Nav({ storage, here: () => h.here(), show: (p) => this.tabs.show(p), say });
     this.runs = new Runs({ store, transport, readOnly, attempt, say, dockTerminal, showDock: () => h.showDock("terminal"), showList: () => h.open({ kind: "runs" }) });
     this.debug = new Debug({
       transport, readOnly, attempt, say, storage, here, watchOnly, dockTerminal,
@@ -109,10 +126,11 @@ export class Desk {
     this.nav.enter(projectId);
   }
 
-  /** Reads the open project's run configurations, debugger, tests and language servers. */
+  /** Reads the open project's shells, run configurations, debugger, tests and language servers. */
   watch(): Promise<unknown> {
     const { projectId, checkout } = this.#h.store.get();
     return Promise.all([
+      this.shells.load(projectId ?? ""),
       this.runs.load(projectId ?? ""),
       this.debug.load(projectId ?? ""),
       this.tests.load(projectId ?? ""),

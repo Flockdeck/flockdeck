@@ -30,6 +30,7 @@ import { baseOf, dirOf, reference } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { paneIds, paneNames, places, samePlace } from "../dock/model.ts";
 import { moveAndFocus } from "../dock/Options.tsx";
+import { panesOf } from "../desk/panes.ts";
 
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
@@ -102,7 +103,7 @@ function actions(app: Controller): Row[] {
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add("Reset layout", () => app.resetLayout());
   for (const p of paneIds) {
-    const here = app.state.panes.place[p];
+    const here = panesOf(app.state).place[p];
     for (const x of places) if (!samePlace(x.place, here)) add(`Move ${paneNames[p]} to ${x.label}`, () => moveAndFocus(app, p, x.place));
   }
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));

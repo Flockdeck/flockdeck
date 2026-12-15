@@ -9,6 +9,8 @@ export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unkn
 
 export function dot(s: Session): Dot {
   if (s.resuming) return "working";
+  // It needs the person to look, as one that waits does.
+  if (mayBeStuck(s)) return "waiting";
   if (s.state === "exited") return "failed";
   if (s.state === "starting") return "working";
   // It waits for the person to choose: continue locally or wait.
@@ -23,9 +25,16 @@ const kinds: Record<WaitKind, string> = { permission: "permission", question: "q
 /** What a session about to be started again by the host says in place of its terminal. */
 export const resumingText = "Flockdeck is starting this session again. It resumes its conversation.";
 
+/** Whether the host has marked the session as maybe stuck: working, yet quiet and idle for minutes. */
+export const mayBeStuck = (s: Pick<Session, "state" | "stuckSince">): boolean => s.state === "working" && !!s.stuckSince;
+
+/** What a session marked as maybe stuck says beside End and Restart. */
+export const stuckText = "Claude has written nothing, sent no events and used no CPU for several minutes. Restart resumes its conversation.";
+
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
   if (s.resuming) return "starting again";
+  if (mayBeStuck(s)) return "may be stuck";
   switch (s.state) {
     case "waiting": {
       const what = s.waitingFor === "permission" && s.tool ? s.tool : s.waitingFor ? kinds[s.waitingFor] : "";
@@ -93,8 +102,10 @@ export const pinnedFirst = <T extends Pick<Session, "pinned">>(list: readonly T[
 
 /** Waiting sessions, the one that has waited longest first, as the phone's
  * Needs you lists them. */
-export const waiting = (sessions: Session[]) =>
-  sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
+/** Waits for you: at a prompt, or limited and asking where to go on. As its dot and the Waiting group say. */
+const waits = (s: Pick<Session, "state">) => s.state === "waiting" || s.state === "limited";
+
+export const waiting = (sessions: Session[]) => sessions.filter(waits).sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
 /**
  * How many sessions wait for you: the one count the Sessions button, Next
@@ -102,7 +113,7 @@ export const waiting = (sessions: Session[]) =>
  * closed project counts, since opening it offers to reopen its folder.
  */
 export const waitingCount = (sessions: readonly Pick<Session, "state">[] | undefined): number =>
-  sessions?.filter((s) => s.state === "waiting").length ?? 0;
+  sessions?.filter(waits).length ?? 0;
 
 /** What a notice says of a waiting session. */
 export const waitingText = (s: Session) =>
@@ -305,7 +316,7 @@ export type StateFilter = "all" | "waiting" | "working" | "finished";
  * phone's list say, though its last process has exited.
  */
 export function filterOf(s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): Exclude<StateFilter, "all"> | undefined {
-  if (s.state === "waiting" || s.state === "limited") return "waiting";
+  if (waits(s)) return "waiting";
   if (s.state === "working" || s.state === "starting" || s.resuming) return "working";
   if (s.state === "finished" || s.state === "exited") return "finished";
   return undefined;

@@ -82,6 +82,11 @@ button.phone-change {
   background: var(--ed);
   font-size: var(--fs-2);
 }
+.phone-diff-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
 /* While its diff is read, a file's row stays at the top, to fold it from there. */
 div.phone-change {
   position: sticky;

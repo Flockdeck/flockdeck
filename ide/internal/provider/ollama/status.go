@@ -1,6 +1,13 @@
 package ollama
 
-import "errors"
+import (
+	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
+)
 
 // State is where a provider's server is in its life.
 type State string
@@ -57,6 +64,29 @@ func codeOf(err error) Code {
 		}
 	}
 	return ""
+}
+
+// explain is err as the UI says it: what went wrong, then what fixes it, for
+// the refusals the user can fix. Go's own errors, which name no fix here, are
+// said in plain words by hostapi.Plain.
+func explain(err error) string {
+	text := hostapi.Plain(err)
+	if r, n := utf8.DecodeRuneInString(text); n > 0 {
+		text = string(unicode.ToUpper(r)) + text[n:]
+	}
+	fix := ""
+	switch {
+	case errors.Is(err, ErrNotInstalled):
+		fix = "Get it from ollama.com, then try again."
+	case errors.Is(err, ErrNoGPUFit):
+		fix = "Lower the context length in Settings > Providers, or choose a smaller model."
+	case errors.Is(err, ErrLowMemory):
+		fix = "Close programs that use a lot of memory, then try again."
+	}
+	if fix == "" {
+		return text
+	}
+	return strings.TrimSuffix(text, ".") + ". " + fix
 }
 
 // Errors Prepare returns that the caller may act on.

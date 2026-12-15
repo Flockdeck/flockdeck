@@ -29,7 +29,7 @@ func pytestLaunch(c pycmd.Command, dir, at string, only []proto.TestPick, parts 
 	}
 	folder, err := newCoverDir()
 	if err != nil {
-		return launch{}, api.Errorf(proto.CodeUnavailable, "could not make a folder for the test report: %s", err.Error())
+		return launch{}, api.Errorf(proto.CodeUnavailable, "could not make a folder for the test report: %s", err)
 	}
 	report := filepath.Join(folder, pytestReport)
 	r := &pytestReader{files: fileNames{checkout: dir}, at: at, folder: folder, path: report}

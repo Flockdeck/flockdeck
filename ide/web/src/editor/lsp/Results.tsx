@@ -1,7 +1,7 @@
 // The dock's Find usages, Problems, TODO and Bookmarks views, and the status bar's language items.
 import { Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useStore } from "../../app/store.ts";
+import { useSelect, useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
 import { plural, visible } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
@@ -29,13 +29,12 @@ const placeNames = { definitions: ["definition", "Definitions"], implementations
 function useProblems() {
   const app = useApp();
   const { projectId = "", checkout } = useAppPick("projectId", "checkout");
-  const { problems, usages, hierarchy, servers } = useStore(app.desk.lsp.store);
+  const { problems, usages, hierarchy } = useStore(app.desk.lsp.store);
   const mine = Object.values(problems)
     .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
     .sort((a, b) => a.ref.path.localeCompare(b.ref.path));
   const count = mine.reduce((n, f) => n + f.list.filter((d) => d.severity <= 2).length, 0);
-  const broken = Object.values(servers).filter((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "failed");
-  return { count, usages, hierarchy, broken, counts: errorCounts(problems, projectId, checkout) };
+  return { count, usages, hierarchy };
 }
 
 export function ResultsDock() {
@@ -78,9 +77,21 @@ export function ResultsDock() {
   );
 }
 
+// The status bar is always on screen and diagnostics come with each edit, so
+// it is drawn again only when what it says changes.
+const sameJSON = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export function LanguageStatus() {
   const app = useApp();
-  const { counts, broken } = useProblems();
+  const { projectId = "", checkout } = useAppPick("projectId", "checkout");
+  const { counts, broken } = useSelect(
+    app.desk.lsp.store,
+    ({ problems, servers }) => ({
+      counts: errorCounts(problems, projectId, checkout),
+      broken: Object.values(servers).filter((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "failed"),
+    }),
+    sameJSON,
+  );
   return (
     <>
       {broken.map((s) => (

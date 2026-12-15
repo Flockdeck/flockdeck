@@ -424,3 +424,44 @@ func TestARemovedDeviceIsForgotten(t *testing.T) {
 		t.Fatalf("still kept for a removed device: sent %v, tested %v", s.sent, s.tested)
 	}
 }
+
+// A session marked as maybe stuck is pushed as one that waits, once, when the
+// mark has stood ten minutes; not when it is first marked, and not again
+// while it stays marked. A device that does not ask about waiting is not told.
+func TestASessionStuckTenMinutesIsPushed(t *testing.T) {
+	s, relay, _, now := service(proto.PushKinds{Waiting: true})
+	working := proto.Session{ID: "a", State: proto.StateWorking}
+	s.Observe("session.changed", working)
+	marked := working
+	marked.StuckSince = "2026-12-05T09:00:00Z"
+	s.Observe("session.changed", marked)
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("pushed when first marked: %d", relay.count())
+	}
+	long := marked
+	long.StuckLong = true
+	s.Observe("session.changed", long)
+	s.Wait()
+	*now = now.Add(2 * between)
+	s.Observe("session.changed", long)
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("sent %d, want 1", relay.count())
+	}
+	// Unmarked and marked long again, it is told again.
+	s.Observe("session.changed", working)
+	s.Observe("session.changed", long)
+	s.Wait()
+	if relay.count() != 2 {
+		t.Fatalf("after a second long mark, sent %d, want 2", relay.count())
+	}
+
+	s, relay, _, _ = service(proto.PushKinds{Finished: true})
+	s.Observe("session.changed", working)
+	s.Observe("session.changed", long)
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("told a device that does not ask about waiting: %d", relay.count())
+	}
+}

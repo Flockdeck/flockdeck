@@ -79,11 +79,20 @@ test("in a branch's diff each change is one Tab stop, and the keys go from chang
   const press = (key: string, mods: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean } = {}) =>
     settled(() => (window.document.activeElement as unknown as HTMLElement).dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, ...mods }) as unknown as Event));
   const focused = () => window.document.activeElement as unknown as HTMLElement;
+  // Each move says where it landed, and at either end that there is no more.
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => announcer.unmount());
+  const said = (text: string) => until(() => announcer.root.textContent === text);
   numbers[0]!.focus();
   await press("F7", { ctrlKey: true });
   assert.equal(focused(), numbers[3], "next change, in the same file");
+  await said("Change 2 of 3, in a.go.");
   await press("F7", { ctrlKey: true });
   assert.equal(focused(), numbers[5], "next change, in the next file shown");
+  await said("Change 3 of 3, in b.go.");
+  await press("F7", { ctrlKey: true });
+  await said("This is the last change.");
   await press("F7", { ctrlKey: true, shiftKey: true });
   assert.equal(focused(), numbers[3]);
   await press("ArrowDown");
@@ -95,6 +104,7 @@ test("in a branch's diff each change is one Tab stop, and the keys go from chang
   assert.match(focused().textContent!, /^package-lock\.json/, "next file, a generated one too");
   await press("ArrowDown", { altKey: true });
   assert.match(focused().textContent!, /^b\.go/);
+  await said("File 3 of 3: b.go.");
   await press("ArrowUp", { altKey: true });
   await press("ArrowUp", { altKey: true });
   assert.match(focused().textContent!, /^a\.go/);
@@ -542,4 +552,19 @@ test("the branch summary's files open the review diff at that file", { timeout: 
   t.after(() => diff.unmount());
   await until(() => (diff.root.ownerDocument.activeElement as HTMLElement | null)?.dataset?.reviewFile === "y");
   assert.equal(app.state.focusReviewFile, undefined, "once");
+});
+
+test("each hunk of a review diff offers its own Undo, named by its lines", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/x b/x\nindex aaaa..bbbb 100644\n@@ -1 +1 @@\n-a\n+b\n@@ -10 +10 @@\n-c\n+d\n@@ -20,0 +21 @@\n+e\n" };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(() => view.unmount());
+  const undos = () => [...view.root.querySelectorAll("button")].filter((b) => b.textContent === "Undo this change...").map((b) => b.getAttribute("aria-label"));
+  await until(() => undos().length === 3);
+  assert.deepEqual(undos(), ["Undo this change to x, line 1...", "Undo this change to x, line 10...", "Undo this change to x, line 21..."]);
 });

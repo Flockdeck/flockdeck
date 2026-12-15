@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,14 +66,15 @@ func (f *fakeGo) Start(dir, name string, args, env []string) (Proc, error) {
 }
 
 type fakeProc struct {
-	out  *io.PipeReader
-	in   *io.PipeWriter
-	once sync.Once
+	out     *io.PipeReader
+	in      *io.PipeWriter
+	once    sync.Once
+	stopped atomic.Bool
 }
 
 func (p *fakeProc) Output() io.Reader { return p.out }
 func (p *fakeProc) Wait() int         { return 1 }
-func (p *fakeProc) Stop()             { p.once.Do(func() { p.in.Close() }) }
+func (p *fakeProc) Stop()             { p.stopped.Store(true); p.once.Do(func() { p.in.Close() }) }
 
 type fixture struct {
 	r      *Runner
@@ -298,5 +300,52 @@ func TestBad(t *testing.T) {
 	out, _ := r.Output(proto.TestOutputParams{Run: end.Run, Node: sub.ID})
 	if sub.State != proto.TestFailed || !strings.Contains(out.Text, "a_test.go:8: broken") || tree.Dirs["example.com/m/a"] != "a" {
 		t.Errorf("sub %+v, output %q, dirs %v", sub, out.Text, tree.Dirs)
+	}
+}
+
+// slowGo starts a hanging fake go test slowly, as a real start takes a moment,
+// and keeps every process it started.
+type slowGo struct {
+	fakeGo
+	mu    sync.Mutex
+	procs []*fakeProc
+}
+
+func (s *slowGo) Start(dir, name string, args, env []string) (Proc, error) {
+	time.Sleep(20 * time.Millisecond)
+	p, err := s.fakeGo.Start(dir, name, args, env)
+	s.mu.Lock()
+	s.procs = append(s.procs, p.(*fakeProc))
+	s.mu.Unlock()
+	return p, err
+}
+
+// Runs started together, as a rerun on save beside a click, leave one run
+// going: each new start ends the one before. Starting both at once left the
+// first's tests running where Stop could not reach them.
+func TestRunsStartedTogetherLeaveOneRunning(t *testing.T) {
+	g := &slowGo{fakeGo: fakeGo{stream: stream, hang: true}}
+	f := newFixture(t, g)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := f.r.Start(context.Background(), proto.TestStartParams{ID: "r1", Command: "go test -v ./... -run Old -args -flag"}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	running := 0
+	for _, p := range g.procs {
+		if !p.stopped.Load() {
+			running++
+		}
+	}
+	if len(g.procs) != 4 || running != 1 {
+		t.Fatalf("%d of %d runs still running, want 1", running, len(g.procs))
 	}
 }

@@ -539,6 +539,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
+	go sessions.WatchStuck(ctx)
 	// Old uploads go once a window has had time to read its first screen,
 	// whose git runs the sweep's would slow, and stop with the host.
 	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))

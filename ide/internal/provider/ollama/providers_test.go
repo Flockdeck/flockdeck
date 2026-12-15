@@ -3,8 +3,11 @@ package ollama
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -127,7 +130,22 @@ func TestOllamaNotInstalledSaysSo(t *testing.T) {
 	r.opts.Program = func() (string, error) { return "", ErrNotInstalled }
 	a := newAdapter(r)
 	_, err := a.Prepare(context.Background(), a.p)
-	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this computer") {
+	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this computer. Get it from ollama.com") {
 		t.Errorf("Prepare = %v", err)
+	}
+}
+
+// A server that cannot be made ready for a reason of Go's own, such as a
+// connection refused, is said in plain words, not Go's text and the URL.
+func TestARefusalOfGosOwnIsSaidPlainly(t *testing.T) {
+	err := &url.Error{Op: "Get", URL: "http://127.0.0.1:11434/api/tags", Err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}}
+	var pe *proto.Error
+	if !errors.As(refusal(provider.Provider{Model: "qwen"}, err), &pe) {
+		t.Fatal("not a coded error")
+	}
+	got := pe.Message
+	want := "127.0.0.1:11434 refused the connection. Check that it is running and the address is right, then try again."
+	if got != want {
+		t.Errorf("refusal = %q, want %q", got, want)
 	}
 }

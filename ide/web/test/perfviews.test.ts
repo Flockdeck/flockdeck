@@ -17,7 +17,7 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
-import { ResultsDock } from "../src/editor/lsp/Results.tsx";
+import { LanguageStatus, ResultsDock } from "../src/editor/lsp/Results.tsx";
 import { DebugDock } from "../src/debug/DebugDock.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { Shell } from "../src/app/Shell.tsx";
@@ -77,6 +77,35 @@ test("diagnostics for one file redraw that file of 1000 problems, not the list",
   // Something else in the language store, such as a server starting, redraws none.
   const other = await measure("10 changes to the servers", 10, (i) => app.desk.lsp.store.set({ servers: { [`s${i}`]: {} as never } }));
   assert.equal(other.by.get("ProblemsView") ?? 0, 0);
+});
+
+test("another file's diagnostics draw neither the open file's editor nor the status bar, unless its count changes", { timeout: 60000 }, async (t) => {
+  const { host, p, app } = await desk(t, { "a.ts": "a\n", "b.ts": "b\n" });
+  const view = await mount(h(App.Provider, { value: app }, [h(FileTab, { tab: { kind: "file", path: "a.ts", checkout: "" } }), h(LanguageStatus, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-editor"));
+  const tell = (n: number) => host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path: "b.ts", diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, message: `wrong ${n}` }] });
+  const drawn = await measureAsync("10 diagnostics for another file", async () => {
+    for (let i = 0; i < 10; i++) {
+      tell(i);
+      await settled();
+    }
+  });
+  assert.equal(drawn.get("FileTab") ?? 0, 0, "the open file's tab");
+  assert.equal(drawn.get("CodeEditor") ?? 0, 0, "its editor");
+  assert.equal(drawn.get("LanguageStatus"), 1, "the status bar, once, as the count goes from none to one error");
+});
+
+test("a burst of diagnostics for 1000 files reaches the views as one change, with each file's latest", { timeout: 60000 }, async (t) => {
+  const { host, p, app } = await desk(t);
+  let changes = 0;
+  t.after(app.desk.lsp.store.subscribe(() => changes++));
+  const tell = (f: number, message: string) => host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path: `f${f}.ts`, diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, message }] });
+  for (let f = 0; f < 1000; f++) tell(f, "first");
+  tell(0, "second");
+  await until(() => Object.keys(app.desk.lsp.store.get().problems).length === 1000);
+  assert.equal(changes, 1);
+  assert.equal(app.desk.lsp.store.get().problems[fileKey({ projectId: p.id, checkout: "", path: "f0.ts" })]!.list[0]!.message, "second");
 });
 
 test("typing in a 20,000-line file with coverage shown keeps its marks and redraws none of them", { timeout: 60000 }, async (t) => {
@@ -203,13 +232,17 @@ test("a session's state changing redraws its own row of 40, and not the stripe, 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const list = Array.from({ length: 40 }, (_, i) => host.addSession(p.id, `s${i}`, { state: "idle" }));
+  // The first git reads answer late, as on a loaded machine: what they draw
+  // is drawn before the counting starts.
+  for (const m of ["vcs.status", "vcs.repos"]) host.took.set(m, 300);
   const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
   t.after(() => view.unmount());
   app.showTool("sessions", false);
-  await until(() => view.root.querySelectorAll(".session-row").length === 40);
+  await until(() => view.root.querySelectorAll(".session-row").length === 40 && app.state.status !== undefined && app.state.repos !== undefined);
+  await settled();
   const flip = async (n: number) => {
     for (let i = 0; i < n; i++) {
       host.setSession(list[i]!.id, { state: i % 2 ? "idle" : "working" });

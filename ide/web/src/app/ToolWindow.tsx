@@ -13,6 +13,7 @@ import { toggleDockWithFocus } from "./dockfocus.ts";
 import { useSelect } from "./store.ts";
 import { waitingCount } from "../sessions/model.ts";
 import { stripeSpot, type PaneId, type StripeGroup, type StripeSide } from "../dock/model.ts";
+import { panesOf } from "../desk/panes.ts";
 
 interface Entry {
   pane: PaneId;
@@ -31,7 +32,9 @@ const anyTime = new Set<PaneId>(["settings", "terminal"]);
 
 export function Stripe({ side }: { side: StripeSide }) {
   const app = useApp();
-  const { dockView, panes } = useAppPick("panes", "dockView", "layout");
+  const picked = useAppPick("panes", "dockView", "layout");
+  const { dockView } = picked;
+  const panes = panesOf(picked);
   const on = (p: PaneId) => app.paneShown(p);
   // The count, not the sessions: most session events leave it as it was.
   const count = useSelect(app.store, (s) => waitingCount(s.sessions));

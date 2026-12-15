@@ -19,7 +19,8 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { changedSinceViewed, isViewed, readViewed, setViewed, viewedKey, viewedText } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
-import { diffMove, focusAgainst, stepFrom } from "./keys.ts";
+import { diffMove, focusAgainst, placeText, stepFrom } from "./keys.ts";
+import { announce } from "../app/announce.tsx";
 import { isMac } from "../app/ctx.ts";
 import { shortId } from "../gitlog/model.ts";
 import "./review.css";
@@ -169,6 +170,17 @@ function ReviewFileView(p: {
   const { file: rf, lines: f } = p;
   const commenting = !!p.undo;
   const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
+  // The hunk that starts at each line, by the gaps before it: counted once,
+  // not again at each hunk, which was slow on a diff of thousands of lines.
+  const hunkAt = useMemo(() => {
+    const at = new Map<number, number>();
+    let gaps = 0;
+    f?.lines.forEach((l, i) => {
+      if (!l) gaps++;
+      else if (i === 0 || f.lines[i - 1] === null) at.set(i, gaps);
+    });
+    return at;
+  }, [f]);
   return (
     <section>
       <div class="diff-hunk diff-file-head" tabIndex={-1} data-review-file={rf.path}>
@@ -200,7 +212,8 @@ function ReviewFileView(p: {
         f.lines.map((l, i) => {
           if (!l) return <div class="branch-gap" key={i} />;
           // A hunk starts here: the line after a gap, or the first.
-          const hunk = i === 0 || f.lines[i - 1] === null ? hunks[f.lines.slice(0, i).filter((x) => x === null).length] : undefined;
+          const n = hunkAt.get(i);
+          const hunk = n === undefined ? undefined : hunks[n];
           const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
           return (
             <Fragment key={i}>
@@ -248,6 +261,8 @@ function moveInDiff(e: KeyboardEvent) {
   }
   const targets = [...rows.querySelectorAll<HTMLElement>(move.to === "change" ? ".branch-line[data-hunk]" : ".diff-file-head")];
   const to = stepFrom(targets, focusAgainst, move.step);
+  const at = to ? targets.indexOf(to) + 1 : move.step === 1 ? targets.length + 1 : 0;
+  announce(placeText(move.to, at, targets.length, visible(to?.closest("section")?.querySelector("[data-review-file]")?.getAttribute("data-review-file") ?? "")));
   if (move.to === "change") focusLine(to);
   else if (to) {
     to.focus();

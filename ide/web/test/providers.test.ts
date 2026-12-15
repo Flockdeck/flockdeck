@@ -186,6 +186,16 @@ test("a local model is downloaded only on a click, and the page follows the down
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Downloading..."));
   await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 8 * 2 ** 30 }));
   await until(() => view.root.textContent!.includes("Downloading the model: 2.0 GB of 8.0 GB"));
+  // A screen reader hears that it downloads, not every percent of it.
+  const region = view.root.querySelector(".provider-status [role=status]")!;
+  assert.equal(region.textContent, "Downloading the model");
+  await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 3 * 2 ** 30, total: 8 * 2 ** 30 }));
+  await until(() => view.root.textContent!.includes("3.0 GB of 8.0 GB"));
+  assert.equal(view.root.querySelector(".provider-status [role=status]"), region);
+  assert.equal(region.textContent, "Downloading the model");
+  // A download that fails leaves Download model the next step, as before it.
+  await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "pull_failed", reason: "The download of qwen3:30b failed: disk full." }));
+  await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
   await settled(() => host.setProviderStatus({ id: "loc", state: "ready", vram: 18 * 2 ** 30, warning: "The Ollama app has llama3 loaded as well." }));
   await until(() => view.root.textContent!.includes("Ready, using 18.0 GB of GPU memory"));
   assert.ok(view.root.textContent!.includes("The Ollama app has llama3 loaded as well."));
@@ -249,4 +259,18 @@ test("every view shows the one provider list, read once, and a change made in an
   await until(() => [...view.root.querySelectorAll(".names")].every((n) => n.textContent === "Anthropic, Local"));
   await until(() => view.root.textContent!.includes("http://127.0.0.1:8080"));
   assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
+});
+
+test("the Ollama form says the model is a name from Ollama's library to download once saved, and that context costs GPU memory", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await type(field<HTMLSelectElement>(view.root, "Add"), "ollama");
+  await settled(() => button(view.root, "Add provider...").click());
+  await until(() => !!document.querySelector("dialog, .dialog"));
+  const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
+  assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
+  assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
 });

@@ -22,22 +22,19 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { mayMoveGit, nextSession, nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests, type AnswerExtra } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
-import { Shells } from "../term/shells.ts";
 import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
-import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/state.ts";
-import { paneOfTab, paneTab } from "../dock/tabs.ts";
+import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, unsplit, unsplitAll, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, versionName, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { dropClipboard } from "../compare/clipboards.ts";
-import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
+import { memoryStorage, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
@@ -53,8 +50,6 @@ export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | 
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
 /** A view of the panes that were at the bottom: the Problems pane's views, and the panes of their own. */
 export type DockView = ResultsView | Extract<PaneId, "terminal" | "debug" | "tests">;
-
-const panesKey = "flockdeck.panes";
 
 export interface Toast {
   title: string;
@@ -89,9 +84,6 @@ export type DialogSpec =
   | { kind: "breakpoint"; path: string; line: number }
   | { kind: "newScratch" }
   | { kind: "help" };
-
-/** How many closed tabs Reopen closed tab keeps. */
-const closedKept = 10;
 
 export interface Cursor {
   line: number;
@@ -131,8 +123,8 @@ export interface State {
   statusError: string | undefined;
   layout: Layout;
   width: Width;
-  /** Where each pane lives and which show, saved on this device. */
-  panes: Panes;
+  /** Where each pane lives and which show, saved on this device: read by the desk as it is attached. */
+  panes: Panes | undefined;
   /** The checkout the Review tool window is about. */
   reviewCheckout: string;
   /** What the Problems pane shows. */
@@ -218,24 +210,6 @@ export interface State {
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
-const layoutKey = (id: string) => "flockdeck.layout." + id;
-
-/**
- * The panes as this device left them. Before panes could move, the sizes
- * were saved alone and Files showed on start. A narrow window starts with
- * none showing, since they would cover the editor.
- */
-function loadPanes(storage: Storage, small: boolean): Panes {
-  const saved = storage.getItem(panesKey);
-  if (saved !== null) {
-    const ps = parsePanes(saved);
-    return small ? { ...ps, shown: [] } : ps;
-  }
-  const sizes = (parseJSON(storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
-  const ps = defaultPanes(small ? [] : sizes.dockOpen ? ["files", "terminal"] : ["files"]);
-  return setSize(setSize(ps, "left", sizes.toolWidth), "bottom", sizes.dockHeight);
-}
-
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
@@ -262,7 +236,6 @@ export class Controller {
   readonly #git: Git;
   readonly #requests: Requests;
   readonly #settings: HostSettings;
-  readonly #shells: Shells;
   readonly forecast: Forecast;
   #desk: Desk | undefined;
   /** Whether the window has read what it reads once connected, and has opened a project, for a desk attached later to catch up. */
@@ -287,7 +260,7 @@ export class Controller {
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "", repos: undefined, repo: "", changesRepo: undefined, repoStatus: {}, collapsedRepos: new Set(),
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
-      panes: loadPanes(storage, isSmall(width)),
+      panes: undefined,
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
@@ -321,10 +294,9 @@ export class Controller {
         if (this.grouped() && repo === this.#currentRepo()) this.store.set({ status, statusError: undefined });
       },
     });
-    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.#closeIfOpen(id), open: (tab) => this.open(tab) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, gitCheckout: () => this.gitCheckout(), closeTab: (id) => this.closeIfOpen(id), open: (tab) => this.open(tab) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
-    this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
     this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine, repos: () => this.#repoPaths() });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -403,11 +375,13 @@ export class Controller {
       here: () => this.here(),
       activeTab: () => this.activeTab(),
       project: () => this.project,
-      show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))),
       open: (tab) => this.open(tab),
       showDock: (view) => this.showDock(view),
       dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
       replaceProject: (p) => this.replaceProject(p),
+      fileRef: (tab) => this.fileRef(tab),
+      tabClosed: (tab) => this.#tabClosed(tab),
+      dropTerminal: (id) => this.#dropTerminal(id),
     });
     this.#desk = desk;
     desk.enter(this.state.projectId);
@@ -622,7 +596,7 @@ export class Controller {
 
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
-    for (const kind of ["session", "sessionInfo", "branchSummary"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+    this.#desk?.tabs.sessionGone(id);
     // A notice about it would open a session that is no longer there.
     if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
@@ -738,16 +712,11 @@ export class Controller {
   }
 
   #enter(id: string | undefined): Promise<void> {
-    const saved = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
-    // A pane moved out of the editor since is not a tab there any more.
-    const moved = paneIds.filter((p) => this.state.panes.place[p].at !== "editor").map((p) => tabId(paneTab(p)));
-    const layout = moved.reduce(closeTab, saved);
+    const layout = this.#desk?.tabs.load(id) ?? emptyLayout();
     // First, so the files of the new layout count for its own project.
     this.#desk?.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.repoReads.forget();
-    // Closed tabs were the other project's.
-    this.#closed = [];
     this.store.set({ projectId: id, checkout: "", repos: undefined, repo: "", changesRepo: undefined, collapsedRepos: new Set(), reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
     return this.#watchProject();
@@ -783,7 +752,6 @@ export class Controller {
           void this.forecast.load(projectId);
           return this.refreshStatus();
         }),
-      this.#shells.load(projectId ?? ""),
       this.#desk?.watch(),
       projectId &&
         !this.watchOnly &&
@@ -1024,8 +992,9 @@ export class Controller {
     if (n > 0) this.say(`${what === "fetch" ? "Fetched" : what === "pull" ? "Pulled" : "Pushed"} ${plural(n, "repository", "repositories")}.`);
   }
 
-  #closeIfOpen(id: string): void {
-    if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
+  /** Closes a tab of the editor if it is open, without asking about unsaved text. A phone has none. */
+  closeIfOpen(id: string): void {
+    this.#desk?.tabs.closeIfOpen(id);
   }
 
   // A compare tab goes once there is nothing left to choose.
@@ -1036,7 +1005,7 @@ export class Controller {
       before = this.buffers.store.get().all;
       for (const [key, b] of Object.entries(was)) {
         if (!b.disk || before[key]?.disk || b.ref.projectId !== this.state.projectId) continue;
-        this.#closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
+        this.closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
       }
     });
   }
@@ -1076,8 +1045,7 @@ export class Controller {
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });
-    // Settings in the editor uses the full width, so close the default Files pane.
-    if (this.state.panes.place.settings.at === "editor") this.#setPanes(hide(this.state.panes, "files"));
+    this.#desk?.panes.settingsOpened();
   }
 
   /* Git */
@@ -1149,9 +1117,7 @@ export class Controller {
   /* Layout */
 
   setLayout(layout: Layout): void {
-    this.store.set({ layout, cursor: undefined });
-    const id = this.state.projectId;
-    if (id) this.storage.setItem(layoutKey(id), JSON.stringify(layout));
+    this.desk.tabs.set(layout);
   }
 
   /**
@@ -1188,12 +1154,10 @@ export class Controller {
   }
 
   open(tab: Tab): void {
-    this.#closed = this.#closed.filter((t) => tabId(t) !== tabId(tab));
     // Its pane, wherever it is, shows the search it was opened with.
     if (tab.kind === "replace") this.store.set({ replaceSearch: tab });
     // Settings, Worktrees, Run configurations and Replace in files moved out of the editor open where they are.
-    const pane = paneOfTab(tab);
-    if (pane && this.state.panes.place[pane].at !== "editor") return this.showPane(pane);
+    if (this.#desk && !this.#desk.panes.opensInEditor(tab)) return;
     tab = this.gitTab(tab);
     if (tab.kind === "file") {
       // A file of a repository's own folder is the file of the project folder that Files shows.
@@ -1201,9 +1165,11 @@ export class Controller {
       if (tab.checkout === "") this.#followRepo(tab.path);
       this.#desk?.opening(tab);
     }
-    this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
-    // In a narrow window the side panes cover the editor.
-    if (this.state.width === "narrow") this.#setPanes(hideArea(hideArea(this.state.panes, "left"), "right"));
+    // A phone has no tabs: a file shows on its file screen, and the rest of
+    // what it opens it shows itself.
+    if (!this.#desk) return void (tab.kind === "file" && this.onOpenFile?.(tab));
+    this.#desk.tabs.open(tab);
+    this.#desk.panes.opened();
   }
 
   /**
@@ -1267,8 +1233,7 @@ export class Controller {
 
   /** A file tab's cursor is at the place it was opened at. */
   landed(tab: Tab): void {
-    const layout = landTab(this.state.layout, tabId(tab));
-    if (layout !== this.state.layout) this.setLayout(layout);
+    this.#desk?.tabs.landed(tab);
   }
 
   /** Opens a session from a notice: the phone's way when it is on screen, else the desk's. */
@@ -1318,26 +1283,19 @@ export class Controller {
     });
   }
 
+  /* Tabs, the desk's: a phone has none. */
+
   focus(group: number, index?: number): void {
-    const l = this.state.layout;
-    const at = index ?? l.groups[group]!.active;
-    if (l.focused === group && l.groups[group]!.active === at) return;
-    this.setLayout(focusTab(l, group, at));
+    this.desk.tabs.focus(group, index);
   }
 
   split(id: string): void {
-    this.setLayout(splitRight(this.state.layout, id));
+    this.desk.tabs.split(id);
   }
 
   /** Split right on the tab on screen, or says why it cannot. */
   splitFocused(): void {
-    const l = this.state.layout;
-    const g = l.groups[l.focused];
-    const tab = g && activeTab(g);
-    if (!g || !tab) return;
-    if (l.groups.length >= groupsAllowed(this.state.width)) return this.say(l.groups.length > 1 ? "The window has no room for another group." : "The window is too narrow to split.");
-    if (g.tabs.length < 2) return this.say("Split right needs another tab in the group, to leave behind.");
-    this.split(tabId(tab));
+    this.desk.tabs.splitFocused();
   }
 
   fileRef(tab: { path: string; checkout: string }): FileRef {
@@ -1351,21 +1309,12 @@ export class Controller {
 
   /** Closes tabs, asking once about those that hold unsaved text and closing the rest at once. */
   closeTabs(ids: readonly string[]): void {
-    const asks: { id: string; key: string }[] = [];
-    for (const id of ids) {
-      const held = this.#tabHeld(id);
-      const b = held && this.buffers.get(held);
-      if (b && isDirty(b)) asks.push({ id, key: held! });
-      else this.#shut(id);
-    }
-    if (asks.length) this.store.set({ dialog: { kind: "unsaved", keys: asks.map((a) => a.key), then: () => asks.forEach((a) => this.#shut(a.id)) } });
+    this.#desk?.tabs.close(ids);
   }
 
   /** Whether a tab holds text not yet saved. */
   unsaved(tab: Tab): boolean {
-    const held = this.#heldOnlyBy(tab);
-    const b = held && this.buffers.get(held);
-    return !!b && isDirty(b);
+    return this.#desk?.tabs.unsaved(tab) ?? false;
   }
 
   /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
@@ -1388,67 +1337,31 @@ export class Controller {
   }
 
   pinTab(id: string, on: boolean): void {
-    this.setLayout(pinTab(this.state.layout, id, on));
+    this.desk.tabs.pin(id, on);
   }
 
   /** Puts the tabs of a group into the group beside it, or with all, every group's into one. */
   unsplit(group: number | "all"): void {
-    this.setLayout(group === "all" ? unsplitAll(this.state.layout) : unsplit(this.state.layout, group));
-  }
-
-  #tabHeld(id: string): string | undefined {
-    const at = find(this.state.layout, id);
-    return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
+    this.desk.tabs.unsplit(group);
   }
 
   /** The tabs closed last in this project, newest first, that Reopen closed tab brings back. */
-  #closed: Tab[] = [];
-
   closedTabs(): readonly Tab[] {
-    return this.#closed;
+    return this.desk.tabs.closed();
   }
 
   /** Opens a closed tab again, the one closed last unless told which. */
-  reopenClosed(tab: Tab | undefined = this.#closed[0]): void {
-    if (!tab) return this.say("No closed tab to reopen.");
-    this.open(tab);
+  reopenClosed(tab?: Tab): void {
+    this.desk.tabs.reopenClosed(tab);
   }
 
-  #shut(id: string): void {
-    const at = find(this.state.layout, id);
-    if (!at) return;
-    const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
-    // The sign-in tab goes with its terminal, which closes with it.
-    if (tab.kind !== "signin") this.#closed = [tab, ...this.#closed.filter((t) => tabId(t) !== id)].slice(0, closedKept);
-    const held = this.#heldOnlyBy(tab);
-    if (held) this.buffers.forget(held);
-    dropClipboard(id);
+  // The sign-in tab goes with its terminal, which closes with it.
+  #tabClosed(tab: Tab): void {
     const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
-    if (signinTerm) {
-      this.store.set({ signinTerm: undefined });
-      this.#dropTerminal(signinTerm);
-      void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
-    }
-    this.setLayout(closeTab(this.state.layout, id));
-  }
-
-  /**
-   * The buffer of the file tab holds, if no other tab holds it too. The text
-   * of a file, saved or not, is let go with the last tab that shows it.
-   */
-  #heldOnlyBy(tab: Tab): string | undefined {
-    const file = heldFile(tab);
-    if (!file) return undefined;
-    const key = fileKey(this.fileRef(file));
-    const id = tabId(tab);
-    const others = this.state.layout.groups.some((g) => g.tabs.some((t) => tabId(t) !== id && heldFile(t) && fileKey(this.fileRef(heldFile(t)!)) === key));
-    return others ? undefined : key;
-  }
-
-  // The text of a file whose path is gone is let go with every tab of it.
-  #forgetFile(tab: Tab): void {
-    const file = heldFile(tab);
-    if (file) this.buffers.forget(fileKey(this.fileRef(file)));
+    if (!signinTerm) return;
+    this.store.set({ signinTerm: undefined });
+    this.#dropTerminal(signinTerm);
+    void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
   }
 
   activeTab(): Tab | undefined {
@@ -1514,40 +1427,7 @@ export class Controller {
    * is the caller's to ask about first.
    */
   pathMoved(checkout: string, path: string, to?: string): void {
-    let layout = this.state.layout;
-    const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
-    for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      // What a commit changed stays as it was.
-      // A comparison of what moved has nothing left to compare.
-      if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
-        dropClipboard(tabId(t));
-        if (t.kind === "compareFiles" && within(t.path, path)) this.#forgetFile(t);
-        // The left file is still there, and its unsaved text stays in reach in its own tab.
-        const b = t.kind === "compareFiles" && !within(t.path, path) ? this.buffers.get(fileKey(this.fileRef(t))) : undefined;
-        const own: Tab = { kind: "file", path: t.path, checkout };
-        if (b && isDirty(b) && !open.has(tabId(own))) {
-          const id = tabId(t);
-          layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? own : x)) })) };
-          open.add(tabId(own));
-        } else layout = closeTab(layout, tabId(t));
-        continue;
-      }
-      const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
-      if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
-      const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
-      // A renamed file keeps its place among the tabs, unless it is open there
-      // already, and its editor's caret and undo go with it.
-      if (renamed && !open.has(tabId(renamed))) {
-        this.buffers.moved(fileKey(this.fileRef(t)), fileKey(this.fileRef(renamed)));
-        const id = tabId(t);
-        layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
-        open.add(tabId(renamed));
-      } else {
-        this.#forgetFile(t);
-        layout = closeTab(layout, tabId(t));
-      }
-    }
-    this.setLayout(layout);
+    this.#desk?.tabs.pathMoved(checkout, path, to);
     // Files read for edits that no tab shows, such as a move's import edits.
     for (const b of Object.values(this.buffers.store.get().all)) {
       if (b.ref.projectId === this.state.projectId && b.ref.checkout === checkout && within(b.ref.path, path)) this.buffers.forget(fileKey(b.ref));
@@ -1566,13 +1446,7 @@ export class Controller {
   /** A worktree's folder was removed: nothing stays open on it. */
   checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
     forgetViewed(this.storage, projectId, path);
-    let layout = this.state.layout;
-    for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      if (!("checkout" in t) || t.checkout !== path) continue;
-      this.#forgetFile(t);
-      layout = closeTab(layout, tabId(t));
-    }
-    this.setLayout(layout);
+    this.#desk?.tabs.checkoutRemoved(path);
     if (this.state.checkout === path) this.setCheckout("");
     if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
   }
@@ -1591,8 +1465,10 @@ export class Controller {
   }
 
   async renameProject(id: string, name: string): Promise<void> {
-    await this.transport.call("projects.rename", { id, name });
-    this.store.set({ projects: (await this.transport.call("projects.list", {})).projects });
+    // Renamed once the host says so: the list read after it is for order
+    // alone, and if it fails the next change reads it again.
+    this.replaceProject(await this.transport.call("projects.rename", { id, name }));
+    await this.transport.call("projects.list", {}).then(({ projects }) => this.store.set({ projects }), () => undefined);
   }
 
   async closeProject(id: string): Promise<void> {
@@ -1678,13 +1554,7 @@ export class Controller {
   /** The review of checkout: its diff, focused at file if given, with Confirm merge beside it and the Review tool window. */
   showReview(checkout: string, file?: string): void {
     this.store.set({ reviewCheckout: checkout, focusReview: checkout, focusReviewFile: file });
-    const merge: Tab = { kind: "merge", checkout };
-    if (!find(this.state.layout, tabId(merge))) {
-      this.open(merge);
-      this.open({ kind: "review", checkout });
-      // Beside the diff, where there is room for another group.
-      if (this.state.layout.groups.length < groupsAllowed(this.state.width)) this.split(tabId(merge));
-    }
+    this.#desk?.tabs.openReview(checkout, (tab) => this.open(tab));
     // The tool window first: one moved into the editor is a tab, which would
     // otherwise be the one in front.
     this.showTool("review", false);
@@ -1700,67 +1570,54 @@ export class Controller {
     const width = widthClass(px);
     if (width === this.state.width) return;
     this.store.set({ width });
-    // A window made narrow closes its panes, which would cover the editor.
-    if (isSmall(width)) this.#setPanes({ ...this.state.panes, shown: [] });
+    if (isSmall(width)) this.#desk?.panes.narrowed();
   }
 
-  /* Panes */
-
-  #setPanes(panes: Panes): void {
-    if (panes === this.state.panes) return;
-    this.store.set({ panes });
-    this.storage.setItem(panesKey, serialPanes(panes));
-  }
+  /* Panes, the desk's: a phone has none. */
 
   /** Whether a pane is in sight: showing in its area or floating, or a tab of the editor. */
   paneShown(p: PaneId): boolean {
-    return this.state.panes.place[p].at === "editor" ? !!find(this.state.layout, tabId(paneTab(p))) : isShown(this.state.panes, p);
+    return this.#desk?.panes.shown(p) ?? false;
   }
 
   /** Shows a pane where it lives: in its dock area, floating, or as a tab of the editor. */
   showPane(p: PaneId): void {
-    if (this.state.panes.place[p].at === "editor") this.open(paneTab(p));
-    else this.#setPanes(show(this.state.panes, p));
+    this.#desk?.panes.show(p);
   }
 
   hidePane(p: PaneId): void {
-    if (this.state.panes.place[p].at === "editor") this.#closeIfOpen(tabId(paneTab(p)));
-    else this.#setPanes(hide(this.state.panes, p));
+    this.#desk?.panes.hide(p);
   }
 
   togglePane(p: PaneId): void {
-    if (this.paneShown(p)) this.hidePane(p);
-    else this.showPane(p);
+    this.#desk?.panes.toggle(p);
   }
 
   /** Hides the panes of a dock area. */
   hideArea(area: Area): void {
-    this.#setPanes(hideArea(this.state.panes, area));
+    this.desk.panes.hideArea(area);
   }
 
   /** Moves a pane to a place and shows it there. Into the editor it becomes a tab; out of it, its tab closes. */
   movePane(p: PaneId, place: PanePlace): void {
-    if (this.state.panes.place[p].at === "editor") this.#closeIfOpen(tabId(paneTab(p)));
-    this.#setPanes(moveTo(this.state.panes, p, place));
-    if (place.at === "editor") this.open(paneTab(p));
+    this.desk.panes.move(p, place);
   }
 
   /** Puts every pane back where it started, with Files showing, and closes the tabs of panes moved into the editor. */
   resetLayout(): void {
-    for (const p of paneIds) if (paneTab(p).kind === "pane") this.#closeIfOpen(tabId(paneTab(p)));
-    this.#setPanes(defaultPanes(isSmall(this.state.width) ? [] : ["files"]));
+    this.desk.panes.reset();
   }
 
   setPaneSize(area: Area, px: number | undefined): void {
-    this.#setPanes(setSize(this.state.panes, area, px === undefined || area === "bottom" ? px : clamp(px, 200, 480)));
+    this.desk.panes.setSize(area, px);
   }
 
   setPaneRatio(area: Area, share: number): void {
-    this.#setPanes(setRatio(this.state.panes, area, share));
+    this.desk.panes.setRatio(area, share);
   }
 
   setPaneFloat(p: PaneId, r: Rect): void {
-    this.#setPanes(setFloat(this.state.panes, p, r));
+    this.desk.panes.setFloat(p, r);
   }
 
   /** Shows view: a view of the Problems pane, or the terminal, Debug or Tests. */
@@ -1786,18 +1643,18 @@ export class Controller {
 
   /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
   openShell(): Promise<string | undefined> {
-    return this.#shells.open();
+    return this.desk.shells.open();
   }
 
   /** Asks for a shell's new name, and gives it. */
   askRenameShell(id: string): void {
     const t = this.state.dockTerms.find((x) => x.id === id);
     if (!t || this.readOnly) return;
-    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.#shells.rename(id, name) } });
+    this.store.set({ dialog: { kind: "rename", title: `Rename ${t.title}`, value: t.title, run: (name) => this.desk.shells.rename(id, name) } });
   }
 
   closeShell(id: string): Promise<void> {
-    return this.#shells.close(id);
+    return this.desk.shells.close(id);
   }
 
   nextWaiting(step: 1 | -1): void {

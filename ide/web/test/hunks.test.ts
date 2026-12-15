@@ -11,7 +11,7 @@ import { changedKeys, hunkActions, pickRange, pickedByHunk, sideBySide, sidesOf 
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Change } from "../../proto/ts/proto.ts";
-import { button, mount, settled } from "./dom.ts";
+import { button, mount, settled, until } from "./dom.ts";
 
 const change = (index: string, worktree: string, more: Partial<Change> = {}): Change => ({ path: "a.txt", index, worktree, conflict: false, ...more });
 
@@ -155,16 +155,23 @@ test("in one file's diff, Ctrl+F7 goes from change to change and Alt+Down to the
   const press = (init: KeyboardEventInit) =>
     settled(() => (document.activeElement && view.root.contains(document.activeElement) ? document.activeElement : view.root.querySelector(".diff")!).dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
   const hunks = [...view.root.querySelectorAll(".diff-hunk")];
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const announcer = await mount(h(Announcer, {}));
+  t.after(() => announcer.unmount());
+  const said = (text: string) => until(() => announcer.root.textContent === text);
   await press({ key: "F7", ctrlKey: true });
   assert.equal(document.activeElement, hunks[0]);
+  await said("Change 1 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
   assert.equal(document.activeElement, hunks[1]);
+  await said("Change 2 of 2, in a.txt.");
   await press({ key: "F7", ctrlKey: true });
   assert.equal(app.state.toast?.text, "This is the last change.");
   await press({ key: "F7", ctrlKey: true, shiftKey: true });
   assert.equal(document.activeElement, hunks[0]);
 
   await press({ key: "ArrowDown", altKey: true });
+  await said("File 2 of 2: b.txt.");
   const diffs = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "diff").map((x) => x.kind === "diff" && x.path);
   assert.deepEqual(diffs, ["b.txt"], "the next file's diff takes this tab's place");
 });
@@ -203,4 +210,19 @@ test("after a hunk is staged, what was staged and what is left is said", { timeo
   await settled(() => stage[0]!.click());
   await settled();
   assert.equal(app.state.toast?.text, "Staged a hunk of a.txt. 2 hunks left to stage.");
+});
+
+test("a stage that fails is not said to be done when the diff later changes for another reason", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await diffTab(t, change(".", "M"));
+  host.failing.add("vcs.hunk");
+  const stage = [...view.root.querySelectorAll<HTMLButtonElement>(".diff-hunk button")].filter((b) => b.textContent === "Stage");
+  await settled(() => stage[0]!.click());
+  await settled();
+  assert.match(app.state.toast?.text ?? "", /busy/, "the failure is said");
+  // The file is written to elsewhere, and the diff is read again.
+  host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+c\n");
+  await app.refreshStatus();
+  await until(() => [...view.root.querySelectorAll(".diff-hunk button")].filter((b) => b.textContent === "Stage").length === 1);
+  await settled();
+  assert.doesNotMatch(app.state.toast?.text ?? "", /^Staged/);
 });

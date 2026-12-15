@@ -48,6 +48,10 @@ type session struct {
 	stops  int // counts stops and resumes, so a late stop does not win
 	ended  bool
 	exit   *int
+	// terminated is set when the adapter said the session is over, and
+	// stopping when the user or a new start ends it: without either, a
+	// connection that closes is an adapter that crashed.
+	terminated, stopping bool
 	// unplaced is, by path, the breakpoints the adapter did not take.
 	unplaced map[string][]proto.DebugUnplaced
 	// placedAs is, for each connection, the file and line of each
@@ -300,6 +304,9 @@ func (s *session) follow(p *proc) {
 			s.mu.Unlock()
 		case "terminated":
 			if p.n == 0 {
+				s.mu.Lock()
+				s.terminated = true
+				s.mu.Unlock()
 				go s.stop()
 			} else {
 				c.close(nil)
@@ -312,13 +319,17 @@ func (s *session) follow(p *proc) {
 	}
 	err := c.failure()
 	s.mu.Lock()
-	stopping := s.ended
+	over := s.ended || s.stopping
+	terminated := s.terminated
 	s.mu.Unlock()
-	if !stopping && errors.Is(err, errTooLarge) {
+	switch {
+	case !over && errors.Is(err, errTooLarge):
 		s.end(err)
-		return
+	case !over && !terminated:
+		s.end(errAdapterGone)
+	default:
+		s.end(nil)
 	}
-	s.end(nil)
 }
 
 // drop forgets a child session that has ended.
@@ -428,6 +439,7 @@ func (s *session) end(err error) {
 func (s *session) stop() {
 	s.mu.Lock()
 	p, ended := s.parent, s.ended
+	s.stopping = true
 	s.mu.Unlock()
 	if ended {
 		return
@@ -488,9 +500,9 @@ func (s *session) ask(ctx context.Context, p *proc, command string, args, body a
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
 	if err := p.c.call(ctx, command, args, body); errors.Is(err, errNoAnswer) {
-		return api.Errorf(proto.CodeUnavailable, "%s", err.Error())
+		return api.Errorf(proto.CodeUnavailable, "%s", err)
 	} else if err != nil {
-		return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
+		return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err)
 	}
 	return nil
 }
@@ -812,7 +824,7 @@ func (s *session) runTo(ctx context.Context, p proto.DebugRunToParams) error {
 		with := append(slices.Clone(bps), proto.DebugBreakpoint{Line: p.Line})
 		answers, err := s.place(ctx, on.c, path, with)
 		if err != nil {
-			return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err.Error())
+			return api.Errorf(proto.CodeUnavailable, "the debugger: %s", err)
 		}
 		if a := answers[len(answers)-1:]; len(a) == 0 || !a[0].Verified {
 			s.putBack(on, path)

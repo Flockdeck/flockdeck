@@ -37,6 +37,7 @@ import {
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { readFileSync } from "node:fs";
 import { mount, settled, until, window } from "./dom.ts";
+import { panesOf } from "../src/desk/panes.ts";
 
 test("a pane shows in its half of an area in place of the one there, and two halves split the area", () => {
   let ps = show(defaultPanes(), "files");
@@ -114,17 +115,17 @@ test("the controller moves panes in and out of the editor as tabs, and keeps the
   app.movePane("settings", { at: "bottom", half: 1 });
   app.hidePane("settings");
   app.openSettings();
-  assert.ok(isShown(app.state.panes, "settings"));
+  assert.ok(isShown(panesOf(app.state), "settings"));
   assert.equal(find(app.state.layout, "settings"), undefined);
 
   const again = deskController(createClient(new FakeHost().connect), storage);
   t.after(() => again.dispose());
-  assert.deepEqual(again.state.panes, app.state.panes, "a new window on this device has the same layout");
+  assert.deepEqual(again.state.panes, panesOf(app.state), "a new window on this device has the same layout");
 
   app.movePane("files", { at: "editor" });
   app.resetLayout();
-  assert.deepEqual(app.state.panes.place, homes);
-  assert.deepEqual(app.state.panes.shown, ["files"]);
+  assert.deepEqual(panesOf(app.state).place, homes);
+  assert.deepEqual(panesOf(app.state).shown, ["files"]);
   assert.equal(find(app.state.layout, tabId({ kind: "pane", pane: "files" })), undefined, "Reset layout closes the tabs of moved panes");
 });
 
@@ -132,8 +133,8 @@ test("before panes could move, the sizes and an open terminal were kept; they ca
   const storage = memoryStorage();
   storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth: 300, dockHeight: 240, dockOpen: true }));
   const app = deskController(createClient(new FakeHost().connect), storage);
-  assert.deepEqual(app.state.panes.size, { left: 300, bottom: 240 });
-  assert.deepEqual(app.state.panes.shown, ["files", "terminal"]);
+  assert.deepEqual(panesOf(app.state).size, { left: 300, bottom: 240 });
+  assert.deepEqual(panesOf(app.state).shown, ["files", "terminal"]);
   app.dispose();
 });
 
@@ -177,8 +178,8 @@ test("Search has a command for each move, and Reset layout", { timeout: 20000 },
   await until(() => !!view.root.querySelector(".command-row"));
   assert.match(view.root.querySelector(".command-row")!.textContent!, /Move Terminal to Bottom right/);
   await settled(() => input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
-  assert.deepEqual(app.state.panes.place.terminal, { at: "bottom", half: 1 });
-  assert.ok(isShown(app.state.panes, "terminal"));
+  assert.deepEqual(panesOf(app.state).place.terminal, { at: "bottom", half: 1 });
+  assert.ok(isShown(panesOf(app.state), "terminal"));
   assert.ok((await actionRows(app, "reset layout")).some((r) => r.endsWith("Reset layout")));
 });
 
@@ -334,12 +335,12 @@ test("dragging a pane's head shows where it would land, drops it there, and Esc 
   await settled(() => globalThis.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }) as unknown as Event));
   assert.equal(view.root.querySelector(".drop-target"), null);
   await pointer("pointerup", 990, 700);
-  assert.deepEqual(app.state.panes.place.files, homes.files, "Esc left it where it was");
+  assert.deepEqual(panesOf(app.state).place.files, homes.files, "Esc left it where it was");
 
   await pointer("pointerdown", 100, 100, head());
   await pointer("pointermove", 990, 100);
   await pointer("pointerup", 990, 100);
-  assert.deepEqual(app.state.panes.place.files, { at: "right", half: 0 });
+  assert.deepEqual(panesOf(app.state).place.files, { at: "right", half: 0 });
   assert.ok(view.root.querySelector('.dock-area-right [data-pane="files"]'));
 });
 
@@ -365,9 +366,9 @@ test("moving a pane to the right moves its stripe button to a stripe at the righ
   const right = [...view.root.querySelectorAll(".stripe-right .stripe")].map((b) => b.getAttribute("aria-label")!.split(" (")[0]);
   assert.deepEqual(right, ["Structure", "Terminal"], "the bottom's right half has its buttons at the foot of the right stripe");
   await settled(() => view.root.querySelector<HTMLButtonElement>('.stripe-right [aria-label^="Structure"]')!.click());
-  assert.ok(!isShown(app.state.panes, "structure"), "the button still hides its pane");
+  assert.ok(!isShown(panesOf(app.state), "structure"), "the button still hides its pane");
   await settled(() => view.root.querySelector<HTMLButtonElement>('.stripe-right [aria-label^="Structure"]')!.click());
-  assert.ok(isShown(app.state.panes, "structure"), "and shows it");
+  assert.ok(isShown(panesOf(app.state), "structure"), "and shows it");
 });
 
 test("Search docked as a pane stays open on a choice and keeps its query; the popup still closes", { timeout: 20000 }, async (t) => {
@@ -385,8 +386,8 @@ test("Search docked as a pane stays open on a choice and keeps its query; the po
   });
   await until(() => !!pane.querySelector(".command-row"));
   await settled(() => input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event));
-  assert.deepEqual(app.state.panes.place.files, { at: "right", half: 1 }, "the action ran");
-  assert.ok(isShown(app.state.panes, "search"), "and Search stays open");
+  assert.deepEqual(panesOf(app.state).place.files, { at: "right", half: 1 }, "the action ran");
+  assert.ok(isShown(panesOf(app.state), "search"), "and Search stays open");
   assert.equal(view.root.querySelector<HTMLInputElement>('[data-pane="search"] input[role=combobox]')!.value, "move files to right bottom", "with its query");
 
   // The popup is the same search and still closes on a choice.

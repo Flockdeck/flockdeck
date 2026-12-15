@@ -50,6 +50,9 @@ type Adapter struct {
 	// NoLaunch answers initialize and never the launch, as an adapter
 	// that hangs at its start does.
 	NoLaunch bool
+	// CrashOn is a command on which the fake drops the connection without an
+	// answer or a terminated event, as an adapter that crashes does.
+	CrashOn string
 
 	mu       sync.Mutex
 	requests []Request
@@ -171,6 +174,9 @@ func (a *Adapter) Serve(conn io.ReadWriteCloser) {
 		a.mu.Lock()
 		a.requests = append(a.requests, Request{m.Command, args})
 		a.mu.Unlock()
+		if a.CrashOn != "" && m.Command == a.CrashOn {
+			return
+		}
 		if !a.answer(m, args) {
 			return
 		}

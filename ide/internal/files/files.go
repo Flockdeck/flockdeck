@@ -208,6 +208,15 @@ func Inside(base, to string) (string, error) {
 	}
 }
 
+// blockedByFolderAccess says whether Windows' controlled folder access is on,
+// which refuses a write to a protected folder with nothing but "access is
+// denied". Replaced by tests.
+var blockedByFolderAccess = folderAccessBlocks
+
+// folderAccessFix is what a write refused while controlled folder access is on
+// says to do.
+const folderAccessFix = "Windows controlled folder access is on and refuses changes to protected folders such as Documents. In Windows Security, open Ransomware protection, then Allow an app through Controlled folder access, and add Flockdeck, git and Claude Code, or keep the project in a folder it does not protect."
+
 // fsError turns an error of the file system into one for the client. os.Root
 // refuses a symlink or junction that leads outside.
 func fsError(err error) error {
@@ -219,6 +228,8 @@ func fsError(err error) error {
 		return api.Errorf(proto.CodeNotFound, "there is nothing at that path")
 	case errors.Is(err, fs.ErrExist):
 		return errExists
+	case errors.Is(err, fs.ErrPermission) && blockedByFolderAccess():
+		return api.Errorf(proto.CodeInvalid, "permission denied: %s", folderAccessFix)
 	case errors.Is(err, fs.ErrPermission):
 		return api.Errorf(proto.CodeInvalid, "permission denied")
 	case strings.Contains(err.Error(), "escapes from parent"):

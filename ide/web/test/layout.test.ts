@@ -3,7 +3,8 @@
 import { clipboard, mount, settled, until, window, button } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Tab, isPinned, pinTab, tabsToClose, unsplit, unsplitAll, type Layout, moveToGroup } from "../src/app/layout.ts";
+import { emptyLayout, groupsAllowed, tabId, widthClass, type Tab, type Layout } from "../src/app/layout.ts";
+import { closeTab, fitGroups, landTab, openTab, parseLayout, splitRight, isPinned, pinTab, tabsToClose, unsplit, unsplitAll, moveToGroup } from "../src/app/tabMoves.ts";
 import { actionFor, doubleShift, type Key } from "../src/app/shortcuts.ts";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
