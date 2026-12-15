@@ -8,6 +8,7 @@ import { useLoad } from "../../app/load.ts";
 import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
 import { signedOut } from "../../claude/blocker.ts";
+import { runInTerminal, updateCommand } from "../../claude/terminal.ts";
 import { setupURL } from "../../sessions/model.ts";
 import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
@@ -66,11 +67,7 @@ export function ClaudeSettings() {
 
 
   // The host's own terminal, where Claude asks for what it needs.
-  const run = async (command: string) => {
-    app.showPane("terminal");
-    const id = await app.openShell();
-    if (id) await app.attempt(() => app.transport.call("term.input", { id, data: command + "\r" }));
-  };
+  const run = (command: string) => runInTerminal(app, command);
 
   const remove = (k: Key) =>
     app.store.set({
@@ -110,7 +107,7 @@ export function ClaudeSettings() {
       </Row>
       {status?.installed && (
         <Row label="Update Claude Code">
-          <OwnerButton small onClick={() => void run("claude update")}>
+          <OwnerButton small onClick={() => void run(updateCommand)}>
             Run in a terminal
           </OwnerButton>
         </Row>

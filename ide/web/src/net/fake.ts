@@ -120,6 +120,8 @@ export class FakeHost {
   folders: Record<string, string[]> = { "/": ["home"], "/home": ["me"], "/home/me": ["code", "notes"], "/home/me/code": ["app"], "/home/me/code/app": [], "/home/me/notes": [] };
   /** What claude.status says of the sign-in, and how often it was asked. */
   signedIn: boolean | undefined = true;
+  /** The Claude Code version Flockdeck needs, when the installed one is older. */
+  claudeNeeds: string | undefined;
   claudeAsked = 0;
   /** A key in the host's environment, or apiKeyHelper, which claude.status counts for every project. */
   apiKey = false;
@@ -1285,6 +1287,7 @@ export class FakeHost {
         return {
           installed: true,
           version: "2.1.300",
+          ...(this.claudeNeeds && { needs: this.claudeNeeds }),
           signedIn: this.signedIn,
           apiKey: this.apiKey || this.keys.some((k) => k.projectId === p.projectId && k.name === "ANTHROPIC_API_KEY"),
           provider: this.providers.find((x) => x.id === this.projects.find((q) => q.id === p.projectId)?.provider)?.name,

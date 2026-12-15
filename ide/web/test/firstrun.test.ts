@@ -47,8 +47,10 @@ test("a Claude Code too old to run is said before New session, with claude updat
     const old = claudeBlocker({ installed: true, version: "2.1.100", signedIn, needs: "2.1.269" }, "box")!;
     assert.equal(old?.kind, "update", `signed in: ${signedIn}`);
     assert.equal(old.title, "Claude Code 2.1.100 is too old on box");
-    assert.equal(old.text, "Flockdeck needs 2.1.269 or later. Run claude update in a terminal on box, then choose Check again.");
+    assert.equal(old.text, "Flockdeck needs 2.1.269 or later. Update it in a terminal here, then choose Check again.");
   }
+  // The phone cannot open a terminal on the machine, so it is told the command.
+  assert.equal(claudeBlocker({ installed: true, version: "2.1.100", needs: "2.1.269" }, "box", false)!.text, "Flockdeck needs 2.1.269 or later. Run claude update in a terminal on box, then choose Check again.");
   assert.equal(statusText({ installed: true, version: "2.1.100", signedIn: true, needs: "2.1.269" }), "2.1.100, too old: needs 2.1.269, signed in");
   // On another provider it still runs Claude Code, so it still has to be new enough.
   assert.equal(claudeBlocker({ installed: true, version: "2.1.100", needs: "2.1.269" }, "box", true, "Local")?.kind, "update");
@@ -129,6 +131,19 @@ test("a project with no sessions says what would stop the first one, with its fi
   host.signedIn = true;
   await settled(() => button(view.root.querySelector<HTMLElement>(".banner")!, "Check again").click());
   await until(() => view.root.querySelector(".banner") === null);
+});
+
+test("a Claude Code too old to run offers Update Claude Code, which types claude update into a new terminal", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.claudeNeeds = "2.1.400";
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await until(() => /Claude Code 2\.1\.300 is too old on build-01/.test(view.root.querySelector(".banner")?.textContent ?? ""));
+  await settled(() => button(view.root.querySelector<HTMLElement>(".banner")!, "Update Claude Code").click());
+  await until(() => [...host.terminals.values()].some((x) => x.input === "claude update\r"));
 });
 
 test("a project with no sessions offers Resume only when it has an earlier conversation", { timeout: 20000 }, async (t) => {
