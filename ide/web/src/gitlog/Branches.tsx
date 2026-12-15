@@ -38,7 +38,7 @@ export function BranchesDialog({ close }: { close: () => void }) {
   return (
     <Dialog title="Branches" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <ReadFailed load={refs} />
-      {!list && !refs.error && <Loading text="Loading branches..." />}
+      {!list && !refs.error && <Loading text="Loading branches..." load={refs} />}
       {list && (
         <>
           <Input label="Filter" query value={filter} onInput={setFilter} />

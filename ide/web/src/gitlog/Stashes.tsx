@@ -23,7 +23,7 @@ export function StashesTab({ checkout }: { checkout: string }) {
   const action = useAction();
 
   if (list.error) return <ReadFailed load={list} title="Cannot list the stashes" />;
-  if (!list.value) return <Loading text="Loading stashes..." />;
+  if (!list.value) return <Loading text="Loading stashes..." load={list} />;
   const why = app.whyReadOnly ?? (action.busy ? "Working..." : undefined);
   const unstash = (s: Stash, keep: boolean) =>
     action.run(() => operate(app, checkout, () => app.transport.call("vcs.unstash", { ...base, id: s.id, keep }), keep ? "Applied the stash." : "Brought the stash back and dropped it."));

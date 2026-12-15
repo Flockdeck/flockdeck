@@ -92,7 +92,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       </div>
     );
   const page = log.value;
-  if (!page) return <Loading text="Loading the git log..." />;
+  if (!page) return <Loading text="Loading the git log..." load={log} />;
 
   const loadMore = () =>
     more.attempt(async () => {
@@ -248,7 +248,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
 
   if (shown.error) return <ReadFailed load={shown} title="Cannot show the commit" />;
   const detail = shown.value;
-  if (!detail) return <Loading text="Opening..." />;
+  if (!detail) return <Loading text="Opening..." load={shown} />;
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
     <div class="diff">

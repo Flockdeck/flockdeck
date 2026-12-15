@@ -69,7 +69,7 @@ export function ResetDialog({ spec, close }: { spec: ResetSpec; close: () => voi
     >
       <Segmented label="How the files are left" value={mode} onChange={setMode} options={modes} />
       <ReadFailed load={preview} />
-      {!preview.value && !preview.error && <Loading text="Reading what the reset changes..." />}
+      {!preview.value && !preview.error && <Loading text="Reading what the reset changes..." load={preview} />}
       {preview.value && (
         <div class="reset-text" aria-live="polite">
           {resetText(preview.value, mode, spec.commit).map((l) => (

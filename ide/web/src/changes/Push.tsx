@@ -42,7 +42,7 @@ export function PushDialog({ close }: { close: () => void }) {
       }
     >
       <ReadFailed load={plan} />
-      {!p && !plan.error && <Loading text="Working out what would go..." />}
+      {!p && !plan.error && <Loading text="Working out what would go..." load={plan} />}
       {p && (
         <>
           <p>

@@ -113,7 +113,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
   );
   // Reading and resolving conflicts are the Owner's.
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!file) return failed || <Loading text="Opening..." />;
+  if (!file) return failed || <Loading text="Opening..." load={conflict} />;
   if (file === "none") return <Placeholder>{visible(tab.path)} has no merge conflict.</Placeholder>;
 
   const whole = !file.ours || !file.theirs || file.submodule || buffer?.status === "binary" || buffer?.status === "tooLarge";

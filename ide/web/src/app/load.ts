@@ -12,6 +12,8 @@ export interface Loaded<T> {
   error: string | undefined;
   /** What kind of failure the last one was, which says what can mend it. */
   failed: FailKind;
+  /** Whether the read under way has waited stillWaiting with no answer. It goes on: Try again starts another. */
+  slow: boolean;
   setError(error: string | undefined): void;
   /** Puts in a value the view already has, such as the list an action replied with. */
   set(value: T | ((was: T | undefined) => T)): void;
@@ -35,6 +37,9 @@ export interface LoadOptions {
 }
 
 
+/** How long a read waits with no answer, in milliseconds, before the view says so and offers Try again. */
+export const stillWaiting = 10_000;
+
 /**
  * Reads with read when connected and when deps change. While away it reads
  * nothing, since every call would fail; it reads again on reconnect.
@@ -45,6 +50,7 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
   const [failed, setFailed] = useState<FailKind>("again");
+  const [slow, setSlow] = useState(false);
   const ask = useLatest();
   // An event that comes later reads with the view's latest read, not the one of its render.
   const reader = useCurrent(read);
@@ -53,7 +59,10 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   // An event that came while paused, to read for once shown.
   const missed = useRef(false);
   const again = async () => {
+    // A new read drops the answer of the one before, if it ever comes.
     const wanted = ask();
+    setSlow(false);
+    const late = setTimeout(() => wanted() && setSlow(true), stillWaiting);
     try {
       const key = share.current;
       const found = await (key ? shared(app.transport, key, () => reader.current()) : reader.current());
@@ -64,6 +73,9 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
       if (!wanted()) return;
       setFailed(failKind(e));
       setError(errorText(e, app.machine));
+    } finally {
+      clearTimeout(late);
+      if (wanted()) setSlow(false);
     }
   };
   useEffect(() => {
@@ -84,5 +96,5 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
     missed.current = false;
     void again();
   }, [options.paused]);
-  return { value, error, failed, setError, set: (v) => setValue(v as T), again };
+  return { value, error, failed, slow, setError, set: (v) => setValue(v as T), again };
 }

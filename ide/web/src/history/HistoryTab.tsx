@@ -32,7 +32,7 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
   );
 
   if (list.error) return <ReadFailed load={list} title="Cannot show the history" />;
-  if (!entries) return <Loading text="Loading history..." />;
+  if (!entries) return <Loading text="Loading history..." load={list} />;
   if (!entries.length || !shown) {
     return <Placeholder>No versions of {visible(baseOf(tab.path))} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
   }
@@ -86,7 +86,7 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
         ) : texts.value ? (
           <Compare path={tab.path} left={texts.value[0]} right={texts.value[1]} names={[`Version of ${whenLabel(shown.at)}`, "The file now"]} />
         ) : (
-          <Loading text="Opening..." />
+          <Loading text="Opening..." load={texts} />
         )}
       </div>
     </div>
@@ -102,7 +102,7 @@ export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistor
   });
   const where = tab.path || "the project";
   if (list.error) return <ReadFailed load={list} title="Cannot show the history" />;
-  if (!list.value) return <Loading text="Loading history..." />;
+  if (!list.value) return <Loading text="Loading history..." load={list} />;
   if (!list.value.files.length) return <Placeholder>No versions of files in {where} are kept yet. One is kept each time a file is opened, saved or changed.</Placeholder>;
   const row = (f: HistoryFile) => (
     <li key={f.latest.path}>

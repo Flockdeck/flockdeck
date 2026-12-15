@@ -57,7 +57,7 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
     if (!tab.ref) return { said: "", node: <Placeholder>Pick a branch to compare {name} with.</Placeholder> };
     const failed = at.error ? at : disk.error ? disk : undefined;
     if (failed) return { said: "", node: <ReadFailed load={failed} title={`Cannot compare ${name}`} /> };
-    if (!at.value || !working) return { said: "", node: <Loading text="Opening..." /> };
+    if (!at.value || !working) return { said: "", node: <Loading text="Opening..." load={at.value ? disk : at} /> };
     const c = compare(tab.path, tab.ref, at.value, working, top);
     if (c.kind === "note") return { said: c.note, node: <Placeholder>{c.note}</Placeholder> };
     const right = top ? `${name} on ${refLabel(top)}` : buffer && isDirty(buffer) ? "The working copy, with unsaved changes" : "The working copy";

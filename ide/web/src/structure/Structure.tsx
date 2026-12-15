@@ -147,7 +147,7 @@ function FileStructure(p: { file: FileRef }) {
       <Announce text={filter.trim() && loaded.value ? (rows.length ? `${plural(rows.length, "symbol")} match.` : "No symbols match.") : ""} />
       <div class="tool-body" role="tree" aria-label="Structure" ref={body}>
         <ReadFailed load={loaded} />
-        {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
+        {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." load={loaded} />}
         {loaded.value && rows.length === 0 && (
           <Placeholder action={filter.trim() ? { label: "Clear filter", run: () => setFilter("") } : undefined}>
             {filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}

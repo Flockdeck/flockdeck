@@ -28,9 +28,10 @@ export const when = (at: string | undefined) => (at ? new Date(at).toLocaleStrin
 export function useDevices() {
   const app = useApp();
   const { conn } = useAppPick("conn");
-  const { value: list, error, again: load } = useLoad(() => app.transport.call("devices.list", {}), [], {
+  const read = useLoad(() => app.transport.call("devices.list", {}), [], {
     follow: (again) => [app.transport.on("device.changed", again)],
   });
+  const { value: list, error, again: load } = read;
   const [after, setAfter] = useState<{ warning: string; others: Device[] }>();
   const owner = conn.status === "connected" && conn.hello.role === "owner";
   const revoked = (r: { removed: Device[]; others?: Device[]; warning: string; notSaved?: boolean }) => {
@@ -41,7 +42,7 @@ export function useDevices() {
       others: [...(was?.others ?? []), ...(r.others ?? [])].filter((d, i, all) => !gone.has(d.id) && all.findIndex((x) => x.id === d.id) === i),
     }));
   };
-  return { list, devices: list?.devices ?? [], error, after, owner, load, revoked };
+  return { list, devices: list?.devices ?? [], error, read, after, owner, load, revoked };
 }
 
 type Devs = ReturnType<typeof useDevices>;
@@ -304,11 +305,11 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           {owner ? "Shows a one-time link. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
         </span>
       </div>
-      <ReadFailed load={{ error, again: devs.load }} title="Cannot list the devices" />
+      <ReadFailed load={devs.read} title="Cannot list the devices" />
       {list && <EmailPairing on={list.emailPairing} owner={owner} onChanged={() => void devs.load()} />}
       <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
       {!list ? (
-        !error && <Loading text="Loading..." />
+        !error && <Loading text="Loading..." load={devs.read} />
       ) : devices.length === 0 ? (
         <Placeholder>No paired devices. Pair your phone to answer Claude and review changes from it.</Placeholder>
       ) : (

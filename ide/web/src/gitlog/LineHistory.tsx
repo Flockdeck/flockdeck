@@ -42,7 +42,7 @@ export function LineHistoryTab({ tab }: { tab: Extract<Tab, { kind: "lineHistory
   );
   const what = `${linesLabel(tab.start, tab.end)} of ${visible(baseOf(tab.path))}`;
   if (log.error) return <ReadFailed load={log} title={`Cannot show the history of ${what}`} />;
-  if (!log.value) return <Loading text="Reading the history..." />;
+  if (!log.value) return <Loading text="Reading the history..." load={log} />;
   const { commits, truncated } = log.value;
   if (!log.value.start && log.value.uncommitted) return <Placeholder>{`${capital(what)} ${tab.start === tab.end ? "is" : "are"} not committed yet, so there is no history to show.`}</Placeholder>;
   return (

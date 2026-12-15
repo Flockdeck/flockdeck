@@ -25,7 +25,7 @@ function ExternalFile({ tab }: { tab: External }) {
   const file = useLoad(() => app.transport.call("lsp.external", { path: tab.path }), [tab.path]);
   const name = externalName(tab.path);
   if (file.error) return <ReadFailed load={file} title={`Cannot show ${name}`} />;
-  if (!file.value) return <Loading text="Opening..." />;
+  if (!file.value) return <Loading text="Opening..." load={file} />;
   return (
     <div class="file-tab">
       <p class="muted compare-notes">{visible(tab.path)}, outside the project, read only.</p>

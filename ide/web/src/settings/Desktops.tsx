@@ -89,7 +89,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
         <Button onClick={() => void desktops.again()}>Try again</Button>
       </>
     );
-  else if (!list) body = <Loading text="Loading..." />;
+  else if (!list) body = <Loading text="Loading..." load={desktops} />;
   else
     body = (
       <>

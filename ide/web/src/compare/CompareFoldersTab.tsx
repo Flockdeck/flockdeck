@@ -27,7 +27,7 @@ export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareF
   );
   const [left, right] = [tab.path || "the project", tab.with || "the project"];
   if (diff.error) return <ReadFailed load={diff} title="Cannot compare the folders" />;
-  if (!diff.value) return <Loading text="Comparing..." />;
+  if (!diff.value) return <Loading text="Comparing..." load={diff} />;
   const { entries, skipped, truncated } = diff.value;
   return (
     <div class="file-tab compare-folders">

@@ -20,7 +20,7 @@ export function CompareCommitsTab({ tab }: { tab: Extract<Tab, { kind: "compareC
   const { projectId } = useAppPick("projectId");
   const diff = useLoad(() => app.transport.call("vcs.worktreeDiff", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, from: tab.from }), [projectId, tab.checkout, tab.from, tab.ref]);
   if (diff.error) return <ReadFailed load={diff} title="Cannot compare the commits" />;
-  if (!diff.value) return <Loading text="Comparing..." />;
+  if (!diff.value) return <Loading text="Comparing..." load={diff} />;
   const [older, newer] = [refLabel(tab.from), refLabel(tab.ref)];
   return (
     <div class="diff">
@@ -59,7 +59,7 @@ export function CompareTreeTab({ tab }: { tab: Extract<Tab, { kind: "compareTree
   const body = () => {
     if (!tab.ref) return <Placeholder>Pick a branch to compare the working tree with.</Placeholder>;
     if (diff.error) return <ReadFailed load={diff} title="Cannot compare the working tree" />;
-    if (!diff.value) return <Loading text="Comparing..." />;
+    if (!diff.value) return <Loading text="Comparing..." load={diff} />;
     const ref = tab.ref;
     return (
       <>

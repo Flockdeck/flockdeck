@@ -15,7 +15,7 @@ export function FileAtTab({ tab }: { tab: Extract<Tab, { kind: "fileAt" }> }) {
   const at = useLoad(() => readAtRef(app.transport, app.fileRef(tab), tab.ref), [tab.path, tab.checkout, tab.ref]);
   const name = `${visible(baseOf(tab.path))} at ${refLabel(tab.ref)}`;
   if (at.error) return <ReadFailed load={at} title={`Cannot show ${name}`} />;
-  if (!at.value) return <Loading text="Opening..." />;
+  if (!at.value) return <Loading text="Opening..." load={at} />;
   const { side, path } = at.value;
   const renamed = path !== tab.path ? ` It was named ${path} then.` : "";
   return (

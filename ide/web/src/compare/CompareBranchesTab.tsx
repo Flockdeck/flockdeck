@@ -52,7 +52,7 @@ export function CompareBranchesTab({ tab }: { tab: CompareBranches }) {
   const body = () => {
     if (!tab.a || !tab.b) return <Placeholder>Pick two branches to compare.</Placeholder>;
     if (res.error) return <ReadFailed load={res} title="Cannot compare the branches" />;
-    if (!res.value) return <Loading text="Comparing..." />;
+    if (!res.value) return <Loading text="Comparing..." load={res} />;
     const [a, b] = [refLabel(tab.a), refLabel(tab.b)];
     const v = res.value;
     if (v.onlyA.length === 0 && v.onlyB.length === 0) return <Placeholder>{`${a} and ${b} hold the same commits.`}</Placeholder>;
