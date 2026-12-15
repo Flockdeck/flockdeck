@@ -37,11 +37,24 @@ func gitFailed(err error) error {
 	if err == nil || errors.As(err, &pe) {
 		return err
 	}
-	lines := strings.Split(strings.TrimSpace(gitx.ErrorOutput(err)), "\n")
+	out := gitx.ErrorOutput(err)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) > detailLines {
 		lines = lines[:detailLines]
 	}
+	// git says a full disk in its own words, as the system words it: the
+	// reader is told it as a write of the host's own is.
+	if noSpace(out) {
+		return &proto.Error{Code: proto.CodeUnavailable, Message: api.DiskFullMessage, Detail: strings.Join(lines, "\n")}
+	}
 	return &proto.Error{Code: proto.CodeGit, Message: api.Plain(err), Detail: strings.Join(lines, "\n")}
+}
+
+// noSpace reports whether git's output out says the disk had no room: "No
+// space left on device" on Unix and from Git for Windows, "There is not enough
+// space on the disk" from a Windows call it passes on.
+func noSpace(out string) bool {
+	return strings.Contains(out, "No space left on device") || strings.Contains(out, "not enough space on the disk")
 }
 
 // repo returns dir's path inside its repository, "" at the top and otherwise
