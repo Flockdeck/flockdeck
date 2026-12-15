@@ -56,6 +56,9 @@ Fixes:
   interrupted is reported to its manager.
 - A model download goes on after a restart.
 - A window that connects to a newer version offers Reload.
+- Two devices at once: a queued prompt is not replaced unseen (protocol
+  minor 20), a second merge says the branch is already merged, and a
+  second discard says the worktree is already gone.
 
 Performance:
 
