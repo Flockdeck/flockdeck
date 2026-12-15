@@ -8,6 +8,42 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.23 (15 December 2026)
+
+Getting started:
+
+- Search finds Claude's sign-in by "sign in", "log in" and "login", the
+  project's model and provider by "default model" and "default
+  provider", starting at sign-in by "start at login", and system
+  notifications by "sound" and "do not disturb".
+- A Claude Code too old to run has Update Claude Code on its banner,
+  which runs the update in a shell in the dock. The phone still names
+  the command.
+- Verifying a phone moves on to Make it an Owner; Cancel leaves it
+  Watch.
+
+Phone:
+
+- Several questions, and multi-select questions, are answered on the
+  phone as one form; Send answers waits for every question. Protocol
+  minor 6; an older host says to update it.
+- A session's cards sit at the bottom of the screen, in reach of the
+  thumb.
+
+After an update:
+
+- A window shown again after an update offers Reload, once a page. It
+  never reloads by itself.
+
+Worktrees and helpers:
+
+- Removing the worktree after a merge ends the helpers in it that have
+  finished their turn, and names them first.
+- The status bar counts the worktrees Flockdeck made that no session
+  runs in, and opens Worktrees.
+- A predicted clash with the project folder's branch says to rebase
+  the worktree onto it, not to merge one first.
+
 ## v1.0.22 (15 December 2026)
 
 Security:
