@@ -331,9 +331,12 @@ function fakeLater() {
   return { waits, later, fire };
 }
 
-const soon = async (ok: () => boolean) => {
-  for (let i = 0; !ok(); i++) {
-    if (i > 1000) throw new Error("never happened");
+// Waits by the clock, not by turns of the event loop: the vault decrypts with
+// WebCrypto, which Node runs on its thread pool, so a busy machine can pass a
+// thousand turns before one decryption ends.
+const soon = async (ok: () => boolean, ms = 5000) => {
+  for (const end = Date.now() + ms; !ok(); ) {
+    if (Date.now() > end) throw new Error("never happened");
     await new Promise((r) => setImmediate(r));
   }
 };
@@ -393,7 +396,8 @@ test("while the relay cannot be reached the polls space out up to a minute, and 
   await reach(p, "waiting");
   for (let i = 1; i <= answers.length; i++) {
     timers.fire();
-    await soon(() => timers.waits.length === i + 1);
+    // At least: one fire that scheduled two polls would fail the exact list below.
+    await soon(() => timers.waits.length >= i + 1);
   }
   assert.deepEqual(timers.waits, [3000, 6000, 12000, 24000, 48000, 60000, 60000, 60000, 3000]);
 });
