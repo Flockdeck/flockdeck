@@ -29,9 +29,10 @@ import (
 //   - 9: a connection with no successful hello 30 seconds after it
 //     opened is closed.
 //   - 10: Session's Writes, the files it changed last and when.
+//   - 11: vcs.commit's Staged, a commit of what is staged of each path.
 const (
 	Major = 1
-	Minor = 10
+	Minor = 11
 )
 
 // How a local client connects.

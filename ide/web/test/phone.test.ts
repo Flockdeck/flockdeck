@@ -388,6 +388,37 @@ test("the phone can undo the last commit as the desk does, with its changes and 
   await until(() => app.state.commitMessage === "Fix the parser");
 });
 
+test("the phone stages and unstages a file's hunks, and then commits the staged parts", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: "M", worktree: "M", conflict: false }]);
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-one\n+ONE\n@@ -9 +9 @@\n-nine\n+NINE\n");
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => undefined, show: "a.ts" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-diff"));
+  await settled(() => button(view.root, "Stage hunks").click());
+  const side = (name: string) => view.root.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
+  await until(() => !!side("Not staged") && !!side("Staged"));
+  assert.match(side("Not staged")!.textContent!, /^Not staged: 2 hunks/);
+  const buttons = (name: string, label: string) => [...side(name)!.querySelectorAll("button")].filter((b) => b.textContent === label);
+  await settled(() => buttons("Not staged", "Stage")[1]!.click());
+  await until(() => host.calls.some((c) => c.method === "vcs.hunk"));
+  await settled(() => buttons("Staged", "Unstage")[0]!.click());
+  await until(() => host.calls.filter((c) => c.method === "vcs.hunk").length === 2);
+  assert.deepEqual(
+    host.calls.filter((c) => c.method === "vcs.hunk").map((c) => [c.params.action, c.params.hunk, c.params.version]),
+    [["stage", 1, "v1"], ["unstage", 0, "v1"]],
+  );
+  // Partly staged, the file is committed as staged.
+  await settled(() => app.store.set({ commitMessage: "Fix" }));
+  await settled(() => button(view.root, "Commit staged parts").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.commit"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.commit")!.params.staged, true);
+});
+
 test("the phone's Review reads each diff once, and names the folder of files that share a name", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "src/index.ts": "a", "web/index.ts": "b", "index.ts": "c", "main.go": "d" });

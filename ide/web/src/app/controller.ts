@@ -1252,8 +1252,9 @@ export class Controller {
   }
 
   /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
-  commit(checked: Change[]): Promise<void> {
-    return this.#gitOf().then((g) => g.commit(checked));
+  /** Commits checked, of their staged parts where some are partly staged, unless whole. */
+  commit(checked: Change[], whole = false): Promise<void> {
+    return this.#gitOf().then((g) => g.commit(checked, whole));
   }
 
   /** Turns Amend on or off for the commit being written. */

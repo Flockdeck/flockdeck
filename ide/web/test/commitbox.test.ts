@@ -10,6 +10,9 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { commitBlocked, noChangesText } from "../src/changes/git.ts";
 import type { Session, StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
+import { deskController } from "./deskapp.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
 import { subjectFits, subjectHint } from "../src/changes/SubjectHint.tsx";
 import { recentWrite, writersText } from "../src/changes/Writers.tsx";
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
@@ -315,4 +318,45 @@ test("the commit box names a session that wrote a checked file in the last few m
   assert.equal(writersText([multi], { ...place, folder: "/o/web", checked: ["src/a.ts"] }, now), "web wrote src/a.ts 2 min ago. Check the diff to see that it is finished.");
   // An older host sends no writes: a working session is still named.
   assert.match(writersText([session("old", { state: "working" })], place, now)!, /^old is working in this checkout\. /);
+});
+
+test("a partly staged file is committed as staged by default, whole by choice, and an older host's whole commit is said", async (t) => {
+  const open = async (minor?: number) => {
+    const host = new FakeHost();
+    if (minor !== undefined) host.minor = minor;
+    const p = host.addProject("orchard", "/o", { "a.txt": "one\n", "b.txt": "two\n" });
+    host.changes.set(p.id, [
+      { path: "a.txt", index: "M", worktree: "M", conflict: false },
+      { path: "b.txt", index: ".", worktree: "M", conflict: false },
+    ]);
+    const c = createClient(host.connect, { backoff: [0.01] });
+    const app = deskController(c);
+    t.after(() => (app.dispose(), c.close()));
+    await until(() => typeof app.state.status === "object");
+    await app.switchProject(p.id);
+    await until(() => typeof app.state.status === "object");
+    const view = await mount(h(App.Provider, { value: app }, h(ChangesTool, {})));
+    t.after(() => view.unmount());
+    await settled(() => app.store.set({ commitMessage: "Fix" }));
+    const sent = () => host.calls.filter((x) => x.method === "vcs.commit").map((x) => x.params.staged);
+    return { host, app, view, sent };
+  };
+  const now = await open();
+  assert.ok(button(now.view.root, "Commit staged parts"), "the default takes what is staged");
+  await settled(() => button(now.view.root, "Commit staged parts").click());
+  await until(() => now.sent().length === 1);
+  assert.deepEqual(now.sent(), [true]);
+
+  const whole = await open();
+  await settled(() => button(whole.view.root, "Commit whole files").click());
+  await until(() => whole.sent().length === 1);
+  assert.deepEqual(whole.sent(), [undefined]);
+
+  const older = await open(10);
+  assert.ok(button(older.view.root, "Commit 2"));
+  assert.ok(![...older.view.root.querySelectorAll("button")].some((b) => b.textContent === "Commit whole files"));
+  assert.ok(older.view.root.textContent!.includes("a.txt is partly staged, and Commit takes it whole. To commit only the staged parts, update Flockdeck on"));
+  await settled(() => button(older.view.root, "Commit 2").click());
+  await until(() => older.sent().length === 1);
+  assert.deepEqual(older.sent(), [undefined]);
 });

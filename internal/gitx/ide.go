@@ -3,6 +3,7 @@ package gitx
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -12,6 +13,37 @@ import (
 // Only commit runs the repository's hooks (see configFor).
 func WriteIndex(dir, input string, args ...string) error {
 	return writingIndex(dir, input, nil, args...)
+}
+
+// WriteIndexIn is WriteIndex on index, a file of the caller's, in place of
+// the checkout's own index, which it leaves as it is.
+func WriteIndexIn(dir, index, input string, args ...string) error {
+	return writingIndex(dir, input, []string{"GIT_INDEX_FILE=" + index}, args...)
+}
+
+// CopiedIndex copies the checkout's index into a new folder of its own, for
+// WriteIndexIn, without taking the index's lock. done removes the copy.
+func CopiedIndex(ctx context.Context, dir string) (index string, done func(), err error) {
+	out, _, err := runCapture(ctx, commandTimeout, dir, "rev-parse", "--git-path", "index")
+	if err != nil {
+		return "", nil, err
+	}
+	real := strings.TrimSpace(out)
+	if !filepath.IsAbs(real) {
+		real = filepath.Join(dir, real)
+	}
+	// git writes index.lock beside the copy, so the copy has a folder of its own.
+	folder, err := os.MkdirTemp("", "flockdeck-index-")
+	if err != nil {
+		return "", nil, err
+	}
+	done = func() { _ = os.RemoveAll(folder) }
+	index = filepath.Join(folder, "index")
+	if err := copyIndexRetrying(real, index); err != nil {
+		done()
+		return "", nil, err
+	}
+	return index, done, nil
 }
 
 // RefreshIndex runs git update-index --refresh once, writing into the index

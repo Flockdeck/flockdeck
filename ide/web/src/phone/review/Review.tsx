@@ -28,7 +28,9 @@ import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting 
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
 import { OperationCard } from "../../changes/OperationCard.tsx";
-import { commitBlocked, commitLabel, noChangesText } from "../../changes/git.ts";
+import { commitBlocked, commitLabel, commitWay, noChangesText } from "../../changes/git.ts";
+import { hunkActions } from "../../changes/diff.ts";
+import { Hunks } from "./Hunks.tsx";
 import { underWay } from "../../gitlog/ops.ts";
 import { NoProject } from "../start/NoProject.tsx";
 import { Opener, useOpen } from "../../app/open.ts";
@@ -211,6 +213,8 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
   const checkout = app.gitCheckout();
   const [shown, setShown] = useState<string | undefined>(p.show);
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
+  // The file whose hunks are being staged, under its diff.
+  const [staging, setStaging] = useState<string>();
   const s = typeof status === "object" ? status : undefined;
 
   // Each file's diff is read again only when it may have changed: over the
@@ -278,6 +282,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
 
   if (!s) return null;
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
+  const way = commitWay(checked, app);
   const { branch } = s.checkout;
   const position = aheadBehind(s.checkout);
   const op = underWay(s);
@@ -347,6 +352,12 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
                 <DiffNav path={c.path} paths={s.changes.map((x) => x.path)} onFile={setShown} />
+                {!app.watchOnly && (hunkActions(c, "unstaged").length > 0 || hunkActions(c, "staged").length > 0) && (
+                  <Button variant="link" pressed={staging === c.path} onClick={() => setStaging(staging === c.path ? undefined : c.path)}>
+                    Stage hunks
+                  </Button>
+                )}
+                {staging === c.path && <Hunks change={c} checkout={checkout} />}
                 {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(app.projectFile(checkout, c.path).path)}>
                   Open file
@@ -388,6 +399,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
           {committing && <SubjectHint message={commitMessage} />}
           {committing && <Writers folder={checkout} checked={checked.map((c) => c.path)} />}
           {app.buffers.dirty().length > 0 && <p class="muted">Unsaved edits are not committed.</p>}
+          {way.note && <p class="muted">{way.note}</p>}
           <div class="phone-actions phone-git">
             <Button
               variant="primary"
@@ -395,8 +407,17 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
               disabledReason={other("commit") ?? commitBlocked(s, { checked: checked.length, amending: !!amending, message: commitMessage })}
               onClick={() => void app.commit(checked)}
             >
-              {commitLabel(checked.length, !!amending)}
+              {commitLabel(checked.length, !!amending, way.stagedParts)}
             </Button>
+            {way.stagedParts && (
+              <Button
+                variant="link"
+                disabledReason={other("commit") ?? commitBlocked(s, { checked: checked.length, amending: !!amending, message: commitMessage })}
+                onClick={() => void app.commit(checked, true)}
+              >
+                {amending ? "Amend with whole files" : "Commit whole files"}
+              </Button>
+            )}
             {/* The desktop's Push dialog: what goes, and only force with lease after an amend or rebase. */}
             <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
               Push...
