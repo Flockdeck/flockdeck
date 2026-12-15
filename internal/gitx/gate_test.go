@@ -20,14 +20,19 @@ func withGate(t *testing.T, places int) *gated {
 
 // Opening a folder of four repositories asked for about 34 git at once.
 func TestNoMoreGitRunAtOnceThanTheGateHasPlaces(t *testing.T) {
-	withGate(t, 3)
+	g := withGate(t, 3)
 	var now, most atomic.Int32
+	// Every run holds its place until the gate is seen full, with the rest
+	// waiting in line, so the count does not hang on how the runs are timed.
+	release := make(chan struct{})
+	let := sync.OnceFunc(func() { close(release) })
+	defer let()
 	withHook(t, func(context.Context, []string) error {
 		n := now.Add(1)
 		defer now.Add(-1)
 		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
 		}
-		time.Sleep(20 * time.Millisecond)
+		<-release
 		return nil
 	})
 	dir := t.TempDir()
@@ -41,6 +46,11 @@ func TestNoMoreGitRunAtOnceThanTheGateHasPlaces(t *testing.T) {
 			}
 		}()
 	}
+	waitFor(t, "3 git running and 9 in line", func() bool {
+		front, _ := g.waiting()
+		return now.Load() == 3 && front == 9
+	})
+	let()
 	wg.Wait()
 	if got := most.Load(); got != 3 {
 		t.Errorf("%d git ran at once, want the gate's 3", got)
@@ -50,7 +60,7 @@ func TestNoMoreGitRunAtOnceThanTheGateHasPlaces(t *testing.T) {
 // waitFor polls until ok, or fails the test.
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		if ok() {
 			return
 		}
