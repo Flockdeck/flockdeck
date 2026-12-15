@@ -264,8 +264,12 @@ test("watches are read in the frame shown, kept for the project, and a call is r
   assert.deepEqual(app.desk.debug.store.get().watches, ["n", "items"]);
   // Delete on a watch stops watching it, from the keyboard.
   const watch = [...view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Watches] .debug-var")].find((b) => b.textContent?.startsWith("n"))!;
+  watch.focus();
   await settled(() => watch.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
   assert.deepEqual(app.desk.debug.store.get().watches, ["items"]);
+  // The focus goes to the watch left, not to the page.
+  const left = () => view.root.querySelector("[aria-label=Watches] .debug-var");
+  await until(() => !!left() && document.activeElement === left()).catch(() => assert.fail(`the focus is on ${document.activeElement?.tagName}`));
 });
 
 test("Pause stops a program that is running", { timeout: 20000 }, async (t) => {
@@ -299,8 +303,11 @@ test("before a stop the Debug view lists the breakpoints, each opening its line 
   assert.deepEqual(rows().map((r) => r.textContent), ["main.go:2", "main.go:4"]);
   await settled(() => rows()[1]!.click());
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "file" && x.path === "main.go" && x.line === 4)), "its line opens");
+  rows()[0]!.focus();
   await settled(() => rows()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })));
   await until(() => kept(host, p.id) === "4");
+  // The focus goes to the breakpoint left, not to the page.
+  await until(() => rows().length === 1 && document.activeElement === rows()[0]).catch(() => assert.fail(`the focus is on ${document.activeElement?.tagName}`));
 
   const field = view.root.querySelector<HTMLInputElement>('input[aria-label="Add a watch"]')!;
   await settled(() => {

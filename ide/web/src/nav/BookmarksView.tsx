@@ -3,6 +3,7 @@
 // Tab stop: Up and Down move, Enter goes to a bookmark and Delete removes it.
 import { useCallback, useRef } from "preact/hooks";
 import { Placeholder } from "../controls/index.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
@@ -38,6 +39,7 @@ export function BookmarksView() {
                 onKeyDown={(e) => {
                   if (e.key !== "Delete") return keyDown(e);
                   e.preventDefault();
+                  focusNearWhenGone(e.currentTarget.parentElement, ".bookmark-item");
                   app.desk.nav.removeBookmark(m);
                 }}
               >
