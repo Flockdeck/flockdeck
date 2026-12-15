@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -185,4 +186,35 @@ func TestAPanicMeanwhileIsTheWaitersPanic(t *testing.T) {
 	}()
 	wait()
 	t.Fatal("waited past a panic")
+}
+
+// A file written while a shelf is made, after its patch was read and before
+// it is reverted, holds what the shelf does not: it is left as it is, and
+// the shelve's answer names it. The others are reverted.
+func TestAFileWrittenWhileShelvingIsNotReverted(t *testing.T) {
+	work, _ := repos(t)
+	store := OpenShelves(t.TempDir())
+	write(t, work, "a.txt", "mine\n")
+	write(t, work, "b.txt", "also mine\n")
+	var once sync.Once
+	restore := gitx.Intercept(func(_ context.Context, args []string) error {
+		if slices.Contains(args, "--max-parents=0") {
+			once.Do(func() { write(t, work, "a.txt", "written meanwhile\n") })
+		}
+		return nil
+	})
+	t.Cleanup(restore)
+	s, err := Shelve(ctx, work, store, shelfProject, "", proto.ShelveParams{CheckoutParams: proto.CheckoutParams{ProjectID: shelfProject}, Name: "mine", Paths: []string{"a.txt", "b.txt"}})
+	if err != nil || !slices.Equal(s.Left, []string{"a.txt"}) {
+		t.Fatalf("shelve left %q, %v", s.Left, err)
+	}
+	if text := read(t, work, "a.txt"); text != "written meanwhile\n" {
+		t.Errorf("a.txt is %q", text)
+	}
+	if text := read(t, work, "b.txt"); text != "missing" {
+		t.Errorf("b.txt was not reverted: %q", text)
+	}
+	if list := shelfList(t, store, ""); len(list) != 1 {
+		t.Fatalf("shelves %+v", list)
+	}
 }

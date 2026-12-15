@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
@@ -455,9 +456,13 @@ func TestATreesWorkIsDiscardedWithItsBranch(t *testing.T) {
 		t.Fatalf("audit %q", audit)
 	}
 	kept, ok := strings.CutPrefix(audit[0], "discard uncommitted work: "+filepath.Clean(path)+" at ")
-	kept, _, _ = strings.Cut(kept, " ")
+	kept, ref, _ := strings.Cut(kept, " in "+work+", kept as ")
 	if !ok || git(t, work, "rev-parse", kept+"^") != tip {
 		t.Fatalf("audit %q does not name the work on %s", audit, tip)
+	}
+	// A ref keeps it from git's pruning, outside the branches.
+	if !strings.HasPrefix(ref, DiscardedRefs) || git(t, work, "rev-parse", ref) != kept {
+		t.Fatalf("audit %q names no ref that holds %s", audit, kept)
 	}
 	for file, want := range map[string]string{"draft.txt": "not committed", "mine.txt": "changed", "staged.txt": "staged"} {
 		if got := git(t, work, "show", kept+":"+file); got != want {
@@ -539,8 +544,32 @@ func TestOnlyATreeFlockdeckMadeIsDiscarded(t *testing.T) {
 	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: made, Discard: true}, nil); e != nil {
 		t.Fatal(e)
 	}
-	if want := "discard detached tree: " + filepath.Clean(made) + " at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
-		t.Fatalf("audit %q, want %q", audit, want)
+	want := "discard detached tree: " + filepath.Clean(made) + " at " + tip + " in " + work + ", kept as "
+	if len(audit) != 1 || !strings.HasPrefix(audit[0], want) || git(t, work, "rev-parse", strings.TrimPrefix(audit[0], want)) != tip {
+		t.Fatalf("audit %q, want %q and a ref at %s", audit, want, tip)
+	}
+}
+
+// The ref of a discarded tree goes once it is older than DiscardedKeep; a
+// newer one, and a ref of another name, stay.
+func TestTheRefsOfDiscardedTreesGoAfterAMonth(t *testing.T) {
+	t.Parallel()
+	work, _ := repos(t)
+	now := time.Now()
+	old := discardedRef("old tree", now.Add(-DiscardedKeep-time.Hour))
+	recent := discardedRef("recent", now.Add(-time.Hour))
+	other := DiscardedRefs + "by-hand"
+	for _, r := range []string{old, recent, other} {
+		git(t, work, "update-ref", r, "HEAD")
+	}
+	if err := PruneDiscarded(ctx, work, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "for-each-ref", "--format=%(refname)", DiscardedRefs); got != other+"\n"+recent && got != recent+"\n"+other {
+		t.Fatalf("refs left: %q", got)
+	}
+	if strings.Contains(old, " ") {
+		t.Errorf("a ref named %q", old)
 	}
 }
 

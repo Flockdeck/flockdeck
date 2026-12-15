@@ -36,9 +36,11 @@ import (
 //   - 14: team.tree's PerSession and OnComputer, the helper limits.
 //   - 15: providers.cancelPull, a model's download ended.
 //   - 16: vcs.worktreeDiff's From, the files that differ between two commits.
+//   - 17: vcs.shelve's Left, the files written while a shelf was made, left
+//     as they are.
 const (
 	Major = 1
-	Minor = 16
+	Minor = 17
 )
 
 // How a local client connects.

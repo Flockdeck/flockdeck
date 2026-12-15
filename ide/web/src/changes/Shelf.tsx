@@ -7,13 +7,14 @@ import type { Shelf, ShelfHunk } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
-import { plural, visible } from "../app/text.ts";
+import { nameList, plural, visible } from "../app/text.ts";
 import { whenText } from "../gitlog/model.ts";
 
 type Base = { projectId: string; checkout: string };
-type ShelfWindow = Pick<Controller, "store" | "transport" | "say" | "refreshStatus">;
+type ShelfWindow = Pick<Controller, "store" | "transport" | "say" | "refreshStatus" | "state" | "machine">;
 
 /** The name a new shelf is offered: what it holds. */
 export const shelfName = (paths: readonly string[]) => (paths.length === 1 ? `Changes to ${paths[0]}` : `Changes to ${paths.length} files`);
@@ -34,12 +35,22 @@ export function shelve(w: ShelfWindow, base: Base, what: { paths: string[] } | {
       action: "Shelve",
       run: async (name) => {
         const chosen = "paths" in what ? { paths } : { hunks: what.hunks.map((h) => ({ ...h, path: what.path })) };
-        await w.transport.call("vcs.shelve", { ...base, name, ...chosen });
-        w.say(`Shelved the changes to ${some}.`);
+        const shelf = await w.transport.call("vcs.shelve", { ...base, name, ...chosen });
+        w.say(shelvedText(some, hostHas(w, "shelveLeft") ? (shelf.left ?? []) : []));
         await w.refreshStatus();
       },
     },
   });
+}
+
+/**
+ * What a shelve did: the files written while it was made were left as they
+ * are, since each holds what the shelf does not.
+ */
+export function shelvedText(some: string, left: readonly string[]): string {
+  if (left.length === 0) return `Shelved the changes to ${some}.`;
+  const names = nameList(left.map(visible), 5);
+  return `Shelved the changes to ${some}. ${names} changed while shelving, so ${left.length === 1 ? "it was" : "they were"} left as ${left.length === 1 ? "it is" : "they are"}.`;
 }
 
 /** The repository's shelves, newest first, under the changed files. */

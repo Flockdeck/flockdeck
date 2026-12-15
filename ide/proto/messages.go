@@ -2135,6 +2135,10 @@ type Shelf struct {
 	Name  string   `json:"name"`
 	Date  string   `json:"date"`
 	Files []string `json:"files"`
+	// Left, in vcs.shelve's answer only, is the files of the shelf that were
+	// written while it was made: each holds what the shelf does not, so it
+	// was left as it is, not reverted.
+	Left []string `json:"left,omitempty"`
 }
 
 // ShelfList answers vcs.shelves, newest first.

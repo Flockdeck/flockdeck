@@ -123,7 +123,7 @@ export function discardText(w: Pick<Worktree, "path" | "branch" | "ahead" | "dir
   ].filter(Boolean);
   const what = w.branch ? `the folder ${visible(w.path)} and its branch ${visible(w.branch)}` : `the folder ${visible(w.path)}`;
   return [
-    `Deletes ${what}${work.length ? `, with ${work.join(" and ")}` : ""}. The work is deleted, not merged. The audit log names a commit that holds it, which git keeps for two weeks or more.`,
+    `Deletes ${what}${work.length ? `, with ${work.join(" and ")}` : ""}. The work is deleted, not merged. The audit log names a commit that holds it for 30 days.`,
     running.length ? `${nameList(running.map(visible), 3)} ${running.length === 1 ? "is" : "are"} ended first.` : "",
     ignored,
   ]
