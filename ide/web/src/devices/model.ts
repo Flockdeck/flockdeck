@@ -1,6 +1,6 @@
 // The device list's rules, apart from how it is drawn.
 import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
-import { cleanName } from "../net/remote/text.ts";
+import { cleanName } from "../net/remote/name.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 
 /** How long a pairing link has left, as m:ss, or undefined once it has expired. */

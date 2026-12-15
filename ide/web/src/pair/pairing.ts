@@ -2,7 +2,8 @@
 import { carry, dialMachine, troubleOf, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { RelayError } from "../net/remote/relay.ts";
 import { lapsedText } from "../devices/model.ts";
-import { cleanName, fromBase64url } from "../net/remote/text.ts";
+import { cleanName } from "../net/remote/name.ts";
+import { fromBase64url } from "../net/remote/text.ts";
 import { codeOf, type Channel, type Dialing, type Keys } from "../net/remote/secure.ts";
 import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
 import { retryOnReturn, type Page } from "../net/wake.ts";

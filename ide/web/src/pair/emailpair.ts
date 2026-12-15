@@ -5,7 +5,8 @@
 import { carry, troubleOf, type Remote } from "../net/remote/connect.ts";
 import { RelayError } from "../net/remote/relay.ts";
 import type { Channel } from "../net/remote/secure.ts";
-import { cleanName, toBase64url } from "../net/remote/text.ts";
+import { cleanName } from "../net/remote/name.ts";
+import { toBase64url } from "../net/remote/text.ts";
 import { hostId, StorageUnavailable, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
 import { relayTroubleText } from "./pairing.ts";
 

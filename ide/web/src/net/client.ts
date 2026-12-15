@@ -4,7 +4,7 @@ import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxControl, MaxData, Minor, StreamWindow,
   type Events, type HelloResult, type Methods, type Patch,
 } from "../../../proto/ts/proto.ts";
-import { cleanName } from "./remote/text.ts";
+import { cleanName } from "./remote/name.ts";
 import { Answers, type Kept } from "./answers.ts";
 import { applyPatch, canonicalDigest } from "./patch.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
