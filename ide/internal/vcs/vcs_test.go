@@ -22,6 +22,7 @@ var git = gittest.Run
 func TestMain(m *testing.M) {
 	code := testiso.Main(m)
 	template.Remove()
+	gittest.RemoveTemplates()
 	os.Exit(code)
 }
 

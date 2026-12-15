@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 )
 
 // MultiRepo is a project folder that holds repositories rather than being one:
@@ -11,9 +13,20 @@ import (
 // Each repository has one commit, ignores out/, and has an ignored
 // out/build.log. A clone under node_modules and one in a hidden folder are
 // there too, and are not the project's repositories.
+//
+// The folder is made once for each test binary, which takes about thirty runs
+// of git, and copied for each test. A package that uses it calls
+// RemoveTemplates from its TestMain.
 func MultiRepo(t testing.TB) (root string) {
 	t.Helper()
-	root = t.TempDir()
+	return multiRepo.Copy(t)
+}
+
+// RemoveTemplates deletes the folders MultiRepo copies, once the package's
+// tests have run.
+func RemoveTemplates() { multiRepo.Remove() }
+
+var multiRepo = gitxtest.NewTemplate(func(t testing.TB, root string) {
 	put := func(rel, text string) {
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -42,5 +55,4 @@ func MultiRepo(t testing.TB) (root string) {
 		repo(rel)
 	}
 	put("notes.md", "notes\n")
-	return root
-}
+})

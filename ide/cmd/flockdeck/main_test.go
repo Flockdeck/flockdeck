@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -24,7 +25,9 @@ func TestMain(m *testing.M) {
 		dir, err := os.UserConfigDir()
 		return autostart.DesktopEntry(dir), err
 	}
-	os.Exit(testiso.Main(m))
+	code := testiso.Main(m)
+	gittest.RemoveTemplates()
+	os.Exit(code)
 }
 
 func TestServeServesOnLoopbackUntilCancelled(t *testing.T) {
