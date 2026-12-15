@@ -831,6 +831,22 @@ test("Open the desktop layout on a phone has a way back: Phone layout in the sta
   assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Phone layout"), false);
 });
 
+test("More says which settings are the desktop layout's, and its All settings row opens them there", { timeout: 20000 }, async (t) => {
+  const { More } = await import("../src/phone/more/More.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  const row = [...more.root.querySelectorAll("button")].find((b) => b.textContent!.startsWith("All settings"))!;
+  assert.equal(row.textContent, "All settingsappearance, editor, terminal, keys, this project, Claude and the account, in the desktop layout›");
+  await settled(() => row.click());
+  assert.equal(app.state.fullIde, true);
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
+});
+
 test("a tap on a session row just after the rows moved is held, and a key press is not", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();

@@ -14,6 +14,9 @@ import { Providers } from "./Providers.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
 
+/** What the desktop layout's Settings has that this screen does not. */
+export const allSettingsText = "appearance, editor, terminal, keys, this project, Claude and the account, in the desktop layout";
+
 const seen = (at: string | undefined) => (at ? day(new Date(at)) : "never");
 
 const describe = (d: Device, self: string | undefined) =>
@@ -77,6 +80,15 @@ export function More(p: { onWhatsNew: () => void }) {
       </div>
 
       <Providers />
+      {/* The rest of Settings is the desktop layout's: this row says what and takes you there. */}
+      <button type="button" class="phone-row" onClick={() => (app.store.set({ fullIde: true }), app.openSettings())}>
+        <StateDot state="idle" />
+        <span class="phone-row-text">
+          <b>All settings</b>
+          <span class="muted">{allSettingsText}</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
 
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
