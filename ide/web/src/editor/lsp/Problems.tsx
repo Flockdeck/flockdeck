@@ -47,7 +47,7 @@ export const ProblemsView = memo(function ProblemsView() {
         (counts.errors + counts.warnings + counts.info ? (
           <Placeholder action={{ label: "Show every kind", run: () => app.desk.lsp.store.set({ problemsShown: Object.keys(names) as Severity[] }) }}>No problems of the kinds shown</Placeholder>
         ) : (
-          <Placeholder>No problems. The language servers report errors and warnings in open files here.</Placeholder>
+          <Placeholder>No problems. The language servers report errors and warnings here.</Placeholder>
         ))}
       <ul class="problems" aria-label="Problems" ref={box}>
         {groups.map((g) => {

@@ -47,7 +47,7 @@ test("Problems with every kind hidden offers Show every kind, and with none says
   const { host, p, app } = await desk(t, { "a.ts": "a\n" });
   const view = await mount(h(App.Provider, { value: app }, h(ProblemsView, {})));
   t.after(() => view.unmount());
-  assert.ok(view.root.textContent!.includes("No problems. The language servers report errors and warnings in open files here."));
+  assert.ok(view.root.textContent!.includes("No problems. The language servers report errors and warnings here."));
   app.desk.lsp.store.set({ problemsShown: [] });
   await settled(() =>
     host.emit("lsp.diagnostics", { projectId: p.id, checkout: "", language: "typescript", path: "a.ts", diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, severity: 1, message: "wrong" }] }),
