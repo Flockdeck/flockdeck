@@ -2,6 +2,7 @@
 // needs you. Nothing here answers Claude.
 import { maxIndent } from "../team/indent.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentProps } from "preact";
 import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { searching, useSearch, type Search } from "./search.ts";
 import { Announce, Button, Empty, ErrorText, Input, Placeholder, Segmented } from "../controls/index.ts";
@@ -12,7 +13,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useKeys } from "../app/keyLabels.ts";
 import { endFinished, exportTranscript, readConversation, resume, sessionMenu } from "./actions.ts";
 import { MoveBackNotice } from "../limits/MoveBackNotice.tsx";
-import { ago, checkoutName, dot, endable, filterFrom, filterOf, mayBeStuck, needsLine, otherFolders, sessionGroups, sessionMatches, shownText, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
+import { ago, checkoutName, dot, endable, filterFrom, filterOf, listKey, mayBeStuck, needsLine, otherFolders, sessionsById, sessionGroups, sessionMatches, shownText, stateCounts, stateGroupNames, stateGroups, stateLine, waitedEvery, waiting, waitingCount, withHelpers, type Grouping, type StateFilter } from "./model.ts";
 import { parseJSON, type Storage } from "../app/storage.ts";
 import { plural } from "../app/text.ts";
 import { day } from "../app/time.ts";
@@ -293,14 +294,30 @@ function GroupHead(p: { id: string; name: string; list: readonly Session[]; fold
   );
 }
 
+type RowProps = ComponentProps<typeof SessionRow>;
+
+/** A row that follows its session as it changes, while the list around it is not drawn again. */
+const LiveSessionRow = memo(function LiveSessionRow(p: RowProps) {
+  const app = useApp();
+  const session = useSelect(app.store, (st) => sessionsById(st.sessions).get(p.session.id) ?? p.session, Object.is);
+  return <SessionRow {...p} session={session} />;
+});
+
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions, projects: listed, conn } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
+  const { projects: listed, conn } = useAppPick("projects", "conn", "projectId", "layout");
+  const [query, setQuery] = useState("");
+  // The list is drawn again only when what it shows around its rows changes;
+  // each row follows its own session.
+  const { sessions } = useSelect(
+    app.store,
+    (st) => ({ sessions: st.sessions, key: listKey(st.sessions, query.trim() !== "") }),
+    (a, b) => a.key === b.key,
+  );
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
   const [filter, setFilter] = useState<StateFilter>("all");
-  const [query, setQuery] = useState("");
   const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
   // The command box offers the menu of the session in hand.
@@ -338,7 +355,7 @@ export function SessionsTool() {
   // Grouped by state, a row names its project when more than one is open.
   const where = (s: Session) => (grouping === "state" && projects.length > 1 ? projectName(s) : undefined);
   const row = ({ s, depth }: { s: Session; depth: number }) => (
-    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} on={on} />
+    <LiveSessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} on={on} />
   );
   const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
