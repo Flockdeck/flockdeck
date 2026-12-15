@@ -25,7 +25,7 @@ test("no product text calls the machine the host or this computer", () => {
 
 test("the glossary lists each word with the ones it replaces", () => {
   const glossary = readFileSync(join(src, "app", "glossary.md"), "utf8");
-  for (const row of ["| The computer Flockdeck runs on | machine, or its name | host, computer, desktop |", "| Stopping a session for good | End | Stop, Close, Kill |", "| Doing a failed read or connection once more | Try again | Retry |"]) assert.ok(glossary.includes(row), row);
+  for (const row of ["| The computer Flockdeck runs on | machine, or its name | host, computer, desktop |", "| Stopping a session for good | End | Stop, Close, Kill |", "| Doing a failed read or connection once more | Try again | Retry |", "| A device that may only look | Watch | viewer, read-only |", "| A session's briefing, and whether it may start helpers | role | agent type, persona |"]) assert.ok(glossary.includes(row), row);
 });
 
 test("no button says Retry: the glossary's word is Try again", () => {
@@ -36,5 +36,11 @@ test("no button says Retry: the glossary's word is Try again", () => {
     const code = readFileSync(join(src, f), "utf8");
     return [...shownText(code).filter((t) => wrong.test(t)), ...lines(code)].map((t) => `${f}: ${t.trim().slice(0, 80)}`);
   });
+  assert.deepEqual(found, []);
+});
+
+test("no product text calls a Watch device a viewer or read-only, or a role an agent type", () => {
+  const wrong = /\b(viewer|read-only device|agent type|persona)\b/i;
+  const found = files.flatMap((f) => shownText(readFileSync(join(src, f), "utf8")).filter((t) => wrong.test(t) && !t.startsWith("./")).map((t) => `${f}: ${t.trim().slice(0, 80)}`));
   assert.deepEqual(found, []);
 });
