@@ -23,6 +23,15 @@ Conflicts:
   Ask *helper* to resolve them shows after Abort merge.
 - The phone's Sessions shows a merge or rebase stopped on conflicts.
 
+Local models:
+
+- A port held by another program is reported as in use.
+- Ollama stopping mid-download says so; a download that ends
+  without finishing is not counted as done.
+- A session's own model is checked and loaded; a busy server refuses a
+  second model, and a missing one points to ollama pull.
+- Move back moves only sessions between turns.
+
 Fixes:
 
 - A helper approved after its manager ended is not started.
