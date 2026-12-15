@@ -204,7 +204,8 @@ func TestALineWithNoNewlineIsPickedOrLeftWithItsMarker(t *testing.T) {
 // which takes little memory however large the file: and still tells a file
 // gone from an empty one.
 func TestAHunksFileIsHashedInPieces(t *testing.T) {
-	t.Parallel()
+	// Not parallel: allocated counts the whole process, so tests running
+	// alongside would be counted too.
 	work, _ := repos(t)
 	ctx := context.Background()
 	bigFile(t, filepath.Join(work, "big.bin"))
