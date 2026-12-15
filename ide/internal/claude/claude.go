@@ -169,6 +169,9 @@ type session struct {
 	// resume says the session had a process when the last host stopped, and
 	// is to be started again.
 	resume bool
+	// cut says the last host stopped in the middle of the session's turn,
+	// which a launch resuming the conversation does not go on with.
+	cut bool
 	// begun is closed once the launch has started, by its first hook, or is
 	// held at a question it shows before then, which the user answers in
 	// their own time. It stays closed for the rest of the launch.
@@ -217,6 +220,9 @@ type saved struct {
 	// Keyed says its last launch signed in with an API key, so a limit it
 	// ran into was not the subscription's.
 	Keyed bool `json:"keyed,omitempty"`
+	// InTurn says the session was working, or asking the user, as it was
+	// saved: a host that stopped then cut its turn short.
+	InTurn bool `json:"inTurn,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -302,7 +308,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
 	}
 	m.restoreLimit()
 	return m, nil
@@ -373,7 +379,8 @@ func (m *Manager) snapshot() []saved {
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed})
+		inTurn := s.cut || s.term != nil && (s.State == proto.StateWorking || s.State == proto.StateWaiting)
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed, InTurn: live && inTurn})
 	}
 	return list
 }

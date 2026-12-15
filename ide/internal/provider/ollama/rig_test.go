@@ -70,6 +70,8 @@ type rig struct {
 	tray   *tray
 	// disk is the space the disk that holds the models has free.
 	disk uint64
+	// notes is where an adapter on the rig notes its downloads.
+	notes string
 
 	mu      sync.Mutex
 	changes []State
@@ -96,6 +98,7 @@ func newRig(t *testing.T, change func(*fakeConfig)) *rig {
 			Starts: dir,
 		},
 		spec:   Spec{ID: "local", Model: model, Port: freePort(t)},
+		notes:  filepath.Join(dir, "downloads"),
 		timers: &timers{},
 		memory: &memory{free: 20 * gb},
 		disk:   1000 * gb,
