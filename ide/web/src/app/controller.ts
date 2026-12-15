@@ -416,6 +416,7 @@ export class Controller {
     if (this.#quiet) releaseViews();
     void this.#gitLoaded?.then((g) => g.dispose());
     this.forecast.dispose();
+    for (const t of this.#settling.values()) clearTimeout(t);
     this.#desk?.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
@@ -752,39 +753,80 @@ export class Controller {
     const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     // A session that ran out waits for the person, as a waiting one does.
     const limited = s.state === "limited" && old?.state !== "limited";
-    if (waiting || finished || limited) {
-      const visible = this.visibleSessions().includes(s.id);
-      // Reviewing a branch reads its merge, which needs an Owner.
-      const review = !waiting && !limited && !this.watchOnly && this.#ownBranch(s);
-      const text = waiting ? waitingText(s) : limited ? limitedText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
-      const now = Date.now();
-      if (notify.inApp && !visible) {
-        // Joins the notice on screen if it is one of the same kind from moments ago.
-        const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
-        const b = (this.#burst = joinBurst(last, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
-        const many = b.ids.length > 1;
-        this.store.set({
-          toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
-        });
-      } else if (visible) {
-        // On screen it needs no notice, but a screen reader may be reading
-        // another part of the window: it is told, those of a burst in one.
-        const b = (this.#spoken = joinBurst(this.#spoken, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
-        announce(b.ids.length > 1 ? burstText(b) : text);
-      }
-      const away = !visible || globalThis.document?.visibilityState === "hidden";
-      // One system notification for a burst: the text is the same each time.
-      if (notify.browser && away && !this.notifier.byApp) {
-        if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) {
-          this.#lastAlert = now;
-          this.#alerted = new Map([[s.id, s.state]]);
-        } else if (this.#alerted.size) this.#alerted.set(s.id, s.state);
-      }
+    // A helper back at work: its turn's end was its lead's to read, and a
+    // notice that it finished is wrong now.
+    if (s.state !== "idle" && s.state !== "finished") this.#notFinished(s.id);
+    if (finished && s.parentId) {
+      // Most of a helper's turns end with its lead sending the next at once:
+      // told only if it is still done a moment later.
+      clearTimeout(this.#settling.get(s.id));
+      this.#settling.set(
+        s.id,
+        setTimeout(() => {
+          this.#settling.delete(s.id);
+          const now = this.state.sessions?.find((x) => x.id === s.id);
+          if (now && (now.state === "idle" || now.state === "finished")) this.#tell(now, "finished");
+        }, this.helperSettleMs),
+      );
+    } else if (waiting || finished || limited) {
+      this.#tell(s, waiting ? "waiting" : limited ? "limited" : "finished");
     } else if (this.#alerted.get(s.id) !== undefined && this.#alerted.get(s.id) !== s.state) {
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
     if (!this.#quiet && mayMoveGit(old, s, this.state.projectId, this.state.checkout || this.project?.root)) this.#statusSoon();
+  }
+
+  /** How long a helper whose turn ended must stay done before it is told, in ms. */
+  helperSettleMs = 20_000;
+  #settling = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Takes a session back out of a notice that it finished, and holds no more for it. */
+  #notFinished(id: string): void {
+    clearTimeout(this.#settling.get(id));
+    this.#settling.delete(id);
+    const toast = this.state.toast;
+    if (!toast || toast.waiting || !this.#burst || this.#burst.kind !== "finished" || toast.burst !== this.#burst.ids || !toast.burst.includes(id)) return;
+    const at = this.#burst.ids.indexOf(id);
+    const left: Burst = { ...this.#burst, ids: this.#burst.ids.filter((_, i) => i !== at), names: this.#burst.names.filter((_, i) => i !== at) };
+    this.#burst = left;
+    if (left.ids.length === 0) return this.store.set({ toast: undefined });
+    const one = left.ids.length === 1;
+    this.store.set({ toast: { ...toast, text: one ? `${left.names[0]} has finished` : burstText(left), sessionId: left.ids[0], burst: left.ids, review: undefined } });
+  }
+
+  /** Tells of session s that it waits, ran out or finished: a notice, or a screen reader when it is on screen, and the system's notification when away. */
+  #tell(s: Session, kind: "waiting" | "limited" | "finished"): void {
+    const { notify } = this.state;
+    const waiting = kind === "waiting";
+    const limited = kind === "limited";
+    const visible = this.visibleSessions().includes(s.id);
+    // Reviewing a branch reads its merge, which needs an Owner.
+    const review = !waiting && !limited && !this.watchOnly && this.#ownBranch(s);
+    const text = waiting ? waitingText(s) : limited ? limitedText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+    const now = Date.now();
+    if (notify.inApp && !visible) {
+      // Joins the notice on screen if it is one of the same kind from moments ago.
+      const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
+      const b = (this.#burst = joinBurst(last, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
+      const many = b.ids.length > 1;
+      this.store.set({
+        toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
+      });
+    } else if (visible) {
+      // On screen it needs no notice, but a screen reader may be reading
+      // another part of the window: it is told, those of a burst in one.
+      const b = (this.#spoken = joinBurst(this.#spoken, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
+      announce(b.ids.length > 1 ? burstText(b) : text);
+    }
+    const away = !visible || globalThis.document?.visibilityState === "hidden";
+    // One system notification for a burst: the text is the same each time.
+    if (notify.browser && away && !this.notifier.byApp) {
+      if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) {
+        this.#lastAlert = now;
+        this.#alerted = new Map([[s.id, s.state]]);
+      } else if (this.#alerted.size) this.#alerted.set(s.id, s.state);
+    }
   }
 
   /**

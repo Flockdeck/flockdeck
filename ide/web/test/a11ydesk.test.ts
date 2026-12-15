@@ -363,6 +363,7 @@ test("a session on screen that waits or finishes gets no notice, but a screen re
   const a = host.addSession(p.id, "api", { state: "working" });
   const app = deskController(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
+  app.helperSettleMs = 0;
   await until(() => !!app.state.sessions?.length);
   await settled(() => app.switchProject(p.id));
   await settled(() => app.openSession(a.id));

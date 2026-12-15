@@ -22,6 +22,7 @@ async function team(t: { after(f: () => unknown): void }) {
   t.after(() => app.dispose());
   let shown = 0;
   app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  app.helperSettleMs = 0;
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   return { host, app, lead, helper, storage, shown: () => shown };
 }
@@ -70,9 +71,30 @@ test("a Watch window is told a helper finished, without Review, which needs an O
   const helper = host.addSession(p.id, "fix-flag", { state: "working", parentId: lead.id, checkout: "/o-fix" });
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
+  app.helperSettleMs = 0;
   await until(() => (app.state.sessions?.length ?? 0) === 2);
   host.setSession(helper.id, { state: "finished" });
   await until(() => app.state.toast !== undefined);
   assert.equal(app.state.toast!.text, "fix-flag has finished");
   assert.equal(app.state.toast!.review, undefined);
+});
+
+test("a helper told finished that goes back to work is taken out of the notice, and one still done stays in it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead", { state: "idle" });
+  const a = host.addSession(p.id, "api", { state: "working", parentId: lead.id });
+  const b = host.addSession(p.id, "web", { state: "working", parentId: lead.id });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  app.helperSettleMs = 0;
+  await until(() => (app.state.sessions?.length ?? 0) === 3);
+  host.setSession(a.id, { state: "finished" });
+  host.setSession(b.id, { state: "finished" });
+  await until(() => app.state.toast?.text === "2 sessions have finished: api and web");
+  host.setSession(a.id, { state: "working" });
+  await until(() => app.state.toast?.text === "web has finished");
+  assert.equal(app.state.toast!.sessionId, b.id);
+  host.setSession(b.id, { state: "working" });
+  await until(() => app.state.toast === undefined);
 });

@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -524,5 +525,84 @@ func TestAPushWaitsWhileSomeoneIsAtTheDesk(t *testing.T) {
 	s.Wait()
 	if relay.count() != 3 || len(held) != 0 {
 		t.Fatalf("no window with the focus: sent %d, held %v", relay.count(), held)
+	}
+}
+
+// TestAHelperIsPushedOnlyWhenItStaysDone covers five helpers for an hour:
+// each of their turns ended in a push, though their lead sent the next at
+// once, and the phone was told of work nobody had to look at.
+func TestAHelperIsPushedOnlyWhenItStaysDone(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Waiting: true, Error: true})
+	var held []time.Duration
+	during := func() {}
+	s.sleep = func(_ context.Context, d time.Duration) bool {
+		held = append(held, d)
+		during()
+		return true
+	}
+	s.Observe("session.changed", proto.Session{ID: "lead", State: proto.StateFinished})
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateWorking})
+	// Its lead sends the next while the push is held.
+	during = func() {
+		s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateWorking})
+	}
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 0 || !slices.Equal(held, []time.Duration{helperSettle}) {
+		t.Fatalf("a helper its lead went on with: sent %d, held %v; the lead at rest is no reason", relay.count(), held)
+	}
+	during = func() {}
+	s.Observe("session.changed", proto.Session{ID: "fix", ParentID: "lead", State: proto.StateFinished})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Fatalf("a helper still done: sent %d, want 1", relay.count())
+	}
+}
+
+// TestAnHourOfFiveHelpersPushesWhatNeedsThePerson plays the hour the
+// window's noise test plays: five helpers, six turns each, two waits each,
+// the lead going on at once after each of the first five turns. Away from
+// the desk, the phone is told of each wait and each helper's work done.
+func TestAnHourOfFiveHelpersPushesWhatNeedsThePerson(t *testing.T) {
+	s, relay, _, now := service(proto.PushKinds{Waiting: true, Error: true})
+	var goOn []string
+	s.sleep = func(context.Context, time.Duration) bool {
+		for _, id := range goOn {
+			s.Observe("session.changed", proto.Session{ID: id, ParentID: "lead", State: proto.StateWorking})
+		}
+		goOn = nil
+		return true
+	}
+	start := *now
+	type step struct {
+		at    time.Duration
+		id    string
+		state proto.SessionState
+		next  bool
+	}
+	var steps []step
+	for h := 0; h < 5; h++ {
+		id := fmt.Sprintf("helper-%d", h+1)
+		for k := 0; k < 6; k++ {
+			t0 := time.Duration(h*2+k*10) * time.Minute
+			steps = append(steps, step{t0, id, proto.StateWorking, false})
+			if k == 1 || k == 4 {
+				steps = append(steps, step{t0 + 3*time.Minute, id, proto.StateWaiting, false}, step{t0 + 3*time.Minute + 40*time.Second, id, proto.StateWorking, false})
+			}
+			steps = append(steps, step{t0 + 9*time.Minute, id, proto.StateFinished, k < 5})
+		}
+	}
+	slices.SortStableFunc(steps, func(a, b step) int { return int(a.at - b.at) })
+	for _, st := range steps {
+		*now = start.Add(st.at)
+		if st.next {
+			goOn = append(goOn, st.id)
+		}
+		s.Observe("session.changed", proto.Session{ID: st.id, ParentID: "lead", State: st.state})
+		s.Wait()
+	}
+	t.Logf("pushes in the hour: %d", relay.count())
+	if relay.count() != 15 {
+		t.Errorf("pushes = %d, want 15: 10 waits and 5 helpers done", relay.count())
 	}
 }
