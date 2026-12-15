@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -156,16 +157,45 @@ func fileHashes(dir string, files []string) map[string]string {
 	}
 	defer root.Close()
 	for _, f := range files {
-		data, err := root.ReadFile(filepath.FromSlash(f))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
+		if h, err := fileHash(root, filepath.FromSlash(f)); errors.Is(err, fs.ErrNotExist) {
 			out[f] = ""
-		case err == nil:
-			sum := sha256.Sum256(data)
-			out[f] = hex.EncodeToString(sum[:])
+		} else if err == nil {
+			out[f] = h
 		}
 	}
 	return out
+}
+
+// fileHash is a hash of the file name under root. A file's content is read a
+// piece at a time, so that one of any size takes no more memory; a link is
+// its target, and anything else (a pipe, say, which a read would wait on
+// for ever) its kind alone.
+func fileHash(root *os.Root, name string) (string, error) {
+	fi, err := root.Lstat(name)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.New()
+	switch mode := fi.Mode(); {
+	case mode.IsRegular():
+		file, err := root.Open(name)
+		if err != nil {
+			return "", err
+		}
+		defer file.Close()
+		if _, err := io.Copy(sum, file); err != nil {
+			return "", err
+		}
+	case mode&fs.ModeSymlink != 0:
+		target, err := root.Readlink(name)
+		if err != nil {
+			return "", err
+		}
+		sum.Write([]byte("link " + target))
+	default:
+		sum.Write([]byte("kind " + mode.Type().String()))
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
 // shelfPart is a part of a shelf's patch, and the files it changes.
