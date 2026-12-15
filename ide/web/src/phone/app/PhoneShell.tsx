@@ -34,7 +34,7 @@ import { PhoneNav } from "./navContext.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
-import { baseOf } from "../../files/ops.ts";
+import { baseOf } from "../../files/paths.ts";
 import { onPushTap, tapIsFor } from "./pushTap.ts";
 import { tapTarget, type TapTarget } from "./tapTarget.ts";
 import { roster } from "../sessions/groups.ts";

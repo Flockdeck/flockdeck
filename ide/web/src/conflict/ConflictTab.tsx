@@ -14,7 +14,7 @@ import { fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, sideTitle, sidesOf, type Sides } from "./model.ts";
 import { Resolver } from "./Resolver.tsx";
 import "./conflict.css";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { commitMerge } from "../changes/OperationCard.tsx";

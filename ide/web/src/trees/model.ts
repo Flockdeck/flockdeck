@@ -1,7 +1,7 @@
 // Overlap between sessions that share a folder, from the files each one's hooks
 // reported. Overlap between working trees comes from the host, from git.
 import { MaxIgnoredPaths, type IgnoredFiles, type MergeOrder, type Overlap, type Session, type Worktree, type WorktreeList } from "../../../proto/ts/proto.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { nameList, plural, sizeText, visible } from "../app/text.ts";
 import { folderKey } from "../repos/repos.ts";
 import { checkoutName } from "../sessions/model.ts";

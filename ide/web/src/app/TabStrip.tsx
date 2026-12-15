@@ -10,7 +10,7 @@ import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { externalName, groupsAllowed, tabId, type Tab } from "./layout.ts";
 import { isPinned, moveToGroup, tabsToClose } from "./tabMoves.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { baseOf, dirOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/paths.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { mayBeStuck } from "../sessions/order.ts";
 import { reviewTitle } from "../review/title.ts";

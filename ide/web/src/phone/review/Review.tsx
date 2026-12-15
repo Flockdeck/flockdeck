@@ -26,7 +26,7 @@ import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
-import { baseOf, dirOf } from "../../files/ops.ts";
+import { baseOf, dirOf } from "../../files/paths.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";

@@ -4,7 +4,7 @@ import { useApp } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { Viewer } from "../editor/views.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { readAtRef, refLabel } from "./model.ts";
 import { visible } from "../app/text.ts";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";

@@ -19,7 +19,7 @@ import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural, visible } from "../app/text.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { fileItems } from "../files/fileMenu.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { OperationCard } from "./OperationCard.tsx";

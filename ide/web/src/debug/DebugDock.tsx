@@ -18,7 +18,7 @@ import { focusNearWhenGone } from "../controls/opener.ts";
 import { debugSteps, frameLine, maxWatches, stateText } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
 import { copyItem, useMenu } from "../app/bits.tsx";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { errorText } from "../app/errors.ts";
 
 /** A page of an array or slice's elements. */

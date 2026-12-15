@@ -41,7 +41,7 @@ import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { versionName } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
-import { within } from "../files/ops.ts";
+import { within } from "../files/paths.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
 import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { isScratch, ScratchCheckout } from "../scratch/model.ts";

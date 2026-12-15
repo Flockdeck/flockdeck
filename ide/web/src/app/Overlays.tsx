@@ -9,7 +9,7 @@ import { copy } from "./bits.tsx";
 import { useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";

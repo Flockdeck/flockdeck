@@ -7,7 +7,7 @@ import type { Storage } from "../app/storage.ts";
 import type { Store } from "../app/store.ts";
 import { dropClipboard } from "../compare/clipboards.ts";
 import { fileKey, isDirty, type Buffers, type FileRef } from "../files/buffers.ts";
-import { within } from "../files/ops.ts";
+import { within } from "../files/paths.ts";
 import type { Place } from "../nav/places.ts";
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
