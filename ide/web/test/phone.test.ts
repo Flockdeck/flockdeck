@@ -501,6 +501,8 @@ test("a phone the machine turns away says it is trying, one on another version t
   // A relay that has just restarted turns devices away too, so nothing is said of revoking while it tries.
   assert.deepEqual(unreachableText("jim-pc", seen, "refused"), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
   assert.deepEqual(unreachableText("jim-pc", seen, "refused_long"), unreachableText("jim-pc", seen, "refused"), "however long it lasts");
+  // The relay not answering is this device's connection or the relay, not the machine.
+  assert.deepEqual(unreachableText("jim-pc", seen, "relay"), ["Cannot reach Flockdeck Remote", "Check that this device is online. It connects by itself once it is. Still trying."]);
   // Back after a week, the day is said with the time.
   assert.match(unreachableText("jim-pc", seen, "unreachable", new Date(2026, 11, 15, 9))[1], new RegExp(`^Last seen ${day(seen)}, ${clock(seen)}\\.`));
   assert.match(unreachableText("jim-pc", seen, "unreachable", new Date(2026, 11, 8, 21))[1], new RegExp(`^Last seen ${clock(seen)}\\.`));

@@ -89,6 +89,9 @@ export const raiseText = (machine: string) =>
  */
 export const refusedText = (machine: string) => `${machine} isn't available right now.`;
 
+/** The relay did not answer: this device may be offline, and the machine is not to blame. */
+export const relayText = "Could not reach Flockdeck Remote. Check that this device is online.";
+
 /** Whether the machine has turned this device away for long enough that Forget is offered beside Retry. */
 export const forgetHelps = (trouble: Trouble): boolean => trouble === "refused_long";
 
@@ -107,7 +110,9 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
       : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
-    : trouble === "refused" || trouble === "refused_long"
+    : trouble === "relay"
+      ? relayText
+      : trouble === "refused" || trouble === "refused_long"
       ? refusedText(machine)
       : trouble === "limit"
         ? limitText
@@ -165,6 +170,7 @@ export const retryHelps = (trouble: Trouble): boolean => trouble !== "lapsed" &&
  * device away answers, so its line does not say to check that it is on. */
 export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble, now = new Date()): [string, string] {
   if (trouble === "refused" || trouble === "refused_long") return [`Cannot reach ${machine}`, `${refusedText(machine)} Still trying.`];
+  if (trouble === "relay") return ["Cannot reach Flockdeck Remote", "Check that this device is online. It connects by itself once it is. Still trying."];
   if (trouble === "version") return ["Update this page to continue", versionText(machine)];
   if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
   if (trouble === "lapsed") return [`Cannot reach ${machine}`, `${lapsedText} This page connects by itself once you have.`];
