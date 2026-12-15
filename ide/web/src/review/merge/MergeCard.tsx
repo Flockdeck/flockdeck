@@ -14,7 +14,7 @@ import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
 import { AskForChanges, AskToResolve } from "./AskForChanges.tsx";
 import "../review.css";
-import { plural, visible } from "../../app/text.ts";
+import { nameList, plural, visible } from "../../app/text.ts";
 import { shortId } from "../../gitlog/model.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { useTreesWith } from "../../trees/actions.ts";
@@ -114,6 +114,11 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const confirm = () => {
     const shown = merge;
     asked.current = true;
+    // A helper that has finished still has its process open in the folder,
+    // which keeps the worktree: removing it after the merge ends those first.
+    // One still working, or waiting on an answer, is left to end by hand.
+    const inFolder = (app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.state !== "exited" && sameCheckout(s.checkout, checkout, app.project?.root ?? ""));
+    const ending = removable && inFolder.every((s) => s.state === "idle" || s.state === "finished") ? inFolder : [];
     const run = (fastForward: boolean) => async (removeAfter?: boolean) => {
       if (removable) {
         if (removeAfter) app.storage.setItem(removeKey, "1");
@@ -139,6 +144,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         setMerged(true);
         // The merge is done whatever the removal does: a removal that fails
         // is said here with it, and the dialog does not offer the merge again.
+        if (removeAfter && removable) await Promise.allSettled(ending.map((s) => app.transport.call("sessions.end", { id: s.id })));
         if (removeAfter && removable) await act!.removeAfterMerge(removable).catch((e: Error) => setDone(`${merged} The worktree was not removed: ${e.message}`));
       }
     };
@@ -149,7 +155,12 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         text: "",
         facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer", checks),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
-        ...(removable && { check: { label: "Remove the worktree and its branch after merging", on: app.storage.getItem(removeKey) === "1" } }),
+        ...(removable && {
+          check: {
+            label: ending.length ? `End ${nameList(ending.map((s) => visible(s.name)))}, then remove the worktree and its branch after merging` : "Remove the worktree and its branch after merging",
+            on: app.storage.getItem(removeKey) === "1",
+          },
+        }),
         action: "Merge",
         busy: "Merging...",
         run: run(false),

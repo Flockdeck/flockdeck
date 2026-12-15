@@ -112,6 +112,43 @@ test("the merge confirmation can remove the worktree and its branch after mergin
   assert.equal(removed(host).length, 1);
 });
 
+test("removing the worktree after merging ends the helper that finished in it first, which would otherwise keep it", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.merge = { ...host.merge, branch: "open" };
+  const helper = host.addSession(p.id, "Fixer", { state: "finished", checkout: "/w/open" });
+  await app.loadSessions();
+  await until(() => !!app.state.sessions?.some((s) => s.id === helper.id));
+  app.storage.setItem(removeAfterMergeKey(p.id), "1");
+  const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /End Fixer, then remove the worktree and its branch after merging/);
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => removed(host).length === 1);
+  const at = (method: string) => host.calls.findIndex((c) => c.method === method);
+  assert.ok(at("sessions.end") >= 0 && at("sessions.end") < at("vcs.worktrees.remove"), "ended, then removed");
+});
+
+test("a helper still working in the worktree is not ended by a merge: the worktree stays, as before", { timeout: 20000 }, async (t) => {
+  const { host, app, p } = await project(t);
+  host.merge = { ...host.merge, branch: "open" };
+  const helper = host.addSession(p.id, "Fixer", { state: "working", checkout: "/w/open" });
+  await app.loadSessions();
+  await until(() => !!app.state.sessions?.some((s) => s.id === helper.id));
+  const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge into main"));
+  await settled(() => button(view.root, "Merge...").click());
+  await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
+  assert.match(view.root.querySelector(".dialog")!.textContent!, /^(?!.*End Fixer).*Remove the worktree and its branch after merging/s);
+  await settled(() => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]")!.click());
+  await settled(() => button(view.root, "Merge").click());
+  await until(() => removed(host).length === 1);
+  assert.equal(host.calls.some((c) => c.method === "sessions.end"), false);
+});
+
 test("Ctrl+Enter, or Cmd+Enter on a Mac, is the merge key", () => {
   const k = (m: { ctrl?: boolean; meta?: boolean; shift?: boolean }) => ({ key: "Enter", ctrlKey: !!m.ctrl, metaKey: !!m.meta, altKey: false, shiftKey: !!m.shift });
   assert.ok(isMergeKey(k({ ctrl: true }), false));
