@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
+import type { Session } from "../../proto/ts/proto.ts";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -160,6 +161,24 @@ test("file tabs of the same name show their folders, and every file tab its path
   assert.deepEqual(fileTabNames({ kind: "trees" }, [a]), {});
 });
 
+test("a working session is heard as working, not at each tool it runs, and heard again when it waits", async (t) => {
+  const { heardState, stateLine } = await import("../src/sessions/model.ts");
+  const s = (extra: Partial<Session>) => ({ id: "a", name: "Moves", state: "working", background: 0, stateSince: "2026-12-15T10:00:00Z", ...extra }) as Session;
+  assert.equal(stateLine(s({ tool: "Bash" })), "working: Bash");
+  assert.equal(heardState(s({ tool: "Bash" })), "working");
+  assert.equal(heardState(s({ tool: "Edit", background: 2 })), "working");
+  assert.equal(heardState(s({ state: "waiting", waitingFor: "permission", tool: "Bash" })), "waiting: Bash");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const m = host.addSession(p.id, "Moves", { state: "working", tool: "Bash" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions !== undefined);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: m.id })));
+  assert.match(html, /<p role="status" class="sr">working<\/p>/);
+  assert.match(html, /class="session-state muted">working: Bash</);
+});
+
 test("the toolbar's project and branch pickers say what they are and that they open a menu", () => {
   const html = render(h(Chip, { label: "Project orchard", menu: true, children: "orchard ▾" }));
   assert.match(html, /aria-label="Project orchard"/);
@@ -173,7 +192,7 @@ test("a session's state is said as it changes, and an ended session offers Resum
   const app = deskController(createClient(host.connect), memoryStorage());
   await until(() => app.state.sessions !== undefined);
   const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
-  assert.match(html, /role="status" class="session-state/);
+  assert.match(html, /<p role="status" class="sr">exited<\/p>/);
   assert.equal(html.match(/>Resume</g)?.length, 1);
   app.dispose();
 });
