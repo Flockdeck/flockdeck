@@ -52,6 +52,8 @@ export interface PipelinedRead {
 }
 
 export interface Transport {
+  /** Over the relay, where each byte sent costs a phone data and battery. */
+  readonly remote?: boolean;
   readonly state: ConnectionState;
   /** Called on every change of state. Returns the unsubscribe function. */
   watchState(listener: (state: ConnectionState) => void): () => void;

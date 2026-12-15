@@ -503,7 +503,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     const trouble = createStore<{ is: Trouble }>({ is: undefined });
     const transport = createClient(
       remoteConnect(remote, machine, (is) => trouble.set({ is })),
-      { backoff: machineBackoff(remote.secure.backoff(), () => trouble.get().is) },
+      { backoff: machineBackoff(remote.secure.backoff(), () => trouble.get().is), remote: true },
     );
     return { trouble, app: new Controller(transport, localStorage, viewportOf(window), machine.name) };
   }, [machine.id]);
