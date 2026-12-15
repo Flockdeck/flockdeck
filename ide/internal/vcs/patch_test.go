@@ -43,7 +43,6 @@ func patchOf(path, body string) string {
 // links and submodules in the patch, paths into git's folder, the state
 // folder or out of the checkout, a link on disk on the way, and size.
 func TestAPatchIsRefused(t *testing.T) {
-	t.Parallel()
 	work, _ := repos(t)
 	link := "diff --git a/l b/l\nnew file mode 120000\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+/etc/passwd\n\\ No newline at end of file\n"
 	module := "diff --git a/m b/m\nnew file mode 160000\nindex 0000000..1111111\n--- /dev/null\n+++ b/m\n@@ -0,0 +1 @@\n+Subproject commit 1111111111111111111111111111111111111111\n"

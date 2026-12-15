@@ -94,7 +94,6 @@ func TestGeneratedFilesAreKnownByName(t *testing.T) {
 // The agent's uncommitted work is its own diff, against HEAD, without
 // Flockdeck's state folder.
 func TestTheBranchDiffShowsWorkNotCommittedYet(t *testing.T) {
-	t.Parallel()
 	main, _ := repos(t)
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
@@ -241,7 +240,6 @@ func TestChunksAreSlicesOfThePatch(t *testing.T) {
 // From a subfolder checkout, Flockdeck's state folder elsewhere in the same
 // repository is left out too: the shield is asked from the repository's top.
 func TestTheStateFolderIsLeftOutFromASubfolderCheckout(t *testing.T) {
-	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "sub/a.txt", "a\n")
 	commitAll(t, main, "sub")

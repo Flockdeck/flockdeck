@@ -106,7 +106,6 @@ func TestGitWritesDoNotGoThroughALink(t *testing.T) {
 // A hard link in the checkout to one of Flockdeck's own files is not shown
 // in a diff, though git lists it as a new file.
 func TestAHardLinkToAStateFileHasNoDiff(t *testing.T) {
-	t.Parallel()
 	work, _ := repos(t)
 	state := t.TempDir()
 	write(t, state, "keys.json", "secret\n")

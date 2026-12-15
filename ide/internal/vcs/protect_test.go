@@ -12,7 +12,6 @@ import (
 )
 
 func TestStatusAndDiffLeaveOutTheStateDirectory(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir() // a repository rooted above it
 	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
@@ -44,7 +43,6 @@ func TestStatusAndDiffLeaveOutTheStateDirectory(t *testing.T) {
 // The conflict list and Resolve left the state directory in, though every other
 // method that names paths leaves it out.
 func TestConflictsLeaveOutTheStateDirectory(t *testing.T) {
-	t.Parallel()
 	work, _ := repos(t)
 	write(t, work, "state/host.json", "base\n")
 	git(t, work, "add", "-A")

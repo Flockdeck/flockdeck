@@ -183,7 +183,6 @@ func TestAHunkOfALinkIsNotUndone(t *testing.T) {
 
 // A hunk in Flockdeck's own state folder is not found, as everywhere else.
 func TestAHunkInTheStateFolderIsNotUndone(t *testing.T) {
-	t.Parallel()
 	main, _ := repos(t)
 	write(t, main, "state/n.txt", twenty(nil))
 	into := commitAll(t, main, "state")
