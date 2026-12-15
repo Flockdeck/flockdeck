@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/debug/fakedap"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -109,7 +110,13 @@ func TestANodeProgramIsDebuggedInJSDebugsChildSession(t *testing.T) {
 	if got := requestsOf(f.terms.parent, "setBreakpoints"); len(got) != 0 {
 		t.Errorf("the parent was sent breakpoints: %v", got)
 	}
-	if got := f.terms.parent.Answers(); len(got) != 1 || got[0].Command != "startDebugging" || got[0].Arguments["success"] != true {
+	// The parent's answer is read on its own goroutine, so it may land just
+	// after the child has stopped.
+	got := f.terms.parent.Answers()
+	for deadline := time.Now().Add(30 * time.Second); len(got) == 0 && time.Now().Before(deadline); got = f.terms.parent.Answers() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(got) != 1 || got[0].Command != "startDebugging" || got[0].Arguments["success"] != true {
 		t.Errorf("startDebugging was answered %v", got)
 	}
 	child := requestsOf(f.terms.adapter, "launch")
