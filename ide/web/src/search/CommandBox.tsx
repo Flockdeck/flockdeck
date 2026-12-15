@@ -14,6 +14,7 @@ import { focusResultsSoon, toolShortcut, worktreesShortcut } from "../app/dockfo
 import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { shortcutAction } from "../app/shortcuts.ts";
+import { perform } from "../app/perform.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -100,13 +101,15 @@ function actions(app: Controller): Row[] {
     for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.desk.runs.start(r), r.command);
   }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
+  add(label("splitRight"), () => app.splitFocused(), keys("splitRight"));
+  add("Keyboard shortcuts", () => perform(app, { type: "help" }), "F1");
   add("Reset layout", () => app.resetLayout());
   for (const p of paneIds) {
     const here = app.state.panes.place[p];
     for (const x of places) if (!samePlace(x.place, here)) add(`Move ${paneNames[p]} to ${x.label}`, () => moveAndFocus(app, p, x.place));
   }
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
-  add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  add(label("waitingPrev"), () => app.nextWaiting(-1), keys("waitingPrev"));
   add(label("sessionNext"), () => app.nextSession(1), keys("sessionNext"));
   add(label("sessionPrev"), () => app.nextSession(-1), keys("sessionPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
@@ -115,6 +118,7 @@ function actions(app: Controller): Row[] {
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
   const shownFile = app.activeTab();
   if (shownFile?.kind === "file") {
+    if (!app.readOnly) add(label("save"), () => perform(app, { type: "save" }), keys("save"));
     add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
     const line = app.state.cursor?.line ?? 1;
     add("Copy reference", () => void copyOrSay(reference(shownFile.path, line), (t) => app.say(t)), "path:line");
