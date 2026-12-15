@@ -229,3 +229,34 @@ test("the default accent is marked, as each list's default is", async (t) => {
   const names = [...view.root.querySelectorAll(".swatch")].map((b) => b.getAttribute("aria-label"));
   assert.deepEqual(names, ["Blue (default)", "Violet", "Teal"]);
 });
+
+test("a typed setting says once it is saved, until typed in again, and the js-debug path can go back to the PATH", async (t) => {
+  const { app, host, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(EditorSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("input"));
+  const field = (label: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === label)!;
+    return document.getElementById(l.htmlFor) as HTMLInputElement;
+  };
+  const type = (el: HTMLInputElement, v: string) => {
+    el.value = v;
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  await settled(() => type(field("TODO words"), "TODO, NOTE"));
+  await settled(() => button(view.root, "Save words").click());
+  await until(() => words(view.root).includes("Saved. The TODO view lists these words."));
+  assert.deepEqual(app.state.settings.todo, ["TODO", "NOTE"]);
+  await settled(() => type(field("TODO words"), "TODO, NOTE, BUG"));
+  assert.ok(!words(view.root).includes("Saved. The TODO view"), "typing again takes it back");
+
+  await settled(() => type(field("js-debug path"), "/opt/js-debug/dapDebugServer.js"));
+  await settled(() => button(view.root, "Save path").click());
+  await until(() => app.state.settings.debug?.jsDebug === "/opt/js-debug/dapDebugServer.js");
+  await until(() => words(view.root).includes("Saved. The next debug session uses it."));
+  await settled(() => button(view.root, "Use the PATH").click());
+  await until(() => app.state.settings.debug?.jsDebug === "");
+  assert.ok(words(view.root).includes("Saved. The next debug session uses js-debug-adapter from the PATH."));
+  assert.ok(host.calls.some((c) => c.method === "settings.set"));
+});
