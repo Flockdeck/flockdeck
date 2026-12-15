@@ -885,3 +885,22 @@ for (const where of ["desk", "phone"] as const) {
     await until(() => start().getAttribute("aria-disabled") !== "true");
   });
 }
+
+test("on the remote page, a Forget that fails keeps the desktop and says why, in place", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machines = [{ id: "a", name: "jim-pc", token: "a" }] as unknown as Machine[];
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => machines, pending: async () => [], forget: () => Promise.reject(new Error("storage is closed to this page")) },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const view = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(undefined) }));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Forget jim-pc"));
+  await settled(() => button(view.root, "Forget jim-pc")!.click());
+  await settled(() => button(view.root, "Forget")!.click());
+  await until(() => !!view.root.querySelector('[role="alert"]'));
+  assert.equal(view.root.querySelector('[role="alert"]')!.textContent, "jim-pc is still paired with this device: storage is closed to this page");
+  assert.ok(button(view.root, "Open jim-pc"), "it is still listed");
+  assert.ok(button(view.root, "Forget"), "and Forget can be tried again");
+});
