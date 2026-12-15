@@ -1,6 +1,6 @@
 // Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
+import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
@@ -23,7 +23,7 @@ import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { stateLine, switchOrder } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
-import { chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { byFile, capped, capText, chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useMask, useModes } from "./mask.ts";
 import { useFileNames } from "./names.ts";
 import { goToLine } from "./open.ts";
@@ -351,7 +351,8 @@ function Search({ docked }: { docked: boolean }) {
     if (query === ":" && tab?.kind === "file") return [];
     if (chip === "Symbols") return symbolRows(symbols);
     if (text) {
-      return hits.map((h) => hitRow(app, h, { query, caseSensitive, regex, wholeWord }));
+      // Each file's matches together, under its head.
+      return byFile(hits).flatMap((f) => f.hits.map((h) => hitRow(app, h, { query, caseSensitive, regex, wholeWord })));
     }
     if (chip === "Recent files" || chip === "Recent locations" || chip === "Bookmarks") return listRows(chip);
     const sessionRows = (list: typeof sessions): Row[] =>
@@ -438,7 +439,7 @@ function Search({ docked }: { docked: boolean }) {
   else if (chip === "Symbols") note = symbolNote;
   else if (text && typeof searching === "object") note = `Search failed: ${errorText(searching.error, app.machine)}`;
   else if (text && searching === "running") note = "Searching...";
-  else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
+  else if (text && capped(hits)) note = capText;
   else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", changedOn(app.state.settings)), isMac())} bookmarks the caret's line.`;
   else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
   else if (list.length === 0 && query === ":" && app.activeTab()?.kind === "file") note = "Type a line number, then press Enter.";
