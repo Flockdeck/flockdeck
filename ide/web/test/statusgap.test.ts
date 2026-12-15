@@ -43,3 +43,25 @@ test("changes that keep coming are read once every two seconds, the last one inc
   mock.timers.tick(1750);
   assert.equal(reads(), 6);
 });
+
+// A read asked for while another is on its way, as a save does: the older
+// answer can come last, and must not replace the newer status.
+test("a status read asked while another is on its way is not undone by the older answer", async () => {
+  const answers: ((branch: string) => void)[] = [];
+  const store = createStore({ projectId: "p", checkout: "", status: undefined as unknown, commitMessage: "" });
+  const w = {
+    store,
+    transport: { call: () => new Promise((r) => answers.push((branch) => r({ checkout: { path: "/o", projectId: "p", branch }, changes: [] }))) },
+    storage: memoryStorage(),
+    gitCheckout: () => "",
+  } as unknown as GitWindow;
+  const git = new Git(w);
+  const older = git.refreshStatus();
+  const newer = git.refreshStatus();
+  answers[1]!("idea");
+  await newer;
+  answers[0]!("main");
+  await older;
+  assert.equal((store.get().status as { checkout: { branch: string } }).checkout.branch, "idea");
+  git.dispose();
+});
