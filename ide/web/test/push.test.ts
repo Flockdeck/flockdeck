@@ -273,6 +273,20 @@ test("a window tells the host which sessions it has on screen and whether it has
   stop();
   app.dispose();
   app.transport.close();
+  // An older host is not told: it has no word for it.
+  const old = new FakeHost();
+  old.minor = 7;
+  const q = old.addProject("orchard", "/work/orchard");
+  const t = old.addSession(q.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app7 = deskController(createClient(old.connect, { backoff: [600] }), memoryStorage());
+  app7.showing = () => [t.id];
+  const stop7 = reportShowing(app7, Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState, hasFocus: () => true }) as unknown as Document, new EventTarget() as unknown as Window);
+  await until(() => old.showing?.[0] === t.id && app7.state.conn.status === "connected");
+  await settle();
+  assert.ok(old.calls.filter((c) => c.method === "push.showing" && c.params.focused).length === 0, "an older host was told of the focus");
+  stop7();
+  app7.dispose();
+  app7.transport.close();
 });
 
 test("a worker scope is only ever under /push/, for a base64url machine id", () => {
