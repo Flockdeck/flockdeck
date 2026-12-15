@@ -28,7 +28,7 @@ import type { LastRun } from "../runs/runs.ts";
 import { Forecast, newClashes, newClashText, type ForecastState } from "../trees/forecast.ts";
 import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
-import { createStore, type Store } from "./store.ts";
+import { createStore, holdViews, releaseViews, type Store } from "./store.ts";
 import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
 import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
@@ -370,6 +370,7 @@ export class Controller {
     return whileHidden(page, {
       quiet: () => {
         this.#quiet = true;
+        holdViews();
         let resolve = () => {};
         const promise = new Promise<void>((r) => (resolve = r));
         this.#shown = { promise, resolve };
@@ -377,6 +378,7 @@ export class Controller {
       },
       loud: () => {
         this.#quiet = false;
+        releaseViews();
         this.#shown?.resolve();
         this.#shown = undefined;
         narrow(undefined);
@@ -386,6 +388,7 @@ export class Controller {
   }
 
   dispose(): void {
+    if (this.#quiet) releaseViews();
     this.#git.dispose();
     this.forecast.dispose();
     this.#desk?.dispose();

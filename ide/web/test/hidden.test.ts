@@ -1,5 +1,7 @@
 // A window out of sight does less, and catches up when it is shown again.
-import { until } from "./dom.ts";
+import { mount, settled, until } from "./dom.ts";
+import { h } from "preact";
+import { createStore, holdViews, releaseViews, useSelect } from "../src/app/store.ts";
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { quietAfter, whileHidden } from "../src/app/hidden.ts";
@@ -79,4 +81,22 @@ test("a quiet window's terminal takes no output until it is shown, then all of i
   app.whenShown = () => undefined;
   show();
   await until(() => text().includes("while away"));
+});
+
+test("held views draw nothing as the store changes, then once when let go, while plain listeners hear each change", async (t) => {
+  const store = createStore({ waiting: 0 });
+  let draws = 0;
+  const Count = () => (draws++, h("p", null, String(useSelect(store, (s) => s.waiting))));
+  const view = await mount(h(Count, null));
+  t.after(() => view.unmount());
+  const heard: number[] = [];
+  store.subscribe(() => heard.push(store.get().waiting));
+  const before = draws;
+  holdViews();
+  for (let n = 1; n <= 5; n++) await settled(() => store.set({ waiting: n }));
+  assert.equal(draws, before, "nothing drawn while held");
+  assert.deepEqual(heard, [1, 2, 3, 4, 5]);
+  await settled(() => releaseViews());
+  assert.equal(draws, before + 1);
+  assert.equal(view.root.textContent, "5");
 });

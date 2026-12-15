@@ -24,12 +24,31 @@ export function createStore<T extends object>(initial: T): Store<T> {
   };
 }
 
+// While views are held, a store's change redraws no view: each view that
+// would have looked is noted, once, and looks when they are let go. A hidden
+// window holds them: its title, icon and badge follow the store themselves.
+let held: Set<() => void> | undefined;
+
+/** Holds views' redraws until releaseViews. */
+export function holdViews(): void {
+  held ??= new Set();
+}
+
+/** Lets held views look at their stores again, each once. */
+export function releaseViews(): void {
+  const due = held;
+  held = undefined;
+  due?.forEach((look) => look());
+}
+
+const whenShown = (look: () => void) => () => (held ? void held.add(look) : look());
+
 export function useStore<T extends object>(store: Store<T>): T {
   const [, setTick] = useState(0);
   const seen = store.get();
   useLayoutEffect(() => {
     const check = () => setTick((n) => n + 1);
-    const off = store.subscribe(check);
+    const off = store.subscribe(whenShown(check));
     if (store.get() !== seen) check();
     return off;
   }, [store]);
@@ -59,7 +78,7 @@ export function useSelect<T extends object, R>(store: Store<T>, select: (state: 
     const check = () => {
       if (!same(latest.current(store.get()), shown.current)) setTick((n) => n + 1);
     };
-    const off = store.subscribe(check);
+    const off = store.subscribe(whenShown(check));
     check();
     return off;
   }, [store]);
