@@ -87,6 +87,9 @@ func errText(err error) string {
 // and \\ read as escapes. An unquoted value ends at " #".
 func ParseEnvFile(text string) ([]proto.EnvVar, error) {
 	var vars []proto.EnvVar
+	// Windows PowerShell 5.1 and older Notepad start UTF-8 with a byte order
+	// mark, which is no part of the first name.
+	text = strings.TrimPrefix(text, "\uFEFF")
 	for i, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
