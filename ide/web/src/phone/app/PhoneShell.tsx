@@ -89,6 +89,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   useWindow(app);
   // The system's back gesture closes the screen that is open.
   useEffect(() => followBack(nav, history, window), [nav]);
+  useEffect(() => app.statusOnDemand(), [app]);
 
   const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.

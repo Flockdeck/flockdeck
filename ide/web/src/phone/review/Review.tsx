@@ -50,6 +50,7 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
   // The diffs wait for the status Review asks for, so that the one already
   // held and the fresh one do not each read every diff.
   const [fresh, setFresh] = useState(false);
+  useEffect(() => app.showStatus(), [app]);
   useEffect(() => {
     if (conn.status !== "connected") return;
     let current = true;
