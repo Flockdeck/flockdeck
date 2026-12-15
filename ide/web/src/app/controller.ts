@@ -349,6 +349,13 @@ export class Controller {
 
   /** Whether the window is hidden and has gone quiet (whileHidden). */
   #quiet = false;
+  /** Settles when a quiet window is shown again. */
+  #shown: { promise: Promise<void>; resolve: () => void } | undefined;
+
+  /** Undefined while the window is not quiet; else settles when it is shown again. */
+  whenShown(): Promise<void> | undefined {
+    return this.#shown?.promise;
+  }
 
   /**
    * A window hidden for a while is sent only the events it still shows: the
@@ -363,10 +370,15 @@ export class Controller {
     return whileHidden(page, {
       quiet: () => {
         this.#quiet = true;
+        let resolve = () => {};
+        const promise = new Promise<void>((r) => (resolve = r));
+        this.#shown = { promise, resolve };
         narrow(["session.changed", "session.exited", "request.opened", "request.changed", "host.notice"]);
       },
       loud: () => {
         this.#quiet = false;
+        this.#shown?.resolve();
+        this.#shown = undefined;
         narrow(undefined);
         if (this.state.conn.status === "connected") void this.reload();
       },
