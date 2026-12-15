@@ -33,6 +33,7 @@ import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
 import { severalRepos } from "../repos/repos.ts";
 import { ShelfList, shelve } from "./Shelf.tsx";
+import { remoteFailure } from "./remotefail.ts";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -228,7 +229,7 @@ export function ChangesTool() {
         {pushRejected && (
           <Card tone="error">
             <b role="alert">Push rejected</b>
-            {/fetch first|non-fast-forward/.test(pushRejected) && <span>The remote has commits you do not have.</span>}
+            <span>{remoteFailure(pushRejected)}</span>
             <pre class="output">{pushRejected.replace(/^git push failed\n/, "")}</pre>
             <OwnerButton
               small
@@ -348,9 +349,10 @@ export function ChangesTool() {
         <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
-          <pre class="output is-bad" role="alert">
-            {error}
-          </pre>
+          <div role="alert">
+            {remoteFailure(error) && <p class="is-bad">{remoteFailure(error)}</p>}
+            <pre class="output is-bad">{error}</pre>
+          </div>
         )}
         <div class="actions">
           <OwnerButton

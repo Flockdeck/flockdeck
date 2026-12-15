@@ -209,3 +209,24 @@ test("Recent messages has a filter that narrows the messages, and Enter in it ta
   await settled(() => filter.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   assert.equal(x.app.state.commitMessage, "Fix the lexer");
 });
+
+test("a failed push says why in plain words, and offers Pull, then push only when the remote is ahead", { timeout: 20000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change]);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+
+  x.host.pushError = "fatal: could not read Username for 'https://example.com': terminal prompts disabled";
+  await settled(() => x.app.git("push"));
+  assert.match(text(), /Git could not sign in to the remote\. Sign in with git in a terminal on the host/);
+  assert.doesNotMatch(text(), /Pull, then push/, "pulling does not help a push that could not sign in");
+
+  x.host.pushError = " ! [rejected]        main -> main (fetch first)";
+  await settled(() => x.app.git("push"));
+  assert.match(text(), /Push rejected/);
+  assert.match(text(), /The remote has commits you do not have\. Pull them, then push\./);
+  assert.ok(button(view.root, "Pull, then push"));
+});

@@ -9,6 +9,7 @@ import { plural, withDetail } from "../app/text.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
+import { behindRemote } from "./remotefail.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
 const committedWhole = (s: StatusResult): boolean => {
@@ -169,7 +170,8 @@ export class Git {
           },
         });
       } else if (what === "pull" && err.code === "conflict" && err.detail === "diverged") store.set({ dialog: { kind: "pullChoice", text: err.message } });
-      else if (what === "push" && err.code === "git") store.set({ pushRejected: text });
+      // Only a push the remote refused for being behind is offered Pull, then push.
+      else if (what === "push" && err.code === "git" && behindRemote(text)) store.set({ pushRejected: text });
       else store.set({ gitError: text });
     }
     store.set({ gitBusy: undefined });
