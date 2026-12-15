@@ -1,6 +1,7 @@
 package debug
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,6 +50,9 @@ type adapterTerminals struct {
 	// endsEarly is set when a session may be stopped before its adapter dials
 	// in, which removes the address: a real adapter then fails to start.
 	endsEarly bool
+	// childLate, once set, holds back what a child session writes, as a busy
+	// machine may hand the host one connection's bytes after another's.
+	childLate atomic.Bool
 	mu        sync.Mutex
 }
 
@@ -127,7 +132,7 @@ func (a *adapterTerminals) serveJSDebug(command, title string) (proto.Terminal, 
 			if i == 0 {
 				go a.parent.Serve(conn)
 			} else {
-				go a.adapter.Serve(conn)
+				go a.adapter.Serve(lateWriter(conn, &a.childLate))
 			}
 		}
 	}()
@@ -788,4 +793,51 @@ func TestAForgottenProjectTakesItsState(t *testing.T) {
 	if got := f.g.Status("p"); got.Session != "" {
 		t.Errorf("kept %+v", got)
 	}
+}
+
+// lateConn passes on what is written to it in order, each write held back
+// a moment while late is set. A write returns at once, so the writer goes on
+// as if the bytes had gone.
+type lateConn struct {
+	io.ReadWriteCloser
+	late *atomic.Bool
+	out  chan []byte
+	done chan struct{}
+	once sync.Once
+}
+
+const lateBy = 200 * time.Millisecond
+
+func lateWriter(c io.ReadWriteCloser, late *atomic.Bool) io.ReadWriteCloser {
+	l := &lateConn{ReadWriteCloser: c, late: late, out: make(chan []byte, 256), done: make(chan struct{})}
+	go func() {
+		for {
+			select {
+			case b := <-l.out:
+				if l.late.Load() {
+					time.Sleep(lateBy)
+				}
+				if _, err := c.Write(b); err != nil {
+					return
+				}
+			case <-l.done:
+				return
+			}
+		}
+	}()
+	return l
+}
+
+func (l *lateConn) Write(b []byte) (int, error) {
+	select {
+	case l.out <- bytes.Clone(b):
+		return len(b), nil
+	case <-l.done:
+		return 0, io.ErrClosedPipe
+	}
+}
+
+func (l *lateConn) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return l.ReadWriteCloser.Close()
 }
