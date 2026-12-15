@@ -581,6 +581,9 @@ type apiConn struct {
 	conn *secure.Conn
 }
 
+// Remote says the connection is a remote device's.
+func (r *apiConn) Remote() bool { return true }
+
 func (r *apiConn) Read(ctx context.Context) ([]byte, error) {
 	msg, err := r.conn.Read(ctx)
 	if err != nil {

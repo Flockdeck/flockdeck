@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"os"
@@ -218,7 +219,7 @@ func TestReplayIsBounded(t *testing.T) {
 		all = append(all, chunk...)
 		o.publish(chunk)
 	}
-	r, _, _ := o.attach(nil)
+	r, _, _ := o.attach(nil, false)
 	got, err := r.Next(context.Background())
 	if err != nil || !bytes.Equal(got, all[len(all)-proto.TermReplaySize:]) {
 		t.Fatalf("replay of %d bytes is not the last %d written: %v", len(got), proto.TermReplaySize, err)
@@ -252,7 +253,7 @@ func TestReplayGrowsWithWhatIsWritten(t *testing.T) {
 
 func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
 	o := &output{replay: newRing(16), readers: map[*Reader]struct{}{}}
-	slow, _, _ := o.attach(nil)
+	slow, _, _ := o.attach(nil, false)
 	for range maxBacklog/1024 + 2 {
 		o.publish(make([]byte, 1024))
 	}
@@ -268,7 +269,7 @@ func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
 // first after a quiet spell at once.
 func TestBusyOutputIsGivenTogether(t *testing.T) {
 	o := &output{replay: newRing(1 << 10), readers: map[*Reader]struct{}{}}
-	r, _, _ := o.attach(nil)
+	r, _, _ := o.attach(nil, false)
 	ctx := context.Background()
 	go func() {
 		for range 100 {
@@ -295,7 +296,7 @@ func TestBusyOutputIsGivenTogether(t *testing.T) {
 	}
 
 	o = &output{replay: newRing(1 << 10), readers: map[*Reader]struct{}{}}
-	r, _, _ = o.attach(nil)
+	r, _, _ = o.attach(nil, false)
 	o.publish([]byte("$ "))
 	r.NextPaced(ctx)
 	time.Sleep(2 * outputEvery)
@@ -303,6 +304,31 @@ func TestBusyOutputIsGivenTogether(t *testing.T) {
 	at := time.Now()
 	if p, _ := r.NextPaced(ctx); string(p) != "x" || time.Since(at) > outputEvery/2 {
 		t.Errorf("an echo after a quiet spell took %v", time.Since(at))
+	}
+}
+
+// A remote viewer far behind is given the latest output from a line start,
+// after a reset, and stays attached for what follows.
+func TestAReaderThatSkipsAheadGetsTheLatestOutput(t *testing.T) {
+	o := &output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}}
+	r, _, _ := o.attach(nil, true)
+	for i := range skipBehind / 10 * 2 {
+		o.publish(fmt.Appendf(nil, "%07d\r\n", i))
+	}
+	p, err := r.Next(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := fmt.Sprintf("%07d\r\n", skipBehind/10*2-1)
+	if !bytes.HasPrefix(p, []byte(skipped)) || !bytes.HasSuffix(p, []byte(last)) || len(p) > skipBehind {
+		t.Fatalf("got %d bytes, %.40q...%q", len(p), p, p[max(0, len(p)-20):])
+	}
+	if line := p[len(skipped):]; len(line)%9 != 0 {
+		t.Errorf("the latest output starts mid-line: %.20q", line)
+	}
+	o.publish([]byte("next\r\n"))
+	if p, _ := r.Next(context.Background()); string(p) != "next\r\n" {
+		t.Errorf("then %q, want what followed", p)
 	}
 }
 
@@ -324,7 +350,7 @@ func TestTerminalsAreMarkedAndListed(t *testing.T) {
 func TestReplayStartsAtALine(t *testing.T) {
 	o := &output{replay: newRing(32), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("[0;32mhalf\nline two\nline three!!"))
-	r, n, err := o.attach(nil)
+	r, n, err := o.attach(nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,13 +361,13 @@ func TestReplayStartsAtALine(t *testing.T) {
 	// Not wrapped: all of it.
 	o = &output{replay: newRing(64), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("abc\ndef"))
-	if _, n, _ := o.attach(nil); n != 7 {
+	if _, n, _ := o.attach(nil, false); n != 7 {
 		t.Fatal(n)
 	}
 	// No line break near the start: all of it.
 	o = &output{replay: newRing(8), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("0123456789"))
-	if _, n, _ := o.attach(nil); n != 8 {
+	if _, n, _ := o.attach(nil, false); n != 8 {
 		t.Fatal(n)
 	}
 }
@@ -374,7 +400,7 @@ func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
 	b := &budget{max: 1 << 20}
 	o := &output{replay: newRing(64), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("earlier"))
-	r, _, err := o.attach(b.reserve)
+	r, _, err := o.attach(b.reserve, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,13 +430,13 @@ func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
 	if got := b.now(); got != 0 {
 		t.Fatalf("held %d after Close", got)
 	}
-	if _, _, err := o.attach(func(int64) (func(), error) { return nil, errors.New("full") }); err == nil {
+	if _, _, err := o.attach(func(int64) (func(), error) { return nil, errors.New("full") }, false); err == nil {
 		t.Fatal("attached with no room")
 	}
 }
 
 // attach reads tm's output with no budget.
 func attach(tm *Term) *Reader {
-	r, _, _ := tm.AttachBudget(nil)
+	r, _, _ := tm.AttachBudget(nil, false)
 	return r
 }

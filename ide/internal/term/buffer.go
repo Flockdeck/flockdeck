@@ -1,6 +1,7 @@
 package term
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -22,6 +23,20 @@ var ErrLagged = errors.New("term: reader fell too far behind")
 // be the middle of an escape sequence or a character; a terminal shows those
 // as stray text.
 const trimWithin = 4 << 10
+
+// A reader that skips ahead, and falls more than skipBehind behind, is given
+// the latest output in place of what it has not taken: the terminal reset,
+// then the last skipTail bytes from a line start. Over the relay a link of
+// 1 Mbit carries about 125 KB a second, and a build can print several times
+// that; a viewer that kept every byte would fall further behind for as long
+// as the build ran.
+const (
+	skipBehind = 128 << 10
+	skipTail   = 16 << 10
+)
+
+// skipped starts what a reader that skipped ahead is given.
+const skipped = "\x1bc\x1b[2m[Skipped ahead to the latest output]\x1b[0m\r\n"
 
 // budgetStep is the least a Reader asks its Budget for at a time.
 const budgetStep = 256 << 10
@@ -104,6 +119,20 @@ func (r *ring) skip() int {
 // replay is what a new reader starts with: bytes without what skip leaves out.
 func (r *ring) replay() []byte { return r.bytes()[r.skip():] }
 
+// tail is at most the last n bytes of the replay, from the first line start
+// in them when it is cut.
+func (r *ring) tail(n int) []byte {
+	b := r.replay()
+	if len(b) <= n {
+		return b
+	}
+	b = b[len(b)-n:]
+	if i := bytes.IndexByte(b, '\n'); i >= 0 {
+		b = b[i+1:]
+	}
+	return b
+}
+
 // bytes returns a copy of what is held, oldest first.
 func (r *ring) bytes() []byte {
 	if !r.full {
@@ -128,10 +157,19 @@ func (o *output) publish(p []byte) {
 	}
 	o.replay.write(p)
 	for r := range o.readers {
-		if len(r.pending)+len(p) > maxBacklog || !r.hold(len(r.pending)+len(p)) {
+		next := len(r.pending) + len(p)
+		switch {
+		case r.skipAhead && next > skipBehind:
+			latest := append([]byte(skipped), o.replay.tail(skipTail)...)
+			if r.hold(len(latest)) {
+				r.pending = latest
+				break
+			}
+			fallthrough
+		case next > maxBacklog || !r.hold(next):
 			r.pending, r.err = nil, ErrLagged
 			delete(o.readers, r)
-		} else {
+		default:
 			r.pending = append(r.pending, p...)
 		}
 		r.wake()
@@ -151,11 +189,12 @@ func (o *output) end() {
 
 // attach adds a reader, which starts with the replay, and returns the replay's
 // length. With a budget, what the reader holds is counted against it from the
-// start, and an error is the budget's.
-func (o *output) attach(budget Budget) (*Reader, int, error) {
+// start, and an error is the budget's. A reader that skips ahead is given the
+// latest output when it falls far behind, where another fails with ErrLagged.
+func (o *output) attach(budget Budget, skipAhead bool) (*Reader, int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	r := &Reader{out: o, pending: o.replay.replay(), ready: make(chan struct{}, 1), budget: budget}
+	r := &Reader{out: o, pending: o.replay.replay(), ready: make(chan struct{}, 1), budget: budget, skipAhead: skipAhead}
 	if !r.hold(len(r.pending)) {
 		return nil, 0, r.refused
 	}
@@ -183,7 +222,8 @@ type Reader struct {
 	given   func() // gives back what the last Next returned
 	refused error  // why the budget last said no
 
-	paced time.Time // when NextPaced last gave output
+	paced     time.Time // when NextPaced last gave output
+	skipAhead bool
 }
 
 // hold makes sure n bytes are counted, asking the budget for more in steps.

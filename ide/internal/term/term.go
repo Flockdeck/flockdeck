@@ -245,9 +245,10 @@ func (t *Term) info() proto.Terminal {
 // AttachBudget returns a reader of the terminal's output, starting with at
 // most the last proto.TermReplaySize bytes of it, and how many bytes of earlier
 // output that is. What the reader holds counts against budget; a nil budget
-// refuses nothing.
-func (t *Term) AttachBudget(budget Budget) (*Reader, int, error) {
-	return t.out.attach(budget)
+// refuses nothing. A reader that skips ahead is given the latest output when
+// it falls far behind, for a viewer on a slow link; another is dropped.
+func (t *Term) AttachBudget(budget Budget, skipAhead bool) (*Reader, int, error) {
+	return t.out.attach(budget, skipAhead)
 }
 
 // Rename gives the terminal the title clients show for it. The host keeps it

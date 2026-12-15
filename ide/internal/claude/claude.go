@@ -56,7 +56,7 @@ func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
 type hostTerm struct{ *term.Term }
 
 func (h hostTerm) Output(budget term.Budget) (OutputReader, int, error) {
-	r, replay, err := h.AttachBudget(budget)
+	r, replay, err := h.AttachBudget(budget, false)
 	if err != nil {
 		return nil, 0, err
 	}
