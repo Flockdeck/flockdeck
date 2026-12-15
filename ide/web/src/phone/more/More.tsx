@@ -2,7 +2,7 @@
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
+import { Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
 import { addedByEmail, deviceName, ownerOnly } from "../../devices/model.ts";
@@ -14,6 +14,7 @@ import { Providers } from "./Providers.tsx";
 import "./more.css";
 import { day } from "../../app/time.ts";
 import { lazy } from "../../app/lazy.tsx";
+import { ReadFailed } from "../../app/ReadFailed.tsx";
 
 /** What a Watch device's More leaves out. */
 export const watchMoreText = `${ownerOnly}: pair devices, change providers, update Flockdeck.`;
@@ -45,9 +46,9 @@ export function More(p: { onWhatsNew: () => void }) {
   return (
     <div class="more">
       <h2 class="phone-section">Devices</h2>
-      {error && <Banner tone="error" title={error} />}
+      <ReadFailed load={devs.read} title="Cannot list the devices" />
       <AfterRevoke devs={devs} onRevoke={(d) => ask({ kind: "revoke", device: d })} />
-      {!list && !error && <Loading text="Loading..." />}
+      {!list && !error && <Loading text="Loading..." load={devs.read} />}
       {list && devices.length === 0 && <Placeholder>No paired devices</Placeholder>}
       <div>
         {devices.map((d) => (
