@@ -1,4 +1,5 @@
 // Starting a session, or resuming one, on the phone.
+import { ModeField } from "../../sessions/ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
@@ -10,7 +11,7 @@ import { exportTranscript, resumeOrThrow } from "../../sessions/actions.ts";
 import { useImageUploads } from "../../sessions/images.ts";
 import { useStartPreview } from "../../sessions/preview.ts";
 import { startOrAsk } from "../../sessions/memory.ts";
-import { branchError, effortHint, efforts, imageTypes, nextSessionBranch, permissionModes, setupURL, termSize } from "../../sessions/model.ts";
+import { branchError, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
 import { visible, withDetail } from "../../app/text.ts";
@@ -205,7 +206,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
             onInput={chooseRole}
             hint={roles.length === 0 ? "Roles are made in Team on the desk." : roles.find((r) => r.id === role)?.maySpawn ? teamStartHint : roleHint}
           />
-          <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
+          <ModeField mode={mode} onMode={setMode} />
           <Select label="Effort" value={effort} options={efforts} onInput={setEffort} hint={effortHint} />
         </div>
       </details>

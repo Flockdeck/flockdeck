@@ -1,4 +1,5 @@
 // The form that starts a session.
+import { ModeField } from "../ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
@@ -9,7 +10,7 @@ import { HostError } from "../../net/transport.ts";
 import { useImageUploads } from "../images.ts";
 import { useStartPreview } from "../preview.ts";
 import { startOrAsk } from "../memory.ts";
-import { branchError, checkoutName, effortHint, efforts, imageTypes, modeHint, nextSessionBranch, notGitText, optionsLine, permissionModes, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
@@ -193,7 +194,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           </Button>
         </div>
         <ProviderModelFields choice={provider} model={model} onModel={setModel} />
-        <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} hint={modeHint(mode)} />
+        <ModeField mode={mode} onMode={setMode} />
         <Select label="Effort" value={effort} options={efforts} onInput={setEffort} hint={effortHint} />
       </details>
       <ProviderStatusLine provider={provider.runsOnProvider} named />
