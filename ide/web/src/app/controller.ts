@@ -267,6 +267,7 @@ export class Controller {
   constructor(transport: Transport, storage: Storage = memoryStorage(), px: number | Viewport = 1440, machine?: string) {
     this.transport = transport;
     this.#machine = machine;
+    this.#remote = machine !== undefined;
     this.storage = storage;
     // A device that opened a project before it kept which release's notes it
     // was offered has used Flockdeck before: an update, not a first install.
@@ -364,7 +365,7 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -499,6 +500,8 @@ export class Controller {
     return c.status === "connected" ? c.hello.machine : (this.#machine ?? "this computer");
   }
   #machine: string | undefined;
+  /** Whether the window reaches its host from another device, through the relay. */
+  #remote = false;
   readonly #usedBefore: boolean;
 
   get project(): Project | undefined {

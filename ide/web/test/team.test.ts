@@ -498,3 +498,21 @@ test("the limits are the host's, and the computer's is said only when it is the 
   // One fewer on the computer, nothing.
   assert.doesNotMatch(nodeLine(tree(all, helpers8.slice(0, 7), "p", { perSession: 4, onComputer: 8 })[0]!, "manager"), /on this computer/);
 });
+
+test("on the desk a helper moved to a local model says so in Team, and loses the mark when it moves back", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, state: "working", provider: "loc", movedFrom: "anthropic" });
+  host.team = { helpers: [{ sessionId: api.id, parentId: lead.id, name: "api", state: "working", finished: false, readByParent: false }], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const badge = () => [...view.root.querySelectorAll(".team-node")].find((b) => b.querySelector("b")?.textContent?.startsWith("api"))?.querySelector(".provider-badge")?.textContent;
+  await until(() => badge() === "Local");
+  host.setSession(api.id, { provider: "anthropic", movedFrom: undefined });
+  await until(() => badge() === undefined);
+});

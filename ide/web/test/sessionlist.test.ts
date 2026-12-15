@@ -485,6 +485,9 @@ test("the page's title starts with how many sessions wait, for a browser tab or 
   off();
   store.set({ sessions: [{ state: "waiting" }] });
   assert.equal(doc.title, "Flockdeck", "not once stopped");
+  // A tab on another computer names it, so that two tabs on two machines can be told apart.
+  assert.equal(titleFor([{ state: "waiting" }], "build-01"), "(1) build-01 · Flockdeck");
+  assert.equal(titleFor([], "build-01"), "build-01 · Flockdeck");
 });
 
 const turns = [

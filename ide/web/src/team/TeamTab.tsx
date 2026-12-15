@@ -16,6 +16,7 @@ import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
 import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
+import { ProviderBadge } from "../providers/ProviderBadge.tsx";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -222,8 +223,8 @@ function useNodeMenu(): ((e: MouseEvent, id: string) => void) & { node: Componen
   return Object.assign(open, { node: menu.node });
 }
 
-/** A node of the team as drawn, with the dot of its session and what it has cost. */
-type DrawnNode = Node & { dot: Dot; cost: string };
+/** A node of the team as drawn, with the dot of its session, what it has cost and the provider it runs on. */
+type DrawnNode = Node & { dot: Dot; cost: string; provider: string | undefined };
 
 // A node's lists are made anew on each read, so they are compared by what they hold.
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -249,7 +250,7 @@ function useNodes() {
       const sessions = st.sessions ?? [];
       return tree(sessions, team?.helpers ?? [], projectId, team).map((n) => {
         const s = sessions.find((x) => x.id === n.id);
-        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)) };
+        return { ...n, dot: n.finished && n.state === "exited" ? "finished" : s ? dot(s) : "failed", cost: cost(st.usage?.sessions.find((u) => u.id === n.id)), provider: s?.provider };
       });
     },
     sameNodes,
@@ -435,7 +436,10 @@ export function TeamTab() {
                 >
                   <StateDot state={n.dot} />
                   <span>
-                    <b>{n.name}</b>
+                    <b>
+                      {n.name}
+                      <ProviderBadge id={n.provider} />
+                    </b>
                     <span class="list-line">{nodeLine(n, roleName(n.roleId), n.cost)}</span>
                   </span>
                 </button>

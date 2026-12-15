@@ -443,3 +443,110 @@ func TestAStartWaitingForTheServerGivesUp(t *testing.T) {
 		t.Errorf("Prepare = %v, want it to give up", err)
 	}
 }
+
+// TestAServerThatStopsUnderItsSessionsStartsAgain covers Ollama crashing or
+// being stopped mid-turn: its sessions failed every turn after, and the
+// status said only "Ollama stopped (exit status 1)".
+func TestAServerThatStopsUnderItsSessionsStartsAgain(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	kill := func() {
+		s := r.rt.servers[r.spec.ID]
+		s.mu.Lock()
+		p := s.proc
+		s.mu.Unlock()
+		if err := p.cmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	until := func(what string, ok func(Status) bool) Status {
+		t.Helper()
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			if st := r.rt.Status(r.spec.ID); ok(st) {
+				return st
+			}
+		}
+		t.Fatalf("%s: status %+v", what, r.rt.Status(r.spec.ID))
+		return Status{}
+	}
+	kill()
+	until("noticed", func(st Status) bool { return st.State != Ready || r.starts() == 2 })
+	until("started again", func(st Status) bool { return st.State == Ready && r.starts() == 2 })
+	if !r.answering() || r.starts() != 2 {
+		t.Fatalf("answering %v, starts %d", r.answering(), r.starts())
+	}
+	// Stopping again at once is not met by starting it over and over.
+	kill()
+	st := until("refused", func(st Status) bool { return st.State == Refused })
+	if !strings.Contains(st.Reason, "Ollama stopped by itself") || !strings.Contains(st.Reason, "again within a minute") || r.starts() != 2 {
+		t.Fatalf("status %+v after %d starts", st, r.starts())
+	}
+}
+
+// TestADownloadIsWeighedBeforeItComesDown covers a model the disk has no
+// room for and one bigger than the GPU: each downloaded many gigabytes
+// before failing, the second only at its first session.
+func TestADownloadIsWeighedBeforeItComesDown(t *testing.T) {
+	t.Run("disk", func(t *testing.T) {
+		r := newRig(t, func(c *fakeConfig) { c.Models, c.PullTotal = nil, 18*gb })
+		r.disk = 5 * gb
+		err := r.rt.Pull(context.Background(), r.spec, nil)
+		st := r.rt.Status(r.spec.ID)
+		if !errors.Is(err, ErrNoDiskSpace) || st.State != Refused || !strings.Contains(st.Reason, "needs about 11.8 GB more") || !strings.Contains(st.Reason, "has 5.0 GB free. Free some space on that disk") {
+			t.Fatalf("Pull = %v, status %+v", err, st)
+		}
+	})
+	gpu := func(total string) string {
+		return `time=2026-12-15T10:00:00.000Z level=INFO source=types.go:130 msg="inference compute" id=GPU-1 library=cuda name="NVIDIA" total="` + total + `" available="7.0 GiB"`
+	}
+	t.Run("gpu", func(t *testing.T) {
+		r := newRig(t, func(c *fakeConfig) { c.Models, c.PullTotal, c.Says = nil, 18*gb, []string{gpu("8.0 GiB")} })
+		err := r.rt.Pull(context.Background(), r.spec, nil)
+		st := r.rt.Status(r.spec.ID)
+		if !errors.Is(err, ErrTooBig) || st.Code != CodeNoGPUFit || !strings.Contains(st.Reason, "is about 18.0 GB, more than this computer's 8.0 GB of GPU memory") || !strings.Contains(st.Reason, "Choose a smaller model") {
+			t.Fatalf("Pull = %v, status %+v", err, st)
+		}
+	})
+	t.Run("fits", func(t *testing.T) {
+		r := newRig(t, func(c *fakeConfig) { c.Models, c.PullTotal, c.Says = nil, 18*gb, []string{gpu("24.0 GiB")} })
+		if err := r.rt.Pull(context.Background(), r.spec, nil); err != nil {
+			t.Fatalf("Pull = %v", err)
+		}
+	})
+}
+
+// TestADownloadCanBeCancelled: a download of many gigabytes could not be
+// stopped short of quitting Flockdeck.
+func TestADownloadCanBeCancelled(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models, c.PullHold = nil, true })
+	if err := r.rt.CancelPull(r.spec.ID); !errors.Is(err, ErrNotDownloading) {
+		t.Fatalf("cancel with none: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.rt.Pull(context.Background(), r.spec, nil) }()
+	for end := time.Now().Add(30 * time.Second); r.rt.Status(r.spec.ID).Completed == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("never downloading: %+v", r.rt.Status(r.spec.ID))
+		}
+	}
+	if err := r.rt.CancelPull(r.spec.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("a cancelled download is no failure: %v", err)
+	}
+	st := r.rt.Status(r.spec.ID)
+	if st.State != Refused || st.Code != CodeModelMissing || !strings.Contains(st.Reason, "was cancelled") {
+		t.Fatalf("status %+v", st)
+	}
+}
+
+func TestAFullDiskDuringADownloadSaysSo(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) {
+		c.Models, c.PullError = nil, "write C:\\Users\\x\\.ollama\\models\\blobs\\sha256-abc-partial: There is not enough space on the disk."
+	})
+	_ = r.rt.Pull(context.Background(), r.spec, nil)
+	if st := r.rt.Status(r.spec.ID); st.Code != CodePullFailed || !strings.Contains(st.Reason, "is full, so the download of "+model+" stopped") || strings.Contains(st.Reason, "Check the model name") {
+		t.Fatalf("status %+v", st)
+	}
+}

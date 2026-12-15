@@ -87,10 +87,19 @@ export class Buffers {
 
   /** A failed read or write as the person reads it. */
   #say: (e: unknown) => string;
+  /** The files whose save was stopped by the connection going, to save once it is back. */
+  #unsent = new Set<string>();
 
   constructor(transport: Transport, say: (e: unknown) => string = (e) => errorText(e, "the host")) {
     this.#transport = transport;
     this.#say = say;
+    // A save the lost connection stopped goes once it is back, over the version it was made on.
+    transport.watchState((s) => {
+      if (s.status !== "connected") return;
+      const keys = [...this.#unsent];
+      this.#unsent.clear();
+      for (const key of keys) void this.save(key);
+    });
   }
 
   get(key: string): Buffer | undefined {
@@ -213,6 +222,11 @@ export class Buffers {
     } catch (e) {
       const err = e as HostError;
       this.#patch(key, { saving: false });
+      if (err.code === "unavailable" && this.#transport.state.status !== "connected") {
+        this.#unsent.add(key);
+        this.#patch(key, { saveError: "Not saved yet: the connection is lost. It is saved once it is back." });
+        return false;
+      }
       if (err.code === "conflict") await this.changedOnDisk(key);
       // A conflict that left nothing to choose about still has to be said.
       if (err.code !== "conflict" || !this.get(key)?.disk) this.#patch(key, { saveError: this.#say(err) });

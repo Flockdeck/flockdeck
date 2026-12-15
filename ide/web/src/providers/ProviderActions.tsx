@@ -6,7 +6,7 @@ import { ErrorText, Select } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import type { Controller } from "../app/controller.ts";
 import { useApp } from "../app/ctx.ts";
-import { whyHostCannot } from "../app/hostcaps.ts";
+import { hostHas, whyHostCannot } from "../app/hostcaps.ts";
 import type { Loaded } from "../app/load.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
@@ -28,6 +28,7 @@ export function DownloadButton(p: { provider: Provider }) {
   const app = useApp();
   const status = useProviderStatus(p.provider);
   const pulling = useAction();
+  const cancelling = useAction();
   if (p.provider.kind !== "ollama") return null;
   const st = status.value;
   const downloading = st?.state === "downloading";
@@ -43,7 +44,14 @@ export function DownloadButton(p: { provider: Provider }) {
       >
         Download model
       </OwnerButton>
+      {/* Many gigabytes: one that was not meant, or that the connection is too slow for, can be ended. */}
+      {downloading && hostHas(app, "cancelPull") && (
+        <OwnerButton small label={`Cancel the download of ${p.provider.model}`} onClick={() => void cancelling.run(() => app.transport.call("providers.cancelPull", { id: p.provider.id }))}>
+          Cancel download
+        </OwnerButton>
+      )}
       {pulling.error && <ErrorText>{pulling.error}</ErrorText>}
+      {cancelling.error && <ErrorText>{cancelling.error}</ErrorText>}
     </>
   );
 }

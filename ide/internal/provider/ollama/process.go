@@ -2,6 +2,7 @@ package ollama
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,9 @@ type serveProcess struct {
 	tree   *proctree.Tree
 	exited chan struct{}
 	output *tail.Writer
-	once   sync.Once
+	// gpus is what it said it found to compute on.
+	gpus *gpuLog
+	once sync.Once
 }
 
 // startServe starts `<program> serve` with env.
@@ -57,13 +60,15 @@ func startServe(program string, env []string) (*serveProcess, error) {
 	cmd := exec.Command(program, "serve")
 	cmd.Env = env
 	out := &tail.Writer{Size: tailSize}
-	cmd.Stdout, cmd.Stderr = out, out
+	gpus := &gpuLog{}
+	both := io.MultiWriter(out, gpus)
+	cmd.Stdout, cmd.Stderr = both, both
 	sysproc.NoWindow(cmd)
 	tree, err := proctree.Start(cmd)
 	if err != nil {
 		return nil, err
 	}
-	p := &serveProcess{cmd: cmd, tree: tree, exited: make(chan struct{}), output: out}
+	p := &serveProcess{cmd: cmd, tree: tree, exited: make(chan struct{}), output: out, gpus: gpus}
 	go func() {
 		_ = cmd.Wait()
 		close(p.exited)

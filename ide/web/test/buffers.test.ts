@@ -310,3 +310,19 @@ test("a merge with conflicts holds the save until Done, and Cancel puts the unsa
   assert.equal(x.disk(), "mine\n");
   x.t.close();
 });
+
+test("a save the lost connection stopped says so and goes once the connection is back", async () => {
+  const x = await setup();
+  x.buffers.edit(x.key, "two\n");
+  x.host.down = true;
+  x.host.disconnect();
+  await until(() => x.t.state.status !== "connected");
+  assert.equal(await x.buffers.save(x.key), false);
+  assert.equal(x.get().saveError, "Not saved yet: the connection is lost. It is saved once it is back.");
+  assert.equal(x.disk(), "one\n");
+  x.host.down = false;
+  x.t.retryNow();
+  await until(() => x.disk() === "two\n");
+  await until(() => !isDirty(x.get()) && x.get().saveError === undefined);
+  x.t.close();
+});

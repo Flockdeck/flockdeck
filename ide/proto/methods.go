@@ -276,6 +276,7 @@ var Methods = []Method{
 	owner("providers.models", IDParams{}, ProviderModels{}),
 	owner("providers.status", IDParams{}, ProviderStatus{}),
 	owner("providers.pull", IDParams{}, Empty{}),
+	owner("providers.cancelPull", IDParams{}, Empty{}),
 	owner("claude.status", ClaudeStatusParams{}, ClaudeStatus{}),
 
 	owner("host.status", Empty{}, HostStatus{}),
