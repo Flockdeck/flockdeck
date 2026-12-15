@@ -1,5 +1,6 @@
 // Read a file and make a small edit, and look back through its local history
 // and git history. No code intelligence.
+import { DiskMerge } from "../../files/DiskMerge.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -70,6 +71,7 @@ export function File(p: { path: string; checkout?: string | undefined; line?: nu
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open the file">{buffer.error}</Banner>;
 
+  if (buffer.merging) return <DiskMerge bufferKey={key} path={p.path} text={buffer.text} />;
   const tab = { path: p.path, checkout };
   const compare = comparing && buffer.disk !== undefined;
   return (

@@ -18,6 +18,8 @@ interface Disk {
   version: string;
   /** Set when the file is there but cannot be shown, and says why. */
   why?: string;
+  /** Where a deleted file went, when another path took its text: a rename. */
+  movedTo?: string;
 }
 
 export interface Buffer {
@@ -35,7 +37,12 @@ export interface Buffer {
   saveError?: string;
   /** Counts replacements of text from outside the editor. */
   revision: number;
+  /** Set while a merge with the disk version has conflicts to resolve: the text before it. */
+  merging?: { mine: string };
 }
+
+/** What a merge with the disk version calls each side in its conflict markers. */
+export const diskMergeNames = { ours: "Your unsaved text", base: "As you opened it", theirs: "On disk" };
 
 // not shown: an id
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
@@ -175,6 +182,8 @@ export class Buffers {
   async save(key: string): Promise<boolean> {
     const b = this.get(key);
     if (!b || b.status !== "ready" || b.saving || b.disk) return false;
+    // The text has conflict markers in it until the merge is done.
+    if (b.merging) return this.#patch(key, { saveError: "Finish the merge first: Done takes you back to the file." }), false;
     if (!isDirty(b)) return true;
     return this.#write(key, b.text, b.version);
   }
@@ -246,20 +255,54 @@ export class Buffers {
   }
 
   /**
-   * Where the file at key went, if it was deleted on disk with nothing of the
-   * user's unsaved and one of paths, changed with it, now has exactly its
-   * text: a rename, as an agent's shell does one. At most the first few paths
-   * are read.
+   * Where the file at key went, if it was deleted on disk and one of paths,
+   * changed about then, now has exactly the text it had on disk: a rename, as
+   * an agent's shell does one. At most the first few paths are read.
    */
   async renamedTo(key: string, paths: readonly string[]): Promise<string | undefined> {
     const b = this.get(key);
-    if (!b?.disk || b.disk.text !== undefined || b.disk.why || isDirty(b) || b.saved === "") return undefined;
+    if (!b?.disk || b.disk.text !== undefined || b.disk.why || b.saved === "") return undefined;
     for (const path of paths.filter((x) => x !== b.ref.path).slice(0, maxRenameReads)) {
       if (this.get(fileKey({ ...b.ref, path }))) continue;
       const r = await this.#read({ ...b.ref, path }).catch(() => undefined);
       if (r?.kind === "text" && r.text === b.saved) return path;
     }
     return undefined;
+  }
+
+  /**
+   * Merges the unsaved text with what is on disk, from the text as it was
+   * read as the base. The disk version becomes the one a save goes over, and
+   * the result stays unsaved, to be checked. Conflicts are marked as git
+   * marks them, and merging is set until they are done. Returns how many
+   * there are, or undefined when the texts cannot be merged.
+   */
+  async merge(key: string): Promise<number | undefined> {
+    // Loaded once asked for: most windows never merge.
+    const { merge3 } = await import("./merge3.ts");
+    const b = this.get(key);
+    if (!b?.disk || b.disk.text === undefined || b.disk.why) return undefined;
+    const r = merge3(b.saved, b.text, b.disk.text, diskMergeNames);
+    if (!r) return undefined;
+    this.#patch(key, { text: r.text, saved: b.disk.text, version: b.disk.version, disk: undefined, revision: b.revision + 1, merging: r.conflicts ? { mine: b.text } : undefined });
+    return r.conflicts;
+  }
+
+  /** Says where a deleted file with unsaved edits went, for its notice. */
+  movedOnDisk(key: string, to: string): void {
+    const b = this.get(key);
+    if (b?.disk && b.disk.text === undefined && !b.disk.why) this.#patch(key, { disk: { ...b.disk, movedTo: to } });
+  }
+
+  /** Ends a merge: the text, with no markers left, goes back to the editor as it is. */
+  doneMerging(key: string): void {
+    if (this.get(key)?.merging) this.#patch(key, { merging: undefined, saveError: undefined });
+  }
+
+  /** Gives up a merge: the unsaved text is as it was, over the disk version. */
+  cancelMerge(key: string): void {
+    const b = this.get(key);
+    if (b?.merging) this.#patch(key, { text: b.merging.mine, merging: undefined, revision: b.revision + 1, saveError: undefined });
   }
 
   /** Saves over exactly the disk version the user was shown. */

@@ -1,4 +1,5 @@
 // The editor tab of a file and its compare view.
+import { lazy } from "../app/lazy.tsx";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
@@ -301,6 +302,9 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   );
 }
 
+// Loaded once a merge has conflicts.
+const DiskMerge = lazy(() => import("./DiskMerge.tsx").then((m) => m.DiskMerge), "Opening...");
+
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   useAppPick("projectId", "conn", "layout");
@@ -350,6 +354,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
         </Button>
       </Banner>
     );
+  } else if (buffer.merging) {
+    body = <DiskMerge bufferKey={key} path={tab.path} text={buffer.text} />;
   } else {
     body = (
       <>
