@@ -46,7 +46,7 @@ func MayRead(c *api.Conn, dir, rel string) error {
 		return nil
 	}
 	if InGit(dir, rel) {
-		return api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+		return api.WatchOnly("this device can only watch, and cannot read inside .git")
 	}
 	if inScratch(filepath.Join(dir, filepath.FromSlash(rel))) {
 		return errScratchWatch

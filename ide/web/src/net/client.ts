@@ -161,13 +161,13 @@ class Stream implements HostStream {
       if (this.#handler || !this.#queued.length) void this.#delivery.then(() => this.#resolve());
       if (this.#sendClosed) this.forget();
     } else {
-      let e: { code?: HostError["code"]; message?: string; detail?: string } = {};
+      let e: { code?: HostError["code"]; message?: string; detail?: string; reason?: HostError["reason"] } = {};
       try {
         e = JSON.parse(new TextDecoder().decode(frame.payload));
       } catch {
         // an unreadable reason still ends the stream
       }
-      this.fail(new HostError(e.code ?? "internal", e.message ?? "The stream failed", e.detail));
+      this.fail(new HostError(e.code ?? "internal", e.message ?? "The stream failed", e.detail, e.reason));
     }
   }
 }
@@ -258,7 +258,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   type Message = {
     id?: number;
     result?: unknown;
-    error?: { code: HostError["code"]; message: string; detail?: string };
+    error?: { code: HostError["code"]; message: string; detail?: string; reason?: HostError["reason"] };
     event?: string;
     data?: unknown;
     digest?: string;
@@ -282,7 +282,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     if (!p) return;
     link.pending.delete(msg.id!);
     answered = link;
-    if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail));
+    if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail, msg.error.reason));
     else if (msg.same) {
       // Read again from the text, so no one shares the object with its next caller.
       if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);

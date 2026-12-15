@@ -34,9 +34,10 @@ import (
 //   - 14: team.tree's PerSession and OnComputer, the helper limits.
 //   - 15: providers.cancelPull, a model's download ended.
 //   - 16: vcs.worktreeDiff's From, the files that differ between two commits.
+//   - 18: an error's Reason, what a refusal is without reading its words.
 const (
 	Major = 1
-	Minor = 16
+	Minor = 18
 )
 
 // How a local client connects.

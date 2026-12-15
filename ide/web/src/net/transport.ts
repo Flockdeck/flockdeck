@@ -1,7 +1,7 @@
 // What the client needs from a connection to a host. The window talks only to
 // this, so the local socket, the sealed remote channel and the
 // fake host used in tests are interchangeable.
-import type { Code, Events, HelloResult, Methods } from "../../../proto/ts/proto.ts";
+import type { Code, Events, HelloResult, Methods, Reason } from "../../../proto/ts/proto.ts";
 
 export type MethodName = keyof Methods;
 export type EventName = keyof Events;
@@ -9,11 +9,14 @@ export type EventName = keyof Events;
 export class HostError extends Error {
   code: Code;
   detail: string | undefined;
-  constructor(code: Code, message: string, detail?: string) {
+  /** What a refusal is, from a host of minor 18 on; older hosts send none. */
+  reason: Reason | undefined;
+  constructor(code: Code, message: string, detail?: string, reason?: Reason) {
     super(message);
     this.name = "HostError";
     this.code = code;
     this.detail = detail;
+    this.reason = reason;
   }
 }
 

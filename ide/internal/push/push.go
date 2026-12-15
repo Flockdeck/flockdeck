@@ -502,7 +502,7 @@ func (s *Service) target(ctx context.Context, id string) (trust.PushDevice, erro
 		return trust.PushDevice{}, err
 	}
 	if by != trust.Shell && by != id && !s.devices.IsOwner(by) {
-		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watch-only device can only change its own notifications")
+		return trust.PushDevice{}, api.WatchOnly("a watch-only device can only change its own notifications")
 	}
 	for _, d := range s.devices.PushDevices() {
 		if d.ID == id {

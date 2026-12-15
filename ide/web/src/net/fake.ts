@@ -5,6 +5,7 @@ import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, ScratchCheckout, StreamWindow, TermReplaySize, methodRoles,
   type AuditEntry, type CompareBranchesResult, type OperationProgress, type ResetPreview, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type DeviceNotice, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Result, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch, type Shelf, type DoctorCheck, type Turn, type Provider, type ProviderPreset, type ProviderStatus, type Limits, type StateNotice
 } from "../../../proto/ts/proto.ts";
+import type { Code, Reason } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
@@ -114,6 +115,14 @@ export class FakeHost {
   machine = "build-01";
   /** The protocol's minor version, as hello gives it. Below Minor, what came after is refused, as an older host refuses it. */
   minor = Minor;
+  /** A refusal as a host of this minor sends it: with its reason from minor 18, by its words alone before. */
+  #refusal(code: Code, message: string, reason: Reason): HostError {
+    return new HostError(code, message, undefined, this.minor >= 18 ? reason : undefined);
+  }
+  /** What only a window on the machine may do, in the words of this minor's host. */
+  #atMachine(): HostError {
+    return this.minor >= 18 ? this.#refusal("forbidden", "this can only be done on the machine itself", "at_machine") : new HostError("forbidden", "this can only be done on this computer");
+  }
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -571,7 +580,7 @@ export class FakeHost {
   }
 
   #reset(link: Link, id: number, e: HostError): void {
-    this.#deliver(link, encodeFrame(FrameReset, id, utf8(JSON.stringify({ code: e.code, message: e.message, detail: e.detail }))));
+    this.#deliver(link, encodeFrame(FrameReset, id, utf8(JSON.stringify({ code: e.code, message: e.message, detail: e.detail, reason: e.reason }))));
     this.#streams.delete(id);
   }
 
@@ -588,7 +597,7 @@ export class FakeHost {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
         const need = (methodRoles as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
-        if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
+        if (need === "owner" && this.role !== "owner") throw this.#refusal("forbidden", "This device can only watch", "watch_only");
         if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
@@ -600,7 +609,7 @@ export class FakeHost {
         after.forEach((a) => a());
       } catch (e) {
         const err = e instanceof HostError ? e : new HostError("internal", String(e));
-        this.#control(link, { id, error: { code: err.code, message: err.message, detail: err.detail } });
+        this.#control(link, { id, error: { code: err.code, message: err.message, detail: err.detail, reason: err.reason } });
       }
       return;
     }
@@ -704,11 +713,11 @@ export class FakeHost {
       const root = this.projects.find((x) => x.id === p.projectId)?.root ?? "";
       const at = p.checkout ?? "";
       const r = this.repos?.find((x) => (p.repo ? x.path === p.repo : at === `${root}/${x.path}`));
-      if (!r) throw new HostError("not_found", "this folder is not a git repository");
+      if (!r) throw this.#refusal("not_found", "this folder is not a git repository", "not_repo");
       return { repo: r, checkout: at || `${root}/${r.path}` };
     };
     const status = () => {
-      if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
+      if (this.notGit) throw this.#refusal("not_found", "this folder is not a git repository", "not_repo");
       if (this.repos) {
         const { repo, checkout } = inRepo();
         const changes = this.repoChanges.get(checkout) ?? [];
@@ -1242,7 +1251,7 @@ export class FakeHost {
       case "host.autostart":
         return { on: this.autostart, local: this.local };
       case "host.setAutostart":
-        if (p.on && !this.local) throw new HostError("forbidden", "this can only be done on this computer");
+        if (p.on && !this.local) throw this.#atMachine();
         this.autostart = p.on;
         return { on: this.autostart, local: this.local };
       case "host.status":

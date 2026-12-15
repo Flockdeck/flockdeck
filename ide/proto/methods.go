@@ -338,6 +338,7 @@ var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry
 var Enums = []any{
 	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal, CodeLowMemory},
 	[]Role{RoleOwner, RoleWatch},
+	[]Reason{ReasonWatchOnly, ReasonAtMachine, ReasonNotRepo},
 	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited, StateLimited},
 	[]LimitReason{LimitRate, LimitBilling, LimitUsage},
 	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan, WaitSpawn, WaitStartup},

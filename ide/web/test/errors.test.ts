@@ -23,3 +23,13 @@ test("a Watch device's refusal and a host fault say what happened; any other hos
   ];
   for (const [e, text] of cases) assert.equal(errorText(e, "build-01"), text);
 });
+
+test("a refusal is known by its reason from a host of minor 18, and by its words from an older one", () => {
+  // The reason decides, whatever the words: a host may reword its messages.
+  assert.equal(errorText(new HostError("forbidden", "reworded", undefined, "watch_only"), "build-01"), "Only an Owner device can do this");
+  assert.equal(errorText(new HostError("forbidden", "this can only be done on the machine itself", undefined, "at_machine"), "build-01"), "Only a window on build-01 itself can do this");
+  // A reason given is believed: words that once meant Watch do not, beside another reason.
+  assert.equal(errorText(new HostError("forbidden", "cannot watch that", undefined, "at_machine"), "build-01"), "Only a window on build-01 itself can do this");
+  // Before 18, the words.
+  assert.equal(errorText(new HostError("forbidden", "this can only be done on this computer"), "build-01"), "Only a window on build-01 itself can do this");
+});

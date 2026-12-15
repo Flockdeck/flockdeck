@@ -236,3 +236,13 @@ func TestASetsFolderIsRefusedWithItsWorktreesNamed(t *testing.T) {
 		t.Errorf("branch summary: %v", err)
 	}
 }
+
+// A folder in no repository is refused with the reason not_repo, which a
+// client reads in place of the message's words.
+func TestAFolderWithoutGitIsRefusedWithItsReason(t *testing.T) {
+	t.Parallel()
+	_, err := Status(ctx, "p", t.TempDir())
+	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeNotFound || e.Reason != proto.ReasonNotRepo {
+		t.Errorf("status: %#v", err)
+	}
+}

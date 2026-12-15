@@ -52,7 +52,7 @@ func (p *Projects) Folder(c proto.CheckoutParams) (string, error) {
 
 // errScratchWatch refuses a Watch device the scratch files, which are an
 // Owner's notes.
-var errScratchWatch = api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read scratch files")
+var errScratchWatch = api.WatchOnly("this device can only watch, and cannot read scratch files")
 
 // MayOpen refuses a Watch device the scratch checkout, for the methods that
 // take one without reading a file through MayRead.

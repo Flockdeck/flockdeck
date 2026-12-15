@@ -126,7 +126,7 @@ func repoAsking(ctx context.Context, dir string, more ...string) (prefix string,
 	}
 	lines := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
 	if strings.TrimSpace(lines[0]) != "true" {
-		return "", nil, coded(proto.CodeNotFound, "this folder is not a git working tree")
+		return "", nil, &proto.Error{Code: proto.CodeNotFound, Message: "this folder is not a git working tree", Reason: proto.ReasonNotRepo}
 	}
 	if len(lines) > 1 {
 		prefix = lines[1]
@@ -144,7 +144,7 @@ func notARepo(dir string) error {
 	trees := files.LinkedWorktrees(dir)
 	switch len(trees) {
 	case 0:
-		return coded(proto.CodeNotFound, "this folder is not a git repository")
+		return &proto.Error{Code: proto.CodeNotFound, Message: "this folder is not a git repository", Reason: proto.ReasonNotRepo}
 	case 1:
 		return coded(proto.CodeNotFound, "this folder holds a worktree of "+trees[0]+": open it")
 	}
