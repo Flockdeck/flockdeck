@@ -51,6 +51,13 @@ Review:
 - Uncommitted changes are drawn as you scroll.
 - Files over 1,000 lines are folded, with Show its lines.
 
+Accessibility:
+
+- At 200% zoom or in a narrow window, the toolbar shortens names so
+  New session stays on screen.
+- In a contrast theme, lines picked for a comment, a chosen control's
+  focus ring, and the compare's changed lines and words stay visible.
+
 Fixes:
 
 - A second click or key before a button showed busy no longer runs
