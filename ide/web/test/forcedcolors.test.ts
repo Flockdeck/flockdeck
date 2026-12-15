@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+// The tests run compiled from .test-out, with ide/web as the working directory.
+const src = join(process.cwd(), "src");
+const sheets = (readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".css")).map((f) => readFileSync(join(src, f), "utf8"));
+const base = readFileSync(join(src, "styles", "base.css"), "utf8");
+
+/** The rules inside the forced-colors block of base.css. */
+function forced(): string {
+  const at = base.indexOf("@media (forced-colors: active)");
+  assert.ok(at >= 0, "base.css has a forced-colors block");
+  let depth = 0;
+  for (let i = base.indexOf("{", at); i < base.length; i++) {
+    if (base[i] === "{") depth++;
+    else if (base[i] === "}" && --depth === 0) return base.slice(at, i);
+  }
+  return "";
+}
+
+// A contrast theme takes fills and coloured borders away, so every way the
+// stylesheets mark a chosen control, and the state dots, has a rule there.
+test("under a high-contrast setting every chosen state and the state dots still show", () => {
+  const block = forced();
+  const marks = new Set<string>();
+  for (const css of sheets) for (const m of css.matchAll(/\[aria-(pressed|current|selected)(="[a-z]+")?\]|\.is-selected\b/g)) marks.add(m[0]);
+  const covered = (mark: string) => (mark === "[aria-current]" ? block.includes('[aria-current="page"]') : mark.endsWith('="false"]') || block.includes(mark));
+  assert.deepEqual([...marks].filter((m) => !covered(m)), []);
+  assert.match(block, /\[aria-pressed="true"\][^{]*\{[^}]*background: Highlight/);
+  assert.match(block, /\.dot \{[^}]*forced-color-adjust: none/);
+});

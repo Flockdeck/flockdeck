@@ -1111,3 +1111,27 @@ test("before any helper the roster has Team, whose Start a team opens Start with
   const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === "Role")!;
   assert.equal(view.root.querySelector<HTMLSelectElement>(`[id="${l.getAttribute("for")}"]`)!.value, "lead");
 });
+
+test("on the phone a session that comes to need you is read out from a region on the page before it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Docs", { state: "idle", termId: "t1" });
+  const fixes = host.addSession(p.id, "Fixes", { state: "working", termId: "t2" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && app.state.sessions?.length === 2);
+  const { PhoneShell } = await import("../src/phone/app/PhoneShell.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  const regions = () => [...view.root.querySelectorAll("[aria-live=polite]")];
+  await until(() => regions().length > 0);
+  const before = regions();
+  assert.ok(before.every((r) => r.textContent === ""), "nothing said yet");
+  host.setSession(fixes.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await until(() => !!app.state.toast);
+  await until(() => regions().some((r) => /^Flockdeck\. Fixes /.test(r.textContent!)));
+  const spoke = regions().filter((r) => /Fixes/.test(r.textContent!));
+  assert.equal(spoke.length, 1, "read once");
+  assert.ok(before.includes(spoke[0]!), "from a region that was there before the notice");
+});

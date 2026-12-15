@@ -52,7 +52,8 @@ export function Team(p: {
   );
   const row = (n: Node) => {
     const s = sessions.find((x) => x.id === n.id);
-    const by = startedBy(n.depth, nodes.find((x) => x.id === parentOf(nodes, n.id))?.name);
+    const parent = nodes.find((x) => x.id === parentOf(nodes, n.id))?.name;
+    const by = startedBy(n.depth, parent);
     return (
       <div key={n.id}>
         <button type="button" class="phone-row" style={{ paddingLeft: `${indentOf(n.depth)}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
@@ -64,6 +65,8 @@ export function Team(p: {
             </b>
             <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
             {by && <span class="muted">{by}</span>}
+            {/* The indent says it to the eye; a screen reader is told. */}
+            {!by && parent && <span class="sr">started by {parent}</span>}
           </span>
         </button>
         {picked === n.id && (
