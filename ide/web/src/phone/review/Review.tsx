@@ -1,5 +1,6 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
+import { MakeRepo, notARepo } from "../../changes/MakeRepo.tsx";
 import { errorText } from "../../app/errors.ts";
 import { undoLastCommit } from "../../gitlog/branchops.ts";
 import { Writers } from "../../changes/Writers.tsx";
@@ -40,7 +41,7 @@ import { DiffNav } from "./DiffNav.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RepoPicker } from "../../repos/RepoPicker.tsx";
 import { PhoneAllChanges } from "./AllChanges.tsx";
-import { folderKey, severalRepos } from "../../repos/repos.ts";
+import { folderKey } from "../../repos/repos.ts";
 
 /** show: a changed file whose diff is open to start with. */
 export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
@@ -64,7 +65,7 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
   }, [projectId, conn.status]);
 
   // A folder of repositories is not one itself; which it holds is read first.
-  const noGit = status === "nogit" && repos !== undefined && !severalRepos(repos);
+  const noGit = notARepo({ status, repos });
   if (shown) {
     const back = shown.kind === "compareRef" ? "Back to the diff" : "Back to Review";
     return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
@@ -76,7 +77,13 @@ export function Review(p: { onOpen: (path: string) => void; show?: string | unde
   let body;
   if (!app.project) body = <NoProject />;
   else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
-  else if (noGit) body = <Placeholder>This folder is not a git repository. Review needs git; sessions and files still work.</Placeholder>;
+  else if (noGit)
+    body = (
+      <div class="page">
+        <Placeholder>This folder is not a git repository. Review needs git; sessions and files still work.</Placeholder>
+        <MakeRepo />
+      </div>
+    );
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={`${projectId}\n${p.show ?? ""}`} fresh={fresh} onOpen={p.onOpen} show={p.show} />;
   return (

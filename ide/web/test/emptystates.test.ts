@@ -165,3 +165,57 @@ test("a problem's menu copies the whole of it with its place, and its row shows 
   await until(() => written.length === 1);
   assert.equal(written[0], `a.ts:3:5: ts: ${message}`);
 });
+
+test("a project folder without git can be made a repository from Changes and from the phone's Review, and its files become changes", { timeout: 30000 }, async (t) => {
+  const { ChangesTool: Changes } = await import("../src/changes/Changes.tsx");
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  for (const [width, view] of [[1440, Changes], [390, Review]] as const) {
+    const host = new FakeHost();
+    host.notGit = true;
+    const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+    host.changes.set(p.id, [{ path: "a.txt", index: "?", worktree: "?", conflict: false }]);
+    const app = deskController(createClient(host.connect), memoryStorage(), width);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+    const v = await mount(h(App.Provider, { value: app }, h(view as (p: { onOpen: () => void }) => preact.JSX.Element, { onOpen: () => {} })));
+    t.after(() => v.unmount());
+    await until(() => v.root.textContent!.includes("Create a git repository"));
+    assert.match(v.root.textContent!, /Nothing is committed: its files become changes for your first commit/);
+    await settled(() => button(v.root, "Create a git repository").click());
+    await until(() => app.state.status !== "nogit" && typeof app.state.status === "object");
+    assert.ok(host.calls.some((c) => c.method === "vcs.init"), String(width));
+    await until(() => !v.root.textContent!.includes("not a git repository"));
+  }
+});
+
+test("an older host has Create a git repository disabled, with why", { timeout: 20000 }, async (t) => {
+  const { ChangesTool: Changes } = await import("../src/changes/Changes.tsx");
+  const host = new FakeHost();
+  host.notGit = true;
+  host.minor = 11;
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const v = await mount(h(App.Provider, { value: app }, h(Changes, {})));
+  t.after(() => v.unmount());
+  await until(() => v.root.textContent!.includes("Create a git repository"));
+  assert.ok(button(v.root, "Create a git repository").getAttribute("aria-disabled") === "true" || button(v.root, "Create a git repository").disabled);
+  assert.match(v.root.textContent!, /Update Flockdeck on .* to make this folder a git repository\./);
+});
+
+test("Worktrees in a folder without git says what it needs, with the way on, not git's refusal", { timeout: 20000 }, async (t) => {
+  const { Trees } = await import("../src/trees/Trees.tsx");
+  const host = new FakeHost();
+  host.notGit = true;
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  await app.refreshStatus();
+  const v = await mount(h(App.Provider, { value: app }, h(Trees, {})));
+  t.after(() => v.unmount());
+  await until(() => v.root.textContent!.includes("This folder is not a git repository"));
+  assert.ok(button(v.root, "Create a git repository"));
+  assert.doesNotMatch(v.root.textContent!, /fatal/);
+});

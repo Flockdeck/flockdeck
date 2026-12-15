@@ -11,10 +11,11 @@ import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText
 import { visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
+import { NotARepo, notARepo } from "../changes/MakeRepo.tsx";
 
 export function Trees() {
   const app = useApp();
-  const { projectId } = useAppPick("projectId", "conn", "projects");
+  const { projectId, status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
   // This project's sessions only: one of another project changing redraws nothing here.
   const sessions = useSelect(app.store, (st) => (st.sessions ?? []).filter((s) => s.projectId === st.projectId));
   const action = useAction();
@@ -27,6 +28,8 @@ export function Trees() {
 
   const overlaps = shared(sessions);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
+  // git's own refusal is no help: what the folder needs is said, with the way on.
+  if (notARepo({ status, repos })) return <NotARepo />;
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
   const error = action.error ?? trees.error;

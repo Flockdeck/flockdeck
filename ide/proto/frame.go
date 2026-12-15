@@ -32,7 +32,7 @@ import (
 //   - 11: vcs.commit's Staged, a commit of what is staged of each path.
 const (
 	Major = 1
-	Minor = 11
+	Minor = 12
 )
 
 // How a local client connects.

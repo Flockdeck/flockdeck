@@ -125,6 +125,15 @@ export function optionsLine(o: { model: string; provider?: string | undefined; r
 /** What a permission mode lets Claude do, in a line. */
 export const modeHint = (mode: string): string | undefined => modeHints[mode];
 
+/**
+ * Why a session in a repository with nothing committed yet has no worktree:
+ * one starts from a commit, and from none it would hold none of the files.
+ */
+export const noCommitText = "Nothing is committed yet, so the session works in the project folder: a new worktree starts from a commit and would have none of the files. Commit them first to give sessions worktrees of their own.";
+
+/** Whether a new session can have a worktree of its own: the repository has a commit to start it from. */
+export const canBranch = (status: unknown): boolean => typeof status === "object" && status !== null && !!(status as { head?: string }).head;
+
 /** Why a session in a folder that is not a git repository has no branch of its own. */
 export const notGitText = "This folder is not a git repository, so sessions share it and get no branch or worktree of their own.";
 

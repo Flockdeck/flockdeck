@@ -4,7 +4,7 @@ import { Writers } from "./Writers.tsx";
 import { SubjectHint } from "./SubjectHint.tsx";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
-import { Announce, Button, Card, Checkbox, Empty, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, useMenu, type MenuItem } from "../app/bits.tsx";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
@@ -33,10 +33,10 @@ import type { Controller } from "../app/controller.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
-import { severalRepos } from "../repos/repos.ts";
 import { ShelfList, shelve } from "./Shelf.tsx";
 import { remoteFailure } from "./remotefail.ts";
 import { errorText } from "../app/errors.ts";
+import { NotARepo, notARepo } from "./MakeRepo.tsx";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -97,11 +97,11 @@ export function ChangesTool() {
   // Every repository of the folder, each in its own group.
   if (app.grouped()) return <AllChanges header={header} />;
   // A folder of repositories is not one itself; which it holds is read first.
-  if (status === "nogit" && repos !== undefined && !severalRepos(repos)) {
+  if (notARepo({ status, repos })) {
     return (
       <>
         {header}
-        <Empty title="This folder is not a git repository">Changes, worktrees and review need git. Files, the editor and Claude still work.</Empty>
+        <NotARepo />
       </>
     );
   }

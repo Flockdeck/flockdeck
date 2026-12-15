@@ -13,7 +13,7 @@ import { SignInHelp } from "../src/claude/SignIn.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { EditorArea, folderKindText } from "../src/app/EditorArea.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
-import { effortHint, modeHint, notGitText, permissionModes } from "../src/sessions/model.ts";
+import { effortHint, modeHint, noCommitText, notGitText, permissionModes } from "../src/sessions/model.ts";
 import { roleHint, teamStartHint } from "../src/team/model.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { statusText } from "../src/settings/claude/model.ts";
@@ -249,4 +249,29 @@ test("Permission mode starts on your setting, said in one line, with every other
   await settled(() => button(view.root, "More modes").click());
   assert.deepEqual([...select()!.options].map((o) => o.value), permissionModes.map((m) => m.value), "every mode is offered");
   assert.equal(select()!.value, "", "your setting stays chosen");
+});
+
+test("in a repository with nothing committed, a new session works in the project folder and says why, on the desk and the phone", { timeout: 30000 }, async (t) => {
+  const { Start } = await import("../src/phone/start/Start.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.head = "";
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  await until(() => typeof app.state.status === "object");
+  const deskView = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => deskView.unmount());
+  await until(() => deskView.root.textContent!.includes(noCommitText));
+  assert.ok(![...deskView.root.querySelectorAll("button, label")].some((b) => b.textContent === "New worktree"), "no worktree to choose");
+  await settled(() => deskView.root.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+  await until(() => host.calls.some((c) => c.method === "sessions.start"));
+  assert.equal(host.calls.find((c) => c.method === "sessions.start")!.params.newBranch, undefined, "no branch made from no commit");
+  const phone = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => phone.unmount());
+  await until(() => phone.root.textContent!.includes(noCommitText));
+  assert.ok(!phone.root.textContent!.includes("New worktree"));
+  // With a commit, both offer one.
+  host.head = "1111111";
+  await app.refreshStatus();
+  await until(() => phone.root.textContent!.includes("New worktree") && deskView.root.textContent!.includes("New worktree"));
 });
