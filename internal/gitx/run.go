@@ -352,6 +352,9 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 		if msg == "" {
 			msg = strings.TrimSpace(out.String())
 		}
+		if msg == "" && errors.Is(err, exec.ErrNotFound) {
+			msg = NoGitFix
+		}
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -359,6 +362,9 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	}
 	return errb.String(), nil
 }
+
+// NoGitFix is what a command says when there is no git to run.
+const NoGitFix = "git was not found. Install git and make sure it is on PATH, then restart Flockdeck."
 
 // launch is startGit; a test starts git another way.
 var launch = startGit
