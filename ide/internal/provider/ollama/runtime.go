@@ -594,6 +594,7 @@ func (s *server) watch(proc *serveProcess) {
 // restart starts the server again for the sessions still using it, after
 // it stopped by itself.
 func (s *server) restart() {
+	defer guard.Recover("starting the model runtime again")
 	ctx, cancel := s.rt.bound(context.Background())
 	defer cancel()
 	if s.lock(ctx) != nil {
