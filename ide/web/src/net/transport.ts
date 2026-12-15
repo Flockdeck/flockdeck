@@ -45,11 +45,24 @@ export type ConnectionState =
   | { status: "unauthorized" }
   | { status: "outdated" };
 
+/** A read sent behind hello. */
+export interface PipelinedRead {
+  method: MethodName;
+  params: unknown;
+}
+
 export interface Transport {
   readonly state: ConnectionState;
   /** Called on every change of state. Returns the unsubscribe function. */
   watchState(listener: (state: ConnectionState) => void): () => void;
   call<M extends MethodName>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]>;
+  /**
+   * The reads to send behind hello on each new connection, without waiting
+   * for its answer: those any role may make. A call for one of them as the
+   * connection is made takes its answer; one from a host older than minor 5,
+   * or left untaken, is let go. Returns the unsubscribe function.
+   */
+  pipeline?(reads: () => readonly PipelinedRead[]): () => void;
   stream(id: number): HostStream;
   on<E extends EventName>(event: E, listener: (data: Events[E]) => void): () => void;
   retryNow(): void;
