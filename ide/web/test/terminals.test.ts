@@ -15,7 +15,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { keptHidden, terminal } from "../src/term/terminals.ts";
 import { FileNames } from "../src/term/files.ts";
 import { all } from "../src/term/held.ts";
-import { clipboardKey, zoomAfter, zoomMax, zoomMin, zoomsBy } from "../src/term/zoom.ts";
+import { terminalKey, zoomAfter, zoomMax, zoomMin, zoomsBy } from "../src/term/zoom.ts";
 import { terminalTheme } from "../src/term/theme.ts";
 import { terminalItems } from "../src/term/menu.ts";
 
@@ -134,7 +134,7 @@ test("a window keeps the hidden terminals it showed last, never a shown one, and
   again.hide();
 });
 
-test("Ctrl and the wheel zoom a terminal within its limits, and Ctrl+Shift+C and V copy and paste off a Mac", () => {
+test("Ctrl and the wheel zoom a terminal within its limits, and Ctrl+Shift+C, V and F copy, paste and find", () => {
   assert.equal(zoomAfter(0, 14, -100), 1, "up is bigger");
   assert.equal(zoomAfter(0, 14, 100), -1);
   assert.equal(zoomAfter(zoomMax - 14, 14, -100), zoomMax - 14, "no bigger than the largest");
@@ -143,10 +143,15 @@ test("Ctrl and the wheel zoom a terminal within its limits, and Ctrl+Shift+C and
   assert.ok(zoomsBy({ ctrlKey: false, metaKey: true }, true));
   assert.ok(!zoomsBy({ ctrlKey: false, metaKey: true }, false));
   const k = (code: string, shift = true) => ({ code, ctrlKey: true, shiftKey: shift, altKey: false, metaKey: false });
-  assert.equal(clipboardKey(k("KeyC"), false), "copy");
-  assert.equal(clipboardKey(k("KeyV"), false), "paste");
-  assert.equal(clipboardKey(k("KeyC", false), false), undefined, "Ctrl+C is the program's");
-  assert.equal(clipboardKey(k("KeyC"), true), undefined, "a Mac copies with Cmd");
+  assert.equal(terminalKey(k("KeyC"), false), "copy");
+  assert.equal(terminalKey(k("KeyV"), false), "paste");
+  assert.equal(terminalKey(k("KeyC", false), false), undefined, "Ctrl+C is the program's");
+  assert.equal(terminalKey(k("KeyC"), true), undefined, "a Mac copies with Cmd");
+  // Find in terminal from the terminal itself, as other terminals have it.
+  assert.equal(terminalKey(k("KeyF"), false), "find");
+  assert.equal(terminalKey(k("KeyF", false), false), undefined, "Ctrl+F is the program's");
+  assert.equal(terminalKey({ code: "KeyF", ctrlKey: false, shiftKey: false, altKey: false, metaKey: true }, true), "find", "Cmd+F on a Mac");
+  assert.equal(terminalKey({ code: "KeyF", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false }, true), undefined, "Ctrl+F on a Mac is the program's");
 });
 
 test("a terminal zoomed in its window offers to reset its text size", () => {

@@ -16,8 +16,14 @@ export function zoomAfter(zoom: number, setting: number, deltaY: number): number
 /** Whether a wheel event zooms rather than scrolls. */
 export const zoomsBy = (e: { ctrlKey: boolean; metaKey: boolean }, mac: boolean) => e.ctrlKey || (mac && e.metaKey);
 
-/** Copy or paste for Ctrl+Shift+C and Ctrl+Shift+V, off a Mac, where Cmd does it. */
-export function clipboardKey(e: { code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }, mac: boolean): "copy" | "paste" | undefined {
-  if (mac || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return undefined;
-  return e.code === "KeyC" ? "copy" : e.code === "KeyV" ? "paste" : undefined;
+/**
+ * The terminal's own keys a program in it never gets: copy and paste with
+ * Ctrl+Shift+C and Ctrl+Shift+V off a Mac, where Cmd does them, and Find in
+ * terminal with Ctrl+Shift+F, or Cmd+F on a Mac, as other terminals have it.
+ */
+export function terminalKey(e: { code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }, mac: boolean): "copy" | "paste" | "find" | undefined {
+  if (e.altKey) return undefined;
+  if (mac) return e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === "KeyF" ? "find" : undefined;
+  if (!e.ctrlKey || !e.shiftKey || e.metaKey) return undefined;
+  return e.code === "KeyC" ? "copy" : e.code === "KeyV" ? "paste" : e.code === "KeyF" ? "find" : undefined;
 }

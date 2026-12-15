@@ -441,5 +441,24 @@ test("a terminal's input says how the keyboard leaves it, since it keeps Tab", {
   await new Promise<void>((r) => held.onReady(r));
   await until(() => !!held.term.textarea?.getAttribute("aria-describedby"));
   const input = held.term.textarea!;
-  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window.");
+  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)?.textContent, "Tab goes to the terminal. F6 moves to the next part of the window. Ctrl+Shift+F finds in its output.");
+});
+
+test("Ctrl+Shift+F in a terminal opens Find in terminal on that terminal, and the program does not get it", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  await app.openShell();
+  const first = (await app.openShell())!;
+  app.showPane("terminal");
+  const view = await mount(areas(app));
+  t.after(() => view.unmount());
+  const held = terminal(app, first, "shell");
+  await new Promise<void>((r) => held.onReady(r));
+  await until(() => !!held.term.textarea);
+  const typed = () => host.calls.filter((c) => c.method === "term.input" && (c.params as { id: string }).id === first).length;
+  const before = typed();
+  const key = new window.KeyboardEvent("keydown", { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }) as unknown as Event;
+  await settled(() => held.term.textarea!.dispatchEvent(key));
+  assert.ok(key.defaultPrevented);
+  assert.deepEqual(app.state.command, { chip: "Everything", find: true, term: first });
+  assert.equal(typed(), before);
 });

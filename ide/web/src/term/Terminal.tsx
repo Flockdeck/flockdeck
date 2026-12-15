@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import { Placeholder } from "../controls/index.ts";
-import { useApp, useAppPick, useEpoch } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick, useEpoch } from "../app/ctx.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { terminalItems } from "./menu.ts";
 import { terminal } from "./terminals.ts";
@@ -14,7 +14,8 @@ import type { Held } from "./held.ts";
 export const inputName = (name: string | undefined) => (name ? `${name}, terminal input` : "Terminal input");
 
 /** How the keyboard leaves a terminal, which takes Tab for itself: said on its input. */
-export const terminalKeysText = "Tab goes to the terminal. F6 moves to the next part of the window.";
+export const terminalKeysText = () =>
+  `Tab goes to the terminal. F6 moves to the next part of the window. ${isMac() ? "Cmd+F" : "Ctrl+Shift+F"} finds in its output.`;
 
 /** name: what the terminal is of, such as its session, which a screen reader says on its input. */
 export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: string }) {
@@ -57,7 +58,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
       {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />
       <span class="sr" id={keys}>
-        {terminalKeysText}
+        {terminalKeysText()}
       </span>
       {held && <Latest term={held.term} />}
       {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}

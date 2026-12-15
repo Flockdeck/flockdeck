@@ -21,7 +21,7 @@ import { reducedMotion } from "../app/motion.ts";
 import { announce } from "../app/announce.tsx";
 import { linkClicks, watchFileLinks, watchLinks } from "./links.ts";
 import { fileOpener } from "./files.ts";
-import { clipboardKey, zoomAfter, zoomsBy } from "./zoom.ts";
+import { terminalKey, zoomAfter, zoomsBy } from "./zoom.ts";
 import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
 import { pastable } from "./paste.ts";
 import { errorText } from "../app/errors.ts";
@@ -118,12 +118,15 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
-    const clip = clipboardKey(e, isMac());
+    const clip = terminalKey(e, isMac());
+    // The phone draws its own Find, and no command box.
+    if (clip === "find" && app.showing) return true;
     if (clip) {
       if (e.type === "keydown") {
         e.preventDefault();
         const say = (s: string) => app.say(s);
-        if (clip === "copy") {
+        if (clip === "find") app.store.set({ command: { chip: "Everything", find: true, term: id } });
+        else if (clip === "copy") {
           if (term.hasSelection()) void copyOrSay(term.getSelection(), say);
         } else if (!app.readOnly) pasteOrSay((data) => term.paste(pastable(data)), say);
       }
