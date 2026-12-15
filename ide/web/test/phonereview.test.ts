@@ -13,6 +13,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { Branch } from "../src/phone/review/Branch.tsx";
+import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
@@ -146,6 +147,39 @@ const typeInto = (field: HTMLTextAreaElement, value: string) =>
     field.value = value;
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
   });
+
+test("an answer typed on a card, and a reason for denying, are still there after the page is loaded again, and go once answered", { timeout: 20000 }, async (t) => {
+  const storage = memoryStorage();
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Asks", { state: "waiting", waitingFor: "question", tool: "AskUserQuestion" });
+  const questions = [{ question: "Which colour?", multiSelect: false, options: [{ label: "Red", description: "" }] }];
+  host.requests.push({ id: "p1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T09:59:00Z", outcome: "open" });
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const load = async () => {
+    const app = new Controller(createClient(host.connect), storage);
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && app.state.requests.length === 2);
+    const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+    t.after(() => view.unmount());
+    await until(() => !!view.root.querySelector(".req-own textarea"));
+    return { app, view };
+  };
+  const before = await load();
+  await typeInto(before.view.root.querySelector<HTMLTextAreaElement>(".req-own textarea")!, "Teal");
+  await settled(() => {
+    const reason = before.view.root.querySelector<HTMLInputElement>('input[aria-label="Reason for denying (optional)"]')!;
+    reason.value = "not now";
+    reason.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  before.view.unmount();
+  const again = await load();
+  assert.equal(again.view.root.querySelector<HTMLTextAreaElement>(".req-own textarea")!.value, "Teal");
+  assert.equal(again.view.root.querySelector<HTMLInputElement>('input[aria-label="Reason for denying (optional)"]')!.value, "not now");
+  await settled(() => button(again.view.root, "Send answer").click());
+  await until(() => storage.getItem(draftKey(again.app.machine, "answer.q1")) === null);
+  assert.equal(storage.getItem(draftKey(again.app.machine, "reason.p1")), "not now", "the other card's is kept");
+});
 
 test("what is typed to Claude on the phone is still there after the page is loaded again, until it is sent", { timeout: 20000 }, async (t) => {
   const storage = memoryStorage();

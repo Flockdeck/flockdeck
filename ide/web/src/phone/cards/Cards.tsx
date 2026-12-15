@@ -13,6 +13,7 @@ import { card, cardPositions, layoutKey, multiSep, pieces, settled, shown, size,
 import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
 import { useMoved } from "../app/hold.ts";
+import { draftKey, useDraft } from "../app/draft.ts";
 
 
 const now = () => clock(new Date(), true);
@@ -104,8 +105,14 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   const { answers, conn } = useAppPick("answers", "conn");
   const r = p.request;
   const c = card(r, p.session.checkout);
-  const [reason, setReason] = useState("");
-  const [own, setOwn] = useState("");
+  // Kept on the device as typed, as the phone's other fields are: a browser
+  // that reloads the page after a long sleep, or for an update, keeps them.
+  const [reason, setReason] = useDraft(app.storage, draftKey(app.machine, `reason.${r.id}`));
+  const [own, setOwn] = useDraft(app.storage, draftKey(app.machine, `answer.${r.id}`));
+  // Answered, here or elsewhere, a request's drafts are done with.
+  useEffect(() => {
+    if (r.outcome !== "open") (setReason(""), setOwn(""));
+  }, [r.outcome]);
   const sending = useAction();
   const { busy, error } = sending;
   const [confirmedAt, setConfirmedAt] = useState<string>();
