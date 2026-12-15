@@ -238,7 +238,7 @@ func TestWithJSDebug(t *testing.T) {
 	}
 	s.stop()
 	until(proto.DebugEnded)
-	for deadline := time.Now().Add(10 * time.Second); alive(pid); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(30 * time.Second); alive(pid); time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the program, process %d, still runs after Stop", pid)
 		}

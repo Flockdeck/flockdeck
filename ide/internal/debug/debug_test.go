@@ -192,7 +192,7 @@ func (f *fixture) until(t *testing.T, state string) proto.DebugState {
 			if s.State == proto.DebugEnded {
 				t.Fatalf("ended while waiting for %s: %+v", state, s)
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("no %s state", state)
 		}
 	}

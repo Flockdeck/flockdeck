@@ -1,9 +1,10 @@
 // Imported first: it gives the components below a DOM.
-import { mount, settled, until, window } from "./dom.ts";
+import { button, isOff, mount, settled, until, window } from "./dom.ts";
 import { test } from "node:test";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
+import { Team as PhoneTeam } from "../src/phone/team/Team.tsx";
 import { briefingHint, spawnHint } from "../src/team/roles/Roles.tsx";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
@@ -13,7 +14,7 @@ import { SpawnAsk } from "../src/team/SpawnQuestion.tsx";
 import assert from "node:assert/strict";
 import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
 import type { Transport } from "../src/net/transport.ts";
-import { finishedBranches, nextFinished, nodeLine, tree, worktreeName, type Node } from "../src/team/model.ts";
+import { closedParentName, finishedBranches, nextFinished, nodeLine, teamSummary, tree, worktreeName, type Node } from "../src/team/model.ts";
 import { followTeam } from "../src/team/state.ts";
 
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
@@ -82,6 +83,12 @@ test("a session that is not working says which of its helpers it is waiting on",
   // Working itself, it is not blocked.
   const busy = tree([{ ...sessions[0]!, state: "working" }, ...sessions.slice(1)], helpers, "p");
   assert.doesNotMatch(nodeLine(busy[0]!, "manager"), /waiting on/);
+});
+
+test("an ended manager waits on nobody: its helpers work on, and their answers are kept for it", () => {
+  const sessions = [session("lead", { state: "exited" }), session("api", { parentId: "lead", state: "working" })];
+  const nodes = tree(sessions, [helper("api", "lead")], "p");
+  assert.equal(nodeLine(nodes[0]!, "manager"), "manager, exited, api still at work, its answer kept for when it is resumed");
 });
 
 test("several helpers waiting are each answered in Team, in any order; each answer has the way to its helper's branch", { timeout: 20000 }, async (t) => {
@@ -314,4 +321,98 @@ test("Next finished reviews the finished helpers' branches one after another", {
   await settled(() => next().click());
   assert.equal(app.state.reviewCheckout, "/o-docs");
   assert.ok(lead && a && b);
+});
+
+test("helpers of a manager closed while they work stay under it, counted, with its results still to be read", () => {
+  const sessions = [session("api", { parentId: "lead", state: "working" })];
+  const helpers = [helper("api", "lead"), helper("web", "lead", { finished: true })];
+  const nodes = tree(sessions, helpers, "p");
+  assert.deepEqual(nodes.map((n) => [n.id, n.name, n.depth]), [["lead", closedParentName, 0], ["api", "api", 1]]);
+  assert.equal(nodes[0]!.open, false, "there is no session to open");
+  assert.equal(teamSummary(nodes), "1 helper: 1 working");
+  // A helper of another project, or of a session closed with all its helpers ended, is not shown.
+  assert.deepEqual(tree([], helpers, "p"), []);
+});
+
+test("a helper is written to from Team without opening its session, and an ended one offers no box", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, checkout: "/w/api", state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" }), helper("gone", lead.id, { name: "gone", state: "exited", finished: true })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(TeamTab, {})));
+  t.after(() => view.unmount());
+  const pick = (name: string) => settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === name)!.click());
+  await until(() => view.root.querySelectorAll(".team-node").length === 3);
+  await pick("api");
+  const box = view.root.querySelector<HTMLTextAreaElement>(".team-message textarea")!;
+  assert.ok(isOff(button(view.root, "Send")), "nothing to send yet");
+  box.value = "Use the v2 client.";
+  await settled(() => box.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(view.root, "Send").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
+  assert.equal(app.activeTab(), undefined, "no session was opened");
+  await pick("gone");
+  assert.equal(view.root.querySelector(".team-message"), null);
+});
+
+test("on the phone a helper's row opens to a message box and End session, and a Watch device has neither", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, checkout: "/w/api", state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => /waiting on api/.test(view.root.textContent!));
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
+  const box = view.root.querySelector<HTMLTextAreaElement>(".team-message textarea")!;
+  box.value = "Stop at the tests.";
+  await settled(() => box.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(view.root, "Send").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue" && c.params.id === api.id));
+  await settled(() => button(view.root, "End session...").click());
+  assert.equal(app.state.dialog?.kind === "confirm" && app.state.dialog.title, 'End "api"?');
+});
+
+test("a Watch device's phone team has no message box and no End", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.role = "watch";
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll(".phone-row").length === 2);
+  await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
+  assert.equal(view.root.querySelector(".team-message"), null);
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "End session..."));
+});
+
+test("on the phone a screen reader hears who started each helper, which the eye reads from the indent", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const lead = host.addSession(p.id, "Lead");
+  const api = host.addSession(p.id, "api", { parentId: lead.id, state: "working" });
+  host.team = { helpers: [helper(api.id, lead.id, { name: "api" })], pending: [] };
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === name);
+  await until(() => !!row("api"));
+  assert.equal(row("api")!.querySelector(".sr")?.textContent, "started by Lead");
+  assert.equal(row("Lead")!.querySelector(".sr"), null, "the session at the top was started by no one");
 });

@@ -62,7 +62,8 @@ test("on the phone a helper four levels down says who started it", { timeout: 20
   await until(() => !!row("four"));
   assert.equal(row("four")!.style.paddingLeft, row("two")!.style.paddingLeft);
   assert.match(row("four")!.textContent!, /started by three/);
-  assert.doesNotMatch(row("two")!.textContent!, /started by/);
+  assert.ok(![...row("two")!.querySelectorAll(".muted")].some((m) => /started by/.test(m.textContent!)), "the indent says it to the eye");
+  assert.equal(row("two")!.querySelector(".sr")?.textContent, "started by one");
 });
 
 test("on the phone the team lists helpers under their parent, and a helper's branch has its merge card", { timeout: 20000 }, async (t) => {

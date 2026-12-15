@@ -43,6 +43,13 @@ test("the breadcrumb names the functions the cursor is in, and where each name i
   assert.deepEqual(symbolsAt(g, g.doc.toString().indexOf("x()")).map((c) => c.name), ["Run"]);
 });
 
+test("a parsed state's tree reaches the end of a document past what a new state parses", () => {
+  // A new state parses its first 3000 characters at most, as one under load stops early.
+  const doc = `${"// filler\n".repeat(400)}export function last() { x }`;
+  const state = parsed(EditorState.create({ doc, extensions: javascript({ typescript: true }) }));
+  assert.deepEqual(symbolsAt(state, doc.length - 2).map((c) => c.name), ["last"]);
+});
+
 const waitFor = async (what: () => boolean) => {
   for (let i = 0; i < 500 && !what(); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(what(), "timed out");

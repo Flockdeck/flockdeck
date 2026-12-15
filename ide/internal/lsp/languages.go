@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
 )
 
 // language is one language server the host knows how to run.
@@ -99,7 +101,7 @@ func interpreter(checkout string) (string, bool) {
 func outsideOnPath(checkout string, names ...string) (string, bool) {
 	for _, name := range names {
 		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-			if !filepath.IsAbs(dir) || inside(checkout, dir) {
+			if !filepath.IsAbs(dir) || files.InDir(checkout, dir) {
 				continue
 			}
 			p, err := exec.LookPath(filepath.Join(dir, name))
@@ -181,22 +183,17 @@ func find(l *language, checkout string) (string, bool) {
 	return "", false
 }
 
-func inside(dir, path string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && filepath.IsLocal(rel)
-}
-
 // insideThroughLinks says whether path is in dir as written or once the links
 // in both are followed (on macOS the temporary folders sit behind /var, a
 // link to /private/var). A path whose links cannot be followed counts as
 // inside.
 func insideThroughLinks(dir, path string) bool {
 	real, err := filepath.EvalSymlinks(path)
-	if err != nil || inside(dir, path) || inside(dir, real) {
+	if err != nil || files.InDir(dir, path) || files.InDir(dir, real) {
 		return true
 	}
 	realDir, err := filepath.EvalSymlinks(dir)
-	return err == nil && (inside(realDir, path) || inside(realDir, real))
+	return err == nil && (files.InDir(realDir, path) || files.InDir(realDir, real))
 }
 
 // tsserver is the TypeScript that was installed beside the language server.

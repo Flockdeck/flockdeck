@@ -46,6 +46,12 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
       node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
     });
   }
+  // A manager closed while its helpers run is kept as a node: they stay under it, and
+  // what they answer it, which the host keeps, can still be read there.
+  for (const h of helpers) {
+    if (!all.has(h.parentId) && mine.has(h.sessionId))
+      all.set(h.parentId, { parent: "", node: { id: h.parentId, name: closedParentName, state: "exited", finished: false, open: false, worktrees: [], files: 0, checkout: "" } });
+  }
   const children = new Map<string, string[]>();
   for (const [id, x] of all) {
     const parent = all.has(x.parent) ? x.parent : "";
@@ -65,6 +71,13 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
   return out;
 }
 
+/** The role a team starts with: the one named manager that can start helpers, else the first that can. */
+export const managerOf = <R extends { name: string; maySpawn: boolean }>(roles: readonly R[]): R | undefined =>
+  roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
+
+/** What Team calls a session that was closed while its helpers worked on. */
+export const closedParentName = "A closed session";
+
 /** What a node shows of its session as it is now. */
 const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateLine(s), files: s.filesTouched?.length ?? 0, checkout: s.checkout ?? "" });
 
@@ -82,7 +95,8 @@ export function nodeLine(n: Node, role: string | undefined): string {
   const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   // Who it is blocked on, while it is not working itself.
-  const blocked = n.waitingOn.length && n.state !== "working" ? `waiting on ${nameList(n.waitingOn)}` : "";
+  // An ended session waits on nobody: its helpers work on, and what they answer is given it once resumed.
+  const blocked = !n.waitingOn.length || n.state === "working" ? "" : n.state === "exited" ? `${nameList(n.waitingOn)} still at work, ${n.waitingOn.length === 1 ? "its answer" : "their answers"} kept for when it is resumed` : `waiting on ${nameList(n.waitingOn)}`;
   return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : ""].filter(Boolean).join(", ");
 }
 

@@ -8,11 +8,11 @@ package main
 import (
 	"context"
 	_ "embed"
-	"html"
 	"log"
 	"os"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -53,7 +53,15 @@ type appShell struct {
 	desk     *attention.Desk
 	updater  *relaunch.Updater
 	notifier systemNotifier
-	prefs    prefsFile
+	prefs    keptFile[attention.Prefs]
+	// quitting is set once the app is on its way out.
+	quitting atomic.Bool
+}
+
+// quit quits the app.
+func (s *appShell) quit() {
+	s.quitting.Store(true)
+	s.app.Quit()
 }
 
 func main() {
@@ -76,12 +84,12 @@ func main() {
 	if hidden && err != nil {
 		log.Fatal(err)
 	}
-	win := &appWindow{}
+	win := &appWindow{kept: newKeptFile[geometry](dir, "app-window.json", geometry{})}
 	if err == nil {
 		win.url = desk.AppURL(url)
 	} else {
-		win.html = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
-			html.EscapeString(err.Error()) + "</p>"
+		// keepHost starts it again, once the app runs, where there is a state directory.
+		win.html = noHostPage(err, dir != "")
 	}
 
 	notes := notifications.New()
@@ -109,12 +117,15 @@ func main() {
 		RawMessageHandler: s.onMessage,
 	})
 	win.app = s.app
+	told := newStillRunning(dir, runtime.GOOS, s.notifier, notesService.running)
+	// A host quit from the window's menu or Settings takes the app with it.
+	win.closed = func() { told.closed(s.quitting.Load() || (dir != "" && desk.Quit(dir))) }
 	win.opened = badge.again
 
 	tray := newTrayIcon(s.app, win.Open)
 	s.desk = attention.New(tray, badge, s.notifier, win, s)
 	s.link.desk = s.desk
-	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.app.Quit})
+	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.quit})
 	s.link.updater = s.updater
 	s.desk.SetPrefs(s.prefs.load())
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
@@ -136,6 +147,9 @@ func main() {
 		// ide/build/appsmoke waits for this line in CI.
 		log.Print("flockdeck-app: started in the tray")
 		badge.start()
+		// A window made before the app ran was placed before the screens
+		// were known.
+		go win.fit()
 		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {
 				if _, err := notes.RequestNotificationAuthorization(); err != nil {
@@ -174,7 +188,7 @@ func (s *appShell) keepHost(dir string) {
 		if ok {
 			s.win.SetURL(desk.AppURL(next))
 		} else if desk.Quit(dir) && !s.win.IsOpen() {
-			s.app.Quit()
+			s.quit()
 			return
 		}
 	}
@@ -239,7 +253,7 @@ func (s *appShell) Quit() {
 		s.win.Do(command{Kind: "quit"})
 		return
 	}
-	s.app.Quit()
+	s.quit()
 }
 
 // openHost is the running host's page, starting the host first when there is

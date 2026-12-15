@@ -7,13 +7,13 @@ import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { StateDot, useMenu } from "../app/bits.tsx";
-import { queuePrompt, sessionMenu } from "../sessions/actions.ts";
+import { queueAfter, queuePrompt, sessionMenu } from "../sessions/actions.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
 import { shallowEqual, useSelect } from "../app/store.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, teamRows, teamSummary, tree, worktreeName, type Node, type TeamRow } from "./model.ts";
 import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
@@ -21,9 +21,6 @@ import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { startOrAsk } from "../sessions/memory.ts";
-
-// The role a team starts with, if the project has one of this name.
-const managerRole = "manager";
 
 /**
  * What the helpers of node returned to it, for an Owner. actions gives what
@@ -116,6 +113,35 @@ function SendNow({ node, unread }: { node: Node; unread: number }) {
       <OwnerButton small disabledReason={why} hint={`Ask ${node.name} to read ${unread === 1 ? "it" : "them"} now, not at its next turn`} onClick={send}>
         Send to {node.name} now
       </OwnerButton>
+    </div>
+  );
+}
+
+/**
+ * Writes to a running session from Team, without opening it: the host types
+ * the message once the session waits at its prompt, after anything queued.
+ * Its reply is in its session, and an answer it returns comes back here.
+ */
+export function MessageBox({ node }: { node: Node }) {
+  const app = useApp();
+  const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
+  const [text, setText] = useState("");
+  const sending = useAction();
+  if (app.watchOnly || !s || s.state === "exited") return null;
+  const send = () =>
+    void sending.run(async () => {
+      app.say(await queueAfter(app, s, text.trim()));
+      setText("");
+    });
+  return (
+    <div class="team-message">
+      <TextArea label={`Message to ${node.name}`} value={text} onInput={setText} hint="Typed into its session as soon as it waits at its prompt. Its reply is in its session." />
+      <div class="actions">
+        <OwnerButton small disabledReason={sending.busy ? "Sending..." : !text.trim() ? "Type a message" : undefined} onClick={send}>
+          Send
+        </OwnerButton>
+      </div>
+      {sending.error && <ErrorText>{sending.error}</ErrorText>}
     </div>
   );
 }
@@ -322,7 +348,7 @@ export function TeamTab() {
   const why = app.whyReadOnly;
   const nodeMenu = useNodeMenu();
 
-  const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
+  const manager = managerOf(roles);
   const chosen = nodes.find((n) => n.id === picked);
   // Results are under the session that started the helper.
   const withResults = chosen ?? nodes[0];
@@ -393,6 +419,7 @@ export function TeamTab() {
             <div class="actions">
               <NodeButtons node={withResults} />
             </div>
+            <MessageBox key={`message-${withResults.id}`} node={withResults} />
             <Results
               key={withResults.id}
               node={withResults}

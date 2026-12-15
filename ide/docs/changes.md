@@ -8,6 +8,50 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.26 (15 December 2026)
+
+Team:
+
+- A running session's detail in Team has a message box; what is sent is
+  typed in once it waits at its prompt.
+- An ended manager says its helpers are still at work and their answers
+  kept for when it is resumed, not "waiting on" them.
+- A closed manager stays in the tree as "A closed session", with its
+  helpers and their answers.
+
+Phone:
+
+- Team is in the session list before any helper exists, and its Start
+  a team opens Start with the manager role chosen.
+- A helper's row in the team has the message box and End.
+- Choosing a role that can start helpers on Start says it starts a team
+  and turns New worktree off.
+
+Phone accessibility:
+
+- Notices that a session needs you are read reliably by VoiceOver and
+  TalkBack.
+- Under forced colours, chosen filters, tabs and rows use the system
+  highlight, and the state dots stay distinct.
+- Line heights grow with the text size; the landscape title has room.
+- Team helpers are read with who started them.
+
+Desktop app:
+
+- The window opens where and as it was, also after a restart, on a
+  screen that is still there; before, always 1440 by 900.
+- The first close notifies "Flockdeck is still running" in the tray, or
+  the menu bar on a Mac, once.
+- A host that did not start shows "Flockdeck's host did not start" with
+  the error, and that the app keeps trying.
+
+Windows:
+
+- OneDrive and other cloud files are read as files; search, folder
+  compare and history snapshots pass over online-only ones.
+- A folder past 258 characters, where Windows starts no program, says
+  so with the length and to move the project.
+
 ## v1.0.25 (15 December 2026)
 
 Out of Claude usage:

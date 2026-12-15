@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/jmwri/flockdeck/internal/diskfile"
 )
 
 // beforeAdd is called between listing the untracked repositories and staging, so
@@ -62,8 +65,9 @@ func checkSize(dir string, listed []string, perFile, all int64) error {
 		if p == "" || strings.HasSuffix(p, "/") {
 			continue
 		}
-		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p)))
-		if err != nil || !info.Mode().IsRegular() {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		info, err := os.Lstat(full)
+		if err != nil || !diskfile.Regular(info, full) || diskfile.OnlineOnly(info) {
 			continue
 		}
 		if info.Size() > perFile {
@@ -122,16 +126,18 @@ func addAll(ctx context.Context, dir string, env []string, keep map[string]bool)
 		return err
 	}
 	nested := reposIn(listed, keep)
+	// A file whose contents are online only would be downloaded to be added.
+	away := onlineOnly(dir, listed)
 	for attempt := 0; ; attempt++ {
 		beforeAdd()
 		var err error
-		if len(nested) == 0 {
+		if excluded := append(slices.Clip(nested), away...); len(excluded) == 0 {
 			_, err = runToEnv(ctx, commandTimeout, dir, env, nil, &bytes.Buffer{}, "add", "-A")
 		} else {
-			// The pathspecs go on stdin, so that any number of folders fit.
+			// The pathspecs go on stdin, so that any number of them fit.
 			var specs bytes.Buffer
 			specs.WriteString(".\x00")
-			for _, p := range nested {
+			for _, p := range excluded {
 				specs.WriteString(":(exclude,literal)" + p + "\x00")
 			}
 			_, err = runToEnv(ctx, commandTimeout, dir, env, strings.NewReader(specs.String()), &bytes.Buffer{},
@@ -251,4 +257,19 @@ func dropLateRepos(ctx context.Context, dir string, env []string, keep map[strin
 	_, err = runToEnv(ctx, commandTimeout, dir, env, strings.NewReader(gone.String()), &bytes.Buffer{},
 		"update-index", "--force-remove", "-z", "--stdin")
 	return err
+}
+
+// onlineOnly is the listed files whose contents a cloud provider keeps online
+// only, which reading them, as git add does, would download.
+func onlineOnly(dir string, listed []string) []string {
+	var away []string
+	for _, p := range listed {
+		if p == "" || strings.HasSuffix(p, "/") {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p))); err == nil && diskfile.OnlineOnly(fi) {
+			away = append(away, p)
+		}
+	}
+	return away
 }

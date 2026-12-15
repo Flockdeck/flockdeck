@@ -5,14 +5,22 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
+import { managerOf, nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
 import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
-import { Results } from "../../team/TeamTab.tsx";
+import { MessageBox, Results, noHelpersText } from "../../team/TeamTab.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
+import { end, whyNoEnd } from "../../sessions/actions.ts";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 
-export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void; onBack: () => void }) {
+export function Team(p: {
+  onOpen: (sessionId: string) => void;
+  onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void;
+  onBack: () => void;
+  /** Start with roleId chosen. */
+  onStartTeam?: (roleId: string) => void;
+}) {
   const app = useApp();
   const { sessions = [], projects = [] } = useAppPick("sessions", "projects", "conn");
   const team = useTeam();
@@ -44,7 +52,8 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
   );
   const row = (n: Node) => {
     const s = sessions.find((x) => x.id === n.id);
-    const by = startedBy(n.depth, nodes.find((x) => x.id === parentOf(nodes, n.id))?.name);
+    const parent = nodes.find((x) => x.id === parentOf(nodes, n.id))?.name;
+    const by = startedBy(n.depth, parent);
     return (
       <div key={n.id}>
         <button type="button" class="phone-row" style={{ paddingLeft: `${indentOf(n.depth)}px` }} aria-expanded={picked === n.id} onClick={() => setPicked(picked === n.id ? undefined : n.id)}>
@@ -56,11 +65,22 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
             </b>
             <span class="muted">{nodeLine(n, roleName(n.roleId))}</span>
             {by && <span class="muted">{by}</span>}
+            {/* The indent says it to the eye; a screen reader is told. */}
+            {!by && parent && <span class="sr">started by {parent}</span>}
           </span>
         </button>
         {picked === n.id && (
           <div class="phone-page">
-            <div class="phone-actions">{buttons(n)}</div>
+            <div class="phone-actions">
+              {buttons(n)}
+              {/* As the desk's session menu has it: the process stops, the conversation stays. */}
+              {s && !app.watchOnly && (
+                <OwnerButton variant="danger" label={`End ${n.name}`} disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
+                  End session...
+                </OwnerButton>
+              )}
+            </div>
+            <MessageBox node={n} />
             <Results
               node={n}
               actions={(id) => {
@@ -81,7 +101,18 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
         </div>
       )}
       {team?.pending.map((a) => <AskRow key={a.id} ask={a} class="phone-page" />)}
-      {groups.length === 0 && <p class="muted phone-page">No helpers yet</p>}
+      {groups.length === 0 && <p class="muted phone-page">{noHelpersText}</p>}
+      {groups.length === 0 && !app.watchOnly && p.onStartTeam && (
+        <div class="phone-page">
+          <OwnerButton
+            variant="primary"
+            disabledReason={managerOf(roles) ? undefined : "No role can start helpers. Roles are made in Team on the desk."}
+            onClick={() => p.onStartTeam!(managerOf(roles)!.id)}
+          >
+            Start a team
+          </OwnerButton>
+        </div>
+      )}
       {groups.map((g) => (
         <section key={g.project.id} aria-label={g.project.name}>
           <h2 class="phone-heading">{g.project.name}</h2>

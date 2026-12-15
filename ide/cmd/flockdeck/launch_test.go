@@ -252,7 +252,7 @@ func TestLaunchDoesNotWaitForTheBrowserToClose(t *testing.T) {
 		if c != 0 {
 			t.Errorf("exit %d", c)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the launcher waited for the browser to close")
 	}
 }

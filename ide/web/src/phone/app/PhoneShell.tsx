@@ -10,6 +10,7 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Announcer } from "../../app/announce.tsx";
+import { ToastWords } from "../../app/toastWords.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
@@ -289,7 +290,8 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
         onBack={() => nav.set({ screen: undefined })}
       />
     );
-  } else if (screen?.kind === "team") body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} />;
+  } else if (screen?.kind === "team")
+    body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} onStartTeam={(startRole) => nav.set({ tab: "start", screen: undefined, startMode: "new", startRole })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
   else if (screen?.kind === "conversation" && !app.watchOnly)
     body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;
@@ -329,8 +331,11 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       <SpawnAsk />
       <Announcer />
       <WhatsNewNotice onRead={showWhatsNew} />
+      {/* On the page before a notice, which is drawn only once there is one. */}
+      <ToastWords />
       <Overlay kind="toast">
         <Toast
+          words={false}
           onOpen={openSession}
           onReview={(id) => {
             const s = sessions?.find((x) => x.id === id);

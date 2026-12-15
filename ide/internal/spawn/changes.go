@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -139,7 +140,7 @@ func (Git) Hash(dir, name string) string {
 		sum := sha256.Sum256([]byte(target))
 		return hex.EncodeToString(sum[:])
 	}
-	if !fi.Mode().IsRegular() {
+	if !diskfile.Regular(fi, path) {
 		return ""
 	}
 	f, err := os.Open(path)

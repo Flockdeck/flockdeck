@@ -62,3 +62,37 @@ a,
 .row {
   -webkit-touch-callout: none;
 }
+
+/*
+ * A high-contrast system setting (Windows' contrast themes) puts its own
+ * colours in place of the page's and takes fills away. What only a fill or a
+ * coloured border said then says nothing: which filter, tab, key or row is
+ * chosen, and a session's state dot. The chosen take the system's highlight,
+ * and the dots keep their colours, ringed in the system's text colour.
+ */
+@media (forced-colors: active) {
+  [aria-pressed="true"],
+  [aria-current="page"],
+  [aria-current="true"],
+  [aria-selected="true"],
+  .is-selected {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+  [aria-pressed="true"] *,
+  [aria-current="page"] *,
+  [aria-current="true"] *,
+  [aria-selected="true"] *,
+  .is-selected * {
+    color: HighlightText;
+  }
+  .dot {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+  .dot-working {
+    border-color: Highlight;
+  }
+}

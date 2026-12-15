@@ -53,18 +53,18 @@ func newIndexRefresh(run func(context.Context, string) error, now func() time.Ti
 }
 
 // after is told how long a status of dir took, and starts a refresh when it
-// was slow and dir is quiet. done, when not nil, is called once a refresh it
-// started has ended.
-func (r *indexRefresh) after(ctx context.Context, dir string, took time.Duration, done func()) {
+// was slow and dir is quiet, and says whether it did. done, when not nil, is
+// called once a refresh it started has ended.
+func (r *indexRefresh) after(ctx context.Context, dir string, took time.Duration, done func()) (started bool) {
 	if took < slowStatus {
-		return
+		return false
 	}
 	r.mu.Lock()
 	quiet, last := r.quiet, r.tried[dir]
 	now := r.now()
 	if quiet == nil || !last.IsZero() && now.Sub(last) < refreshAgain {
 		r.mu.Unlock()
-		return
+		return false
 	}
 	r.tried[dir] = now
 	r.mu.Unlock()
@@ -79,7 +79,7 @@ func (r *indexRefresh) after(ctx context.Context, dir string, took time.Duration
 			}
 		}
 		r.mu.Unlock()
-		return
+		return false
 	}
 	go func() {
 		_ = r.run(context.WithoutCancel(ctx), dir)
@@ -87,4 +87,5 @@ func (r *indexRefresh) after(ctx context.Context, dir string, took time.Duration
 			done()
 		}
 	}()
+	return true
 }

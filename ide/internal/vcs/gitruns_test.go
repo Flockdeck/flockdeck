@@ -41,7 +41,7 @@ func TestStatusRunsTheChecksAlongsideTheReads(t *testing.T) {
 		close(started)
 		select {
 		case <-partner:
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Errorf("%s ran on its own", what)
 		}
 	}

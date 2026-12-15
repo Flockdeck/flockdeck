@@ -44,7 +44,7 @@ test("the phone's list names each waiting session's project, with how long it ha
   await until(() => app.state.sessions?.length === 2 && app.state.projects?.length === 2);
   const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());
-  const lines = () => [...view.root.querySelectorAll(".phone-row .phone-row-text .muted")].map((x) => x.textContent);
+  const lines = () => [...view.root.querySelectorAll(".phone-row-pair .phone-row .phone-row-text .muted")].map((x) => x.textContent);
   await until(() => lines().length === 2);
   assert.deepEqual(lines(), ["orchard: asked a question, 4 min ago", "lemons: Bash"]);
   await settled(() => button(view.root, "lemons").click());
@@ -135,7 +135,7 @@ test("with many sessions the phone's list offers Find a session, which narrows t
   await until(() => app.state.sessions?.length === 20);
   const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());
-  const rows = () => [...view.root.querySelectorAll(".phone-row b")].map((b) => b.textContent);
+  const rows = () => [...view.root.querySelectorAll(".phone-row-pair .phone-row b")].map((b) => b.textContent);
   await until(() => rows().length === 20);
   const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Find a session")!;
   const field = view.root.querySelector<HTMLInputElement>(`[id="${label.htmlFor}"]`)!;

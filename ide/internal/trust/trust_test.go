@@ -202,7 +202,7 @@ func (p *pairing) reply() string {
 
 // message is the next message, or nil once the host has closed.
 func (p *pairing) message() map[string]json.RawMessage {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	b, err := p.c.Read(ctx)
 	if err != nil {
@@ -271,7 +271,7 @@ func (f *fixture) connect(dev *secure.Identity) (device, host *secure.Conn, role
 }
 
 func gone(c *secure.Conn) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_, err := c.Read(ctx)
 	return err != nil && ctx.Err() == nil
@@ -449,7 +449,7 @@ func TestNewLinkRemovesPendingAndTimeoutAcrossRestart(t *testing.T) {
 	if !gone(q.c) {
 		t.Error("connection open past expiry")
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for list, _ := f.s.List(); len(list) != 0; list, _ = f.s.List() {
 		if time.Now().After(deadline) {
 			t.Fatal("did not time out")

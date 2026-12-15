@@ -54,6 +54,16 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
   const machine = useContext(RemoteContext)?.machineId;
   const PushOffer = useOffer(!!machine && !offerPutOff(app.storage, machine));
   if (!sessions) return <Loading text="Connecting..." />;
+  // Team: above the sessions once there are helpers; before, below them as the way to start one.
+  const teamRow = (
+    <button type="button" class="phone-row" onClick={p.onTeam}>
+      <span class="phone-row-text">
+        <b>{helpers.length ? teamText(helpers) : "Team"}</b>
+        <span class="muted">{helpers.length ? "Who started whom, what each is doing, and their branches" : "Start a team: a manager session splits the work among helpers"}</span>
+      </span>
+      <span aria-hidden="true">›</span>
+    </button>
+  );
   return (
     <>
       {PushOffer && machine && <PushOffer machine={machine} />}
@@ -67,15 +77,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           ))}
         </div>
       )}
-      {helpers.length > 0 && (
-        <button type="button" class="phone-row" onClick={p.onTeam}>
-          <span class="phone-row-text">
-            <b>{teamText(helpers)}</b>
-            <span class="muted">Who started whom, what each is doing, and their branches</span>
-          </span>
-          <span aria-hidden="true">›</span>
-        </button>
-      )}
+      {helpers.length > 0 && teamRow}
       {(many || finding) && (
         <div class="phone-find">
           <Input label="Find a session" query value={query} onInput={setQuery} />
@@ -132,6 +134,7 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onBranch: (sess
           ))}
         </section>
       ))}
+      {helpers.length === 0 && !app.watchOnly && !finding && teamRow}
       {usageLine(usage) && <p class="muted phone-usage">{usageLine(usage)}</p>}
     </>
   );

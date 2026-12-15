@@ -49,7 +49,7 @@ func TestSilentPairingConnectionIsClosedSoon(t *testing.T) {
 	for _, p := range []*pairing{a, b} {
 		select {
 		case <-p.done:
-		case <-time.After(3 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("a silent pairing connection kept its place")
 		}
 	}

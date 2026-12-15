@@ -18,6 +18,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/diskfile"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -179,6 +180,13 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 		done = "."
 	}
 	return done, nil
+}
+
+// InDir says whether path is dir or inside it, by name only: nothing on disk is
+// looked at. On Windows the names are compared without regard to case.
+func InDir(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // Inside is the absolute path to relative to the checkout at base; the result
@@ -351,7 +359,7 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() {
+	if !diskfile.Regular(fi, filepath.Join(root.Name(), c)) {
 		return nil, api.Errorf(proto.CodeInvalid, "that is not a file")
 	}
 	f, err := root.Open(c)

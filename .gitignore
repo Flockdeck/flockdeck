@@ -16,3 +16,6 @@ ide/internal/webui/dist/*
 
 # Windows resources, written for each build by ide/build/winres.
 *.syso
+
+# Built programs go to a temporary folder, never into the tree.
+*.exe
