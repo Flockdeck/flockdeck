@@ -51,6 +51,23 @@ interface Row {
   off?: string | undefined;
 }
 
+/** Where the actions chosen last are kept, newest first. */
+const recentActionsKey = "flockdeck.recentActions";
+const keptActions = 20;
+
+export function recentActions(storage: Controller["storage"]): string[] {
+  try {
+    const v = JSON.parse(storage.getItem(recentActionsKey) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberAction(storage: Controller["storage"], label: string): void {
+  storage.setItem(recentActionsKey, JSON.stringify([label, ...recentActions(storage).filter((x) => x !== label)].slice(0, keptActions)));
+}
+
 /** A row's label, with what a text search matched in it marked. */
 function RowLabel({ row }: { row: Row }) {
   if (!row.mark) return <span class="ellipsis">{row.label}</span>;
@@ -347,13 +364,15 @@ function Search({ docked }: { docked: boolean }) {
       ]),
     ].filter((p) => p !== shownFile);
     if (query === "" && chip === "Everything") return [...sessionRows(ordered), ...fileRows(recent)];
+    // An action chosen lately comes before others that match as well, the newest first.
+    const usedLately = new Map(recentActions(app.storage).map((l, i) => [l, 9 - i * 0.4]));
     // A recent file comes before others that match as well, the newest first.
     const recency = new Map(recent.map((p, i) => [p, 5 - i / 1000]));
     const wanted = (c: Chip) => chip === "Everything" || chip === c;
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
-      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8, boost: (a: Row) => usedLately.get(a.label) ?? 0 }] : []),
       ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);
@@ -389,6 +408,7 @@ function Search({ docked }: { docked: boolean }) {
     if (!row) return;
     // One that cannot run says why, and the search stays open.
     if (row.off) return app.say(`${row.label}: ${row.off}.`);
+    if (row.kind === "Action") rememberAction(app.storage, row.label);
     close();
     row.run();
   };

@@ -7,7 +7,7 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { CommandBox } from "../src/search/CommandBox.tsx";
+import { CommandBox, recentActions } from "../src/search/CommandBox.tsx";
 import { findQuery, hitMatch } from "../src/search/search.ts";
 import { actionFor } from "../src/app/shortcuts.ts";
 import { terminalKey, terminalKeys } from "../src/term/zoom.ts";
@@ -342,4 +342,29 @@ test("an action that cannot run now is listed with why, and choosing it says so 
   assert.ok(box.app.state.command, "the search stays open");
   await box.type("stash");
   assert.match(box.row("Stash changes...")!.textContent!, /No changes to stash/);
+});
+
+test("actions chosen lately come first, the newest first, and are kept across windows", { timeout: 30000 }, async (t) => {
+  const box = await actionBox(t);
+  const labels = () => box.rows().map((r) => r.querySelector(".ellipsis")?.textContent);
+  await box.type("");
+  const before = labels();
+  const [older, newer] = [before[5]!, before[9]!];
+  for (const pick of [older, newer]) {
+    await box.reopen();
+    await box.type("");
+    await settled(() => box.row(pick)!.click());
+  }
+  await box.reopen();
+  await box.type("");
+  assert.deepEqual(labels().slice(0, 2), [newer, older]);
+  // Of two a query matches as well, the one chosen lately comes first.
+  await box.type("settings: ");
+  const git = labels();
+  assert.ok(git.length > 2, JSON.stringify(git));
+  await settled(() => box.row(git[1]!)!.click());
+  await box.reopen();
+  await box.type("settings: ");
+  assert.deepEqual(labels().slice(0, 2), [git[1], git[0]]);
+  assert.deepEqual(recentActions(box.app.storage).slice(0, 3), [git[1], newer, older]);
 });
