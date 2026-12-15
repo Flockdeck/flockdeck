@@ -8,6 +8,53 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.22 (15 December 2026)
+
+Phone:
+
+- More has the project's provider and model for new sessions and a row
+  per role that opens the role's, for an Owner device. A Watch device
+  sees them and why it can't change them.
+
+Empty lists:
+
+- The git log, Problems, TODO items, the file structure, the audit log
+  and the conversation search, left empty by a filter or search, offer
+  Clear filters, Show every kind, Show the whole project, Clear filter
+  or Clear search.
+- Empty Stashes, checks and project history say what fills them.
+- The phone's Review without git says sessions and files still work.
+
+Notifications:
+
+- A waiting notice says what the session needs in words, not the tool.
+- No push about a session on screen in an Owner window or on the
+  machine, of any kind.
+- The desktop app's notice, badge and tray count a session out of
+  Claude usage.
+- Tapping an out-of-usage push opens the session.
+- Helpers finishing within 8 s sound the desktop app's notice once.
+
+Performance:
+
+- A window hidden for 10 s names only the events it shows, draws no
+  views, writes no terminal output and stops its clocks; shown again, it
+  reads everything in one round trip. With 10 busy sessions, hidden
+  requests go from 54 a minute to none and renders from about 13,000 to
+  none.
+- The channel module no longer changes with the API, so after most
+  updates a phone downloads about 80 KB instead of 1.9 MB.
+- The phone's first load is 59.7 KB.
+
+macOS:
+
+- A session's processes are listed from the kernel, so End reaches jobs
+  a closed pane's shell left behind.
+
+Fixes:
+
+- A session list read keeps a session that started while it waited.
+
 ## v1.0.21 (15 December 2026)
 
 First screen:
