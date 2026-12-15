@@ -27,6 +27,8 @@ import { SettingsTab, searchText } from "../src/settings/Settings.tsx";
 import { SessionsTool, foundText } from "../src/sessions/Sessions.tsx";
 import { shownText } from "../src/sessions/model.ts";
 import { inputName } from "../src/term/Terminal.tsx";
+import { editorKeysText } from "../src/editor/CodeEditor.tsx";
+import { shortcuts } from "../src/app/HelpDialog.tsx";
 import { MergeCard, mergeStateText } from "../src/review/merge/MergeCard.tsx";
 import { ruleOf } from "./webfiles.ts";
 import { Trees } from "../src/trees/Trees.tsx";
@@ -248,6 +250,22 @@ test("filtering the sessions says how many are left, and a conversation search w
   assert.equal(region().textContent, "1 session shown.");
   await type(field!, "nothing like it");
   assert.equal(region().textContent, "No sessions match.");
+});
+
+test("the editor, where Tab indents, tells a screen reader and the shortcuts list how to move on from it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ layout: { groups: [{ tabs: [{ kind: "file", path: "a.ts", checkout: "" }], active: 0 }], focused: 0, ratios: [1] } });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".cm-content"));
+  const said = view.root.querySelector(".cm-content")!.getAttribute("aria-describedby");
+  assert.ok(said, "the editor is described");
+  assert.equal(document.getElementById(said)?.textContent, editorKeysText);
+  assert.ok(shortcuts({}, false, false).some(([k]) => k === "Escape, then Tab"), "the shortcuts list has it");
 });
 
 test("a terminal's input is named by what it is the terminal of", () => {
