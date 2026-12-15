@@ -131,7 +131,7 @@ test("an unreadable search line loses that hit alone", async (t) => {
   t.mock.method(console, "error", () => {});
   let deliver!: (chunk: Uint8Array<ArrayBuffer>) => void;
   let end!: () => void;
-  const stream = { onData: (h: typeof deliver) => (deliver = h), done: new Promise<void>((r) => (end = r)), cancel() {} };
+  const stream = { onData: (h: typeof deliver) => (deliver = h), done: new Promise<void>((r) => (end = r)), cancel() {}, close() {} };
   const transport = { call: async () => ({ stream: 1 }), stream: () => stream as unknown as HostStream } as unknown as Transport;
   let hits: SearchHit[] = [];
   let state: unknown;

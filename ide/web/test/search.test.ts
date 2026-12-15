@@ -8,6 +8,7 @@ import { lineQuery, rank, sections, textSearch } from "../src/search/search.ts";
 import type { SearchHit } from "../../proto/ts/proto.ts";
 import { h } from "preact";
 import { deskController } from "./deskapp.ts";
+import { closesSent } from "./closes.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { CommandBox, matchCount } from "../src/search/CommandBox.tsx";
@@ -20,10 +21,13 @@ test("names matching the file name come first", () => {
   assert.equal(lineQuery("a:42"), undefined);
 });
 
+// It closes the stream at the end too: one left open kept its hits until the
+// window reconnected.
 test("text search streams its hits", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "needle\n".repeat(3) });
-  const t = createClient(host.connect);
+  const sent = closesSent(host.connect);
+  const t = createClient(sent.connect);
   await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
   const hits = await new Promise<SearchHit[]>((resolve) => {
     textSearch(t, { projectId: p.id, checkout: "", query: "needle", caseSensitive: false }, (h, state) => {
@@ -32,6 +36,7 @@ test("text search streams its hits", async () => {
   });
   assert.equal(hits.length, 3);
   assert.equal(hits[0]!.line, 1);
+  assert.equal(sent.closed.length, 1);
   t.close();
 });
 
