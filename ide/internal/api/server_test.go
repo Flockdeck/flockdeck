@@ -436,9 +436,6 @@ func TestBroadcastSendsOnlyTheEventsAConnectionWants(t *testing.T) {
 	}
 }
 
-// An event sent before the host heard that the client now reads it is held,
-// and sent when the client names it, ahead of the answer and so of the
-// answers to the requests after it.
 // Since minor 5 a client sends its first reads behind hello without waiting
 // for its answer: they are served after it, by the connection's role, so a
 // Watch connection's Owner-only read is still refused.
@@ -462,6 +459,9 @@ func TestRequestsSentBehindHelloAreServedAfterIt(t *testing.T) {
 	}
 }
 
+// An event sent before the host heard that the client now reads it is held,
+// and sent when the client names it, ahead of the answer and so of the
+// answers to the requests after it.
 func TestAnEventNamedLateIsSentAheadOfTheAnswer(t *testing.T) {
 	s := New(Options{})
 	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) { return proto.ProjectList{}, nil }))
