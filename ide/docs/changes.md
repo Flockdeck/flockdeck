@@ -28,6 +28,8 @@ Git:
 - A branch checked out in an agent's worktree gets a plain message
   for switching and deleting.
 - Merges in the log read "Merge of 2 branches".
+- "Compare these two" on two commits picked in the git log, on the
+  desk and the phone, Watch devices included (protocol minor 16).
 - Discarding a worktree first keeps its uncommitted files as a commit,
   named in the audit log; if that fails, nothing is discarded.
 - Restore from local history has Undo, refused if the file was
