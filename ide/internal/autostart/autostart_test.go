@@ -257,3 +257,26 @@ func TestTheUninstallerRemovesTheRunValue(t *testing.T) {
 		at += i + len(want)
 	}
 }
+
+// A program run from the temporary folder, a build being tried, neither
+// turns starting at sign-in on nor takes the entry from the installed one.
+func TestAProgramInTheTempFolderLeavesSignInAlone(t *testing.T) {
+	key := &fakeValues{}
+	choices := InStateDir(t.TempDir())
+	tried := Command{Program: filepath.Join(t.TempDir(), "flockdeck-app.exe"), Args: []string{"--background"}}
+	if err := New(runKey(key), choices, tried).Started(); err != nil {
+		t.Fatal(err)
+	}
+	if len(key.m) != 0 {
+		t.Fatalf("a program in the temporary folder was added: %v", key.m)
+	}
+	if err := New(runKey(key), choices, appCommand).Started(); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(runKey(key), choices, tried).Started(); err != nil {
+		t.Fatal(err)
+	}
+	if got := key.m["Flockdeck"]; got != `"C:\Program Files\Flockdeck\flockdeck-app.exe" --background` {
+		t.Fatalf("the Run key holds %q", got)
+	}
+}

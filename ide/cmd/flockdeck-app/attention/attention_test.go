@@ -3,6 +3,7 @@ package attention
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -311,5 +312,26 @@ func TestANoticeIsTakenBackOnceDealtWith(t *testing.T) {
 	d.Sessions([]proto.Session{session("a", proto.StateWorking)})
 	if f.withdrawn != 1 {
 		t.Fatalf("taken back again: %d", f.withdrawn)
+	}
+}
+
+// With the host away the menu says so and offers nothing that needs it:
+// pairing and the sign-in setting would do nothing. Back, they return.
+func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
+	d, f := newDesk()
+	d.SetStartAtSignIn(true)
+	d.Disconnected()
+	got := labels(f.menu())
+	for _, l := range got {
+		if l == "Pair a device" || strings.HasPrefix(l, "Start at sign-in") {
+			t.Errorf("offered %q with the host away: %v", l, got)
+		}
+	}
+	if !slices.Contains(got, notRunning) || f.menu().Tooltip != notRunning || got[len(got)-1] != "Quit Flockdeck" {
+		t.Errorf("menu %v, tooltip %q", got, f.menu().Tooltip)
+	}
+	d.Connected()
+	if got := labels(f.menu()); !slices.Contains(got, "Pair a device") || !slices.Contains(got, "Start at sign-in [true]") || slices.Contains(got, notRunning) {
+		t.Errorf("after the host came back: %v", got)
 	}
 }

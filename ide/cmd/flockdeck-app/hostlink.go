@@ -55,6 +55,7 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 	log.Print("tray: connected to the host")
 	h.set(c)
 	defer h.set(nil)
+	h.desk.Connected()
 	h.updater.HostVersion(c.HostVersion())
 	defer h.desk.Disconnected()
 	go h.followAutostart(ctx, c)
