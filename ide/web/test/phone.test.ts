@@ -19,7 +19,7 @@ import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
 import { permissionModes, queueHelps } from "../src/sessions/model.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Cards } from "../src/phone/cards/Cards.tsx";
-import { Start } from "../src/phone/start/Start.tsx";
+import { Start, teamStartHint } from "../src/phone/start/Start.tsx";
 import { toMergeText } from "../src/trees/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls } from "../src/phone/term/Controls.tsx";
@@ -1056,4 +1056,34 @@ test("the phone's Start offers Role with No role, as the desk does, even before 
   const select = view.root.querySelector<HTMLSelectElement>(`[id="${role()!.getAttribute("for")}"]`)!;
   assert.deepEqual([...select.options].map((o) => o.textContent), ["No role"]);
   assert.match(view.root.textContent!, /Roles are made in Team on the desk/);
+});
+
+test("on the phone a role that can start helpers says it starts a team, and the manager works in the project folder", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.roles = [{ id: "lead", name: "manager", maySpawn: true, briefing: "Splits the work." }, { id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects?.length);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
+  t.after(() => view.unmount());
+  const labelled = (text: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === text);
+    return l && view.root.querySelector<HTMLInputElement & HTMLSelectElement>(`[id="${l.getAttribute("for")}"]`);
+  };
+  await until(() => (labelled("Role")?.options.length ?? 0) === 3);
+  const pick = (id: string) =>
+    settled(() => {
+      const select = labelled("Role")!;
+      select.value = id;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await pick("worker");
+  assert.ok(!view.root.textContent!.includes(teamStartHint));
+  await pick("lead");
+  assert.ok(view.root.textContent!.includes(teamStartHint));
+  const worktree = [...view.root.querySelectorAll<HTMLInputElement>("input[role=switch], input[type=checkbox]")].find((i) => i.closest("label, .switch-field")?.textContent?.includes("New worktree"));
+  assert.ok(worktree, "the project is a git repository, so New worktree is offered");
+  assert.equal(worktree.checked, false, "the manager starts in the project folder");
 });

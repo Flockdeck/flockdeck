@@ -8,7 +8,9 @@ import { dot } from "../../sessions/model.ts";
 import { nodeLine, parentOf, tree, worktreeName, type Node } from "../../team/model.ts";
 import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
-import { Results } from "../../team/TeamTab.tsx";
+import { MessageBox, Results } from "../../team/TeamTab.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
+import { end, whyNoEnd } from "../../sessions/actions.ts";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 
@@ -60,7 +62,16 @@ export function Team(p: { onOpen: (sessionId: string) => void; onBranch: (sessio
         </button>
         {picked === n.id && (
           <div class="phone-page">
-            <div class="phone-actions">{buttons(n)}</div>
+            <div class="phone-actions">
+              {buttons(n)}
+              {/* As the desk's session menu has it: the process stops, the conversation stays. */}
+              {s && !app.watchOnly && (
+                <OwnerButton variant="danger" label={`End ${n.name}`} disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
+                  End session...
+                </OwnerButton>
+              )}
+            </div>
+            <MessageBox node={n} />
             <Results
               node={n}
               actions={(id) => {
