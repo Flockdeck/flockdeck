@@ -24,7 +24,15 @@ var ErrLagged = errors.New("term: reader fell too far behind")
 // as stray text.
 const trimWithin = 4 << 10
 
-// A reader that skips ahead, and falls more than skipBehind behind, is given
+// A remote reader starts with at most the last remoteReplay bytes, from a
+// line start, after a line saying earlier output was left out: the whole
+// replay is 4 s of a 1 Mbit link before the terminal shows what is live.
+const remoteReplay = 64 << 10
+
+// notLoaded starts a remote reader's replay when earlier output was left out.
+const notLoaded = "\x1b[2m[Earlier output not loaded]\x1b[0m\r\n"
+
+// A remote reader that falls more than skipBehind behind is given
 // the latest output in place of what it has not taken: the terminal reset,
 // then the last skipTail bytes from a line start. Over the relay a link of
 // 1 Mbit carries about 125 KB a second, and a build can print several times
@@ -120,17 +128,26 @@ func (r *ring) skip() int {
 func (r *ring) replay() []byte { return r.bytes()[r.skip():] }
 
 // tail is at most the last n bytes of the replay, from the first line start
-// in them when it is cut.
-func (r *ring) tail(n int) []byte {
+// in them when it is cut, and whether it was.
+func (r *ring) tail(n int) ([]byte, bool) {
 	b := r.replay()
 	if len(b) <= n {
-		return b
+		return b, false
 	}
 	b = b[len(b)-n:]
 	if i := bytes.IndexByte(b, '\n'); i >= 0 {
 		b = b[i+1:]
 	}
-	return b
+	return b, true
+}
+
+// remoteStart is what a remote reader starts with.
+func (r *ring) remoteStart() []byte {
+	b, cut := r.tail(remoteReplay)
+	if !cut {
+		return b
+	}
+	return append([]byte(notLoaded), b...)
 }
 
 // bytes returns a copy of what is held, oldest first.
@@ -159,8 +176,9 @@ func (o *output) publish(p []byte) {
 	for r := range o.readers {
 		next := len(r.pending) + len(p)
 		switch {
-		case r.skipAhead && next > skipBehind:
-			latest := append([]byte(skipped), o.replay.tail(skipTail)...)
+		case r.remote && next > skipBehind:
+			tail, _ := o.replay.tail(skipTail)
+			latest := append([]byte(skipped), tail...)
 			if r.hold(len(latest)) {
 				r.pending = latest
 				break
@@ -189,12 +207,17 @@ func (o *output) end() {
 
 // attach adds a reader, which starts with the replay, and returns the replay's
 // length. With a budget, what the reader holds is counted against it from the
-// start, and an error is the budget's. A reader that skips ahead is given the
-// latest output when it falls far behind, where another fails with ErrLagged.
-func (o *output) attach(budget Budget, skipAhead bool) (*Reader, int, error) {
+// start, and an error is the budget's. A remote reader starts with a shorter
+// replay, and is given the latest output when it falls far behind, where
+// another fails with ErrLagged.
+func (o *output) attach(budget Budget, remote bool) (*Reader, int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	r := &Reader{out: o, pending: o.replay.replay(), ready: make(chan struct{}, 1), budget: budget, skipAhead: skipAhead}
+	start := o.replay.replay()
+	if remote {
+		start = o.replay.remoteStart()
+	}
+	r := &Reader{out: o, pending: start, ready: make(chan struct{}, 1), budget: budget, remote: remote}
 	if !r.hold(len(r.pending)) {
 		return nil, 0, r.refused
 	}
@@ -222,8 +245,8 @@ type Reader struct {
 	given   func() // gives back what the last Next returned
 	refused error  // why the budget last said no
 
-	paced     time.Time // when NextPaced last gave output
-	skipAhead bool
+	paced  time.Time // when NextPaced last gave output
+	remote bool      // a remote device's: see remoteReplay and skipBehind
 }
 
 // hold makes sure n bytes are counted, asking the budget for more in steps.

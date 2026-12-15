@@ -119,6 +119,17 @@ func (s *Stream) abort(err error) {
 	s.cond.Broadcast()
 }
 
+// Narrow keeps at most n bytes, and at least a frame, unanswered by the
+// client, where the window allows proto.StreamWindow: over a slow link what
+// is in flight is how far behind the client is. Call it before the first
+// Write. The client gives back credit only for what it was sent, so the
+// stream stays at n.
+func (s *Stream) Narrow(n int) {
+	s.mu.Lock()
+	s.credit -= proto.StreamWindow - max(n, proto.MaxData)
+	s.mu.Unlock()
+}
+
 // Write sends p as data frames.
 func (s *Stream) Write(p []byte) (int, error) {
 	s.wmu.Lock()
@@ -126,7 +137,7 @@ func (s *Stream) Write(p []byte) (int, error) {
 	sent := 0
 	for len(p) > 0 {
 		s.mu.Lock()
-		for s.err == nil && s.credit == 0 {
+		for s.err == nil && s.credit <= 0 {
 			s.cond.Wait()
 		}
 		if s.err != nil {

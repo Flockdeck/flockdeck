@@ -536,6 +536,32 @@ func TestAPanickingHandlerIsAnsweredAndTheConnectionLives(t *testing.T) {
 
 // A handler that opens a stream and then fails never runs it, and what the
 // stream held is let go: the client was never told of it.
+// A narrowed stream keeps no more than a frame unanswered, however little it
+// was narrowed to, and goes on as the client gives credit back.
+func TestANarrowedStreamWaitsForCredit(t *testing.T) {
+	s := New(Options{})
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, p proto.PathParams) (proto.ReadResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			st.Narrow(1)
+			_, err := st.Write(make([]byte, 3*proto.MaxData))
+			return err
+		})
+		return proto.ReadResult{Stream: id}, err
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	if r := c.call("files.read", proto.PathParams{}); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	if f := c.next(); f.Type != proto.FrameData || len(f.Payload) != proto.MaxData {
+		t.Fatalf("first frame: type %d, %d bytes", f.Type, len(f.Payload))
+	}
+	c.frame(proto.Window(1, 10))
+	if f := c.next(); f.Type != proto.FrameData || len(f.Payload) != 10 {
+		t.Fatalf("after 10 bytes of credit: type %d, %d bytes", f.Type, len(f.Payload))
+	}
+}
+
 func TestAStreamOfAFailedRequestIsReleased(t *testing.T) {
 	s := New(Options{Machine: "m"})
 	ran, released := make(chan struct{}, 1), make(chan struct{}, 1)

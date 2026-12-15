@@ -15,6 +15,11 @@ import (
 // noProject marks the shells opened with no project. Project ids never hold it.
 const noProject = "~"
 
+// remoteWindow is the most of a terminal's output in flight to a remote
+// viewer. The stream's whole window is 2 s of a 1 Mbit link, all of it time
+// the viewer is behind; two frames keep such a link full.
+const remoteWindow = 128 << 10
+
 // Register serves the term methods from m. resolve gives the folder of a
 // project's checkout, and refuses one that is not the project's.
 func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (string, error)) {
@@ -65,7 +70,8 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		// What the reader holds is counted as it grows, so that a connection
 		// can attach many terminals and only the ones behind use memory.
 		// Attached here, so that the replay length given is what is sent.
-		// A remote viewer skips ahead rather than fall behind a busy terminal.
+		// A remote viewer starts with less, and skips ahead rather than fall
+		// behind a busy terminal.
 		r, replay, err := t.AttachBudget(Budget(c.Reserve), c.Remote())
 		if err != nil {
 			return res, err
@@ -73,6 +79,9 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		res.Replay = replay
 		// Closed when the stream is over, whether or not it started.
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
+			if c.Remote() {
+				s.Narrow(remoteWindow)
+			}
 			for {
 				out, err := r.NextPaced(s.Context())
 				switch {
