@@ -35,6 +35,13 @@ Git:
 - Restore from local history has Undo, refused if the file was
   written since.
 
+Terminal:
+
+- A large paste goes in pieces, and over 100,000 characters asks
+  first.
+- Find past 1,000 matches says to narrow the search, and no match says
+  how many lines were searched.
+
 Review:
 
 - Scrolling down a long branch diff draws the files below.
