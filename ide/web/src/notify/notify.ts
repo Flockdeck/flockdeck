@@ -16,10 +16,13 @@ export interface NotifySettings {
 
 const key = "flockdeck.notify";
 
+/** What each of the window's own switches is until it is changed. */
+export const notifyByDefault = { inApp: true, finished: false, helpers: true } as const;
+
 /** The settings kept. The desktop app's notifications are on until turned off; a browser's wait to be asked for. */
 export function readSettings(storage: Storage, desktop = desktopPost() !== undefined): NotifySettings {
   const v = (parseJSON(storage.getItem(key)) ?? {}) as Partial<NotifySettings>;
-  return { inApp: v.inApp !== false, browser: v.browser ?? desktop, finished: v.finished === true, helpers: v.helpers !== false };
+  return { inApp: v.inApp ?? notifyByDefault.inApp, browser: v.browser ?? desktop, finished: v.finished ?? notifyByDefault.finished, helpers: v.helpers ?? notifyByDefault.helpers };
 }
 
 export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));

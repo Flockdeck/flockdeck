@@ -195,6 +195,7 @@ export function General() {
           <h3>Sessions</h3>
           <Switch
             label="Ask before starting a session when memory is low"
+            byDefault={defaults.memoryAsk}
             hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
             checked={settings.memoryAsk}
             disabledReason={app.whyReadOnly}
@@ -232,12 +233,14 @@ export function EditorSettings() {
     <div class="settings-rows">
       <Switch
         label="Fold markers beside the line numbers"
+        byDefault={defaults.editor.foldGutter}
         checked={settings.editor.foldGutter}
         disabledReason={app.whyReadOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
       />
       <Switch
         label="Sticky lines"
+        byDefault={defaults.editor.stickyLines}
         hint="The first lines of the blocks you scroll into stay at the top."
         checked={settings.editor.stickyLines}
         disabledReason={app.whyReadOnly}
@@ -245,6 +248,7 @@ export function EditorSettings() {
       />
       <Switch
         label="Inlay hints"
+        byDefault={defaults.editor.inlayHints}
         hint="Types and parameter names from the language server, shown between the code."
         checked={settings.editor.inlayHints}
         disabledReason={app.whyReadOnly}
@@ -293,6 +297,7 @@ export function TerminalPage() {
       />
       <Switch
         label="Screen reader mode"
+        byDefault={false}
         hint={screenReaderHint}
         checked={screenReader}
         onChange={(on) => app.setScreenReader(on)}

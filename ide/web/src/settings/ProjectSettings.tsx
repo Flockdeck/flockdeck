@@ -29,6 +29,7 @@ export function ProjectSettings() {
       <ProjectRunsOn project={project} providers={providers} save={save} addHint="Add a local model or another service in Settings > Providers." />
       <Switch
         label="Ask before a session starts a helper"
+        byDefault={true}
         hint="Off, a manager session starts its helpers without asking you first."
         checked={!project.spawnUnasked}
         disabledReason={app.whyReadOnly}
@@ -36,6 +37,7 @@ export function ProjectSettings() {
       />
       <Switch
         label="Reformat files with the language server when they are saved"
+        byDefault={false}
         hint="Only files whose language has a language server running."
         checked={!!project.formatOnSave}
         disabledReason={app.whyReadOnly}
@@ -43,6 +45,7 @@ export function ProjectSettings() {
       />
       <Switch
         label="Run the latest tests again when a file is saved"
+        byDefault={false}
         hint="The tests you ran last, in the Tests view."
         checked={!!project.rerunOnSave}
         disabledReason={app.whyReadOnly}
