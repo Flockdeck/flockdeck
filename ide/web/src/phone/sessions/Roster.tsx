@@ -1,10 +1,11 @@
 import { useContext, useEffect, useState } from "preact/hooks";
-import { Loading, StateDot } from "../../app/bits.tsx";
+import { Loading } from "../../app/loading.tsx";
+import { StateDot } from "../../app/statedot.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Announce, Button, Input } from "../../controls/index.ts";
 import { ago, dot, filterFrom, sessionMatches, shownText, waitedEvery } from "../../sessions/model.ts";
 import { useNow } from "../../app/now.ts";
-import { raiseText } from "../../devices/model.ts";
+import { raiseText } from "../../devices/trouble.ts";
 import { cardLine, roster, usageLine } from "./groups.ts";
 import { useStore } from "../../app/store.ts";
 import { clashText, sessionClashes } from "../../trees/forecast.ts";

@@ -126,7 +126,7 @@ test("screen reader mode is this device's own: a Watch device turns it on, it is
   await until(() => !!switchNamed(view.root, "Screen reader mode"));
   const reader = () => switchNamed(view.root, "Screen reader mode")!;
   assert.equal(reader().disabled, false, "a Watch device can change its own");
-  assert.equal(document.getElementById(reader().getAttribute("aria-describedby")!)!.textContent, screenReaderHint);
+  assert.equal(document.getElementById(reader().getAttribute("aria-describedby")!)!.textContent, `${screenReaderHint} Off by default.`);
   const sets = () => host.calls.filter((c) => c.method === "settings.set").length;
   await settled(() => reader().click());
   assert.equal(watcher.state.screenReader, true);
@@ -194,4 +194,69 @@ test("a fault on the host while reading updates says to try again and which erro
   t.after(() => view.unmount());
   await until(() => /Could not read the version and updates/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the host log, under Settings, Help and logs, has error ab12cd34/);
+});
+
+test("every switch in Settings says its default, as each list marks its own", async (t) => {
+  const { app, p, done } = await fakeDesk();
+  t.after(done);
+  await settled(() => app.switchProject(p.id));
+  const { NotificationSettings } = await import("../src/notify/Notifications.tsx");
+  const said: Record<string, string> = {};
+  for (const Page of [General, EditorSettings, TerminalPage, ProjectSettings, NotificationSettings]) {
+    const view = await mount(h(App.Provider, { value: app }, h(Page, null)));
+    for (let i = 0; i < 20; i++) await settled();
+    for (const s of view.root.querySelectorAll<HTMLInputElement>('input[role="switch"]')) {
+      const name = s.parentElement!.textContent!;
+      // Whether Flockdeck starts at sign-in is the computer's, set when it was installed.
+      if (name === "Start Flockdeck when you sign in" || /notification$/.test(name)) continue;
+      said[name] = document.getElementById(s.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+    }
+    await view.unmount();
+  }
+  assert.ok(Object.keys(said).length >= 10, `${Object.keys(said).length} switches found`);
+  for (const [name, hint] of Object.entries(said)) assert.match(hint, /(On|Off) by default\.$/, name);
+  assert.match(said["Inlay hints"]!, /Off by default\.$/);
+  assert.match(said["Sticky lines"]!, /On by default\.$/);
+  assert.match(said["Ask before a session starts a helper"]!, /^Off, a manager session .* On by default\.$/);
+});
+
+test("the default accent is marked, as each list's default is", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".swatch"));
+  const names = [...view.root.querySelectorAll(".swatch")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(names, ["Blue (default)", "Violet", "Teal"]);
+});
+
+test("a typed setting says once it is saved, until typed in again, and the js-debug path can go back to the PATH", async (t) => {
+  const { app, host, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(EditorSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("input"));
+  const field = (label: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent === label)!;
+    return document.getElementById(l.htmlFor) as HTMLInputElement;
+  };
+  const type = (el: HTMLInputElement, v: string) => {
+    el.value = v;
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  await settled(() => type(field("TODO words"), "TODO, NOTE"));
+  await settled(() => button(view.root, "Save words").click());
+  await until(() => words(view.root).includes("Saved. The TODO view lists these words."));
+  assert.deepEqual(app.state.settings.todo, ["TODO", "NOTE"]);
+  await settled(() => type(field("TODO words"), "TODO, NOTE, BUG"));
+  assert.ok(!words(view.root).includes("Saved. The TODO view"), "typing again takes it back");
+
+  await settled(() => type(field("js-debug path"), "/opt/js-debug/dapDebugServer.js"));
+  await settled(() => button(view.root, "Save path").click());
+  await until(() => app.state.settings.debug?.jsDebug === "/opt/js-debug/dapDebugServer.js");
+  await until(() => words(view.root).includes("Saved. The next debug session uses it."));
+  await settled(() => button(view.root, "Use the PATH").click());
+  await until(() => app.state.settings.debug?.jsDebug === "");
+  assert.ok(words(view.root).includes("Saved. The next debug session uses js-debug-adapter from the PATH."));
+  assert.ok(host.calls.some((c) => c.method === "settings.set"));
 });

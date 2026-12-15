@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createClient, type Connect, type SocketHandlers } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { ConnectionState, Transport } from "../src/net/transport.ts";
-import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
+import { machineBackoff, remoteConnect, troubleOf, type Remote, type Trouble } from "../src/net/remote/connect.ts";
 import { RelayError, relayAsk, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
@@ -14,7 +14,7 @@ import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { readFileSync } from "node:fs";
-import { cascade, dismiss, inDesktopWindow, lapsedText, lostText, noticeText, unseen, who } from "../src/devices/model.ts";
+import { cascade, dismiss, inDesktopWindow, lapsedText, lostText, noticeText, refusedLongText, unseen, who } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -446,6 +446,8 @@ test("a relay or version failure deletes nothing", async () => {
     [new RelayError(4003), "lapsed"],
     [new RelayError(4004), "unreachable"],
     [new RelayError(4008), "limit"],
+    // The relay's socket never opened: the relay is down or this device offline.
+    [new RelayError(1006, false), "relay"],
     [codeError("version"), "version"],
   ] as const) {
     const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
@@ -524,6 +526,18 @@ test("the relay's ready comes before any bytes", async () => {
   const refused = open("connect", {});
   ws.onmessage({ data: "{}" });
   await assert.rejects(refused, (e: RelayError) => e.code === 4004);
+});
+
+test("a relay socket that never opens says the relay was not reached; one closed after it opened, that the machine was not", async () => {
+  const ws: any = { send() {}, close() {} };
+  const open = relayTunnels("wss://relay.example", () => ws);
+  const down = open("connect", {});
+  ws.onclose({ code: 1006 });
+  await assert.rejects(down, (e: RelayError) => !e.reached && troubleOf(e) === "relay");
+  const away = open("connect", {});
+  ws.onopen();
+  ws.onclose({ code: 1006 });
+  await assert.rejects(away, (e: RelayError) => e.reached && troubleOf(e) === "unreachable");
 });
 
 // A relay that restarts closes its tunnels with 1001: the code reaches the
@@ -619,7 +633,8 @@ test("revoking takes what the device added or verified", () => {
 
 test("an open window that the machine turns away, or a relay limit holds back, says so and not that sessions are running", () => {
   assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
-  assert.equal(lostText("pc", "refused_long", 9), "pc isn't available right now. Reconnecting, attempt 9.");
+  assert.equal(lostText("pc", "refused_long", 9), `pc isn't available right now. ${refusedLongText("pc")} Reconnecting, attempt 9.`);
+  assert.equal(lostText("pc", "relay", 3), "Could not reach Flockdeck Remote. Check that this device is online. Reconnecting, attempt 3.");
   assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.equal(

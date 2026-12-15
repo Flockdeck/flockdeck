@@ -15,7 +15,7 @@ export const linkSentText = "If that address belongs to a Flockdeck Remote accou
 /** What an emailed link that opens nothing says. */
 export const emailLinkGone = "This link no longer works. Ask for a new one on this device.";
 
-const offline = relayTroubleText("unreachable", "try again")!;
+const offline = relayTroubleText("relay", "try again")!;
 
 /** What a refused request or link says, from the relay's close code. */
 export function emailRelayText(e: unknown): string {

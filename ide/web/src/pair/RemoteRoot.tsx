@@ -180,13 +180,13 @@ function Machines(p: {
   const add = () => {
     const link = parseLink(pasted);
     if (link) p.onLink(link);
-    else setError("That pairing link is incomplete.");
+    else setError(incompleteLinkText);
   };
   return (
     <main class="remote-page">
       <h1>Flockdeck</h1>
       <p>{landingText}</p>
-      {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
+      {p.badLink && <Banner tone="error" title={incompleteLinkText} />}
       {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
       {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
       {held?.machines.map((m) => (
@@ -481,6 +481,9 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   }
 }
 
+/** A pairing link cut short, opened or pasted. */
+export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";
+
 /** What a forget that did not happen says: the machine is still kept here. */
 export const forgetFailedText = (name: string, e: unknown) => `${name} is still paired with this device. ${sentence(errorText(e, name))}`;
 
@@ -583,7 +586,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
     </main>
   );
   // On a phone the companion draws its own connecting and unreachable screens.
-  const plain = (is === undefined || is === "unreachable" || is === "refused" || is === "refused_long" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
+  const plain = (is === undefined || is === "relay" || is === "unreachable" || is === "refused" || is === "refused_long" || is === "limit" || is === "lapsed") && widthClass(viewportOf(window)) === "phone";
   if (!everConnected && !plain)
     return (
       <>

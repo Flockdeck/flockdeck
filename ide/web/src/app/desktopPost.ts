@@ -1,6 +1,6 @@
 // How the page reaches the desktop app around it, apart from desktop.ts so
 // that what posts a notification does not load the shortcut tables.
-import { inDesktopWindow } from "../devices/model.ts";
+import { inDesktopWindow } from "./inwindow.ts";
 
 export type Post = (message: string) => void;
 

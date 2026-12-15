@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { retryHelps, unreachableText } from "../../devices/model.ts";
+import { retryHelps, unreachableText } from "../../devices/trouble.ts";
 import { ForgetMachine, RemoteContext } from "../../devices/Remote.tsx";
 
 /** A remote window can always go back to its machines, whatever this one does. */

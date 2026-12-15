@@ -195,7 +195,12 @@ function jsonLines<T>(transport: Transport, start: () => Promise<StreamResult>, 
         report("running");
       });
       stream.done.then(
-        () => !full && report("done"),
+        () => {
+          // The connection keeps a stream, and this one its hits, until both
+          // sides have closed it.
+          s.close();
+          if (!full) report("done");
+        },
         (e: unknown) => !full && report({ error: e }),
       );
     },

@@ -85,6 +85,9 @@ export async function readAll(stream: HostStream, size?: number): Promise<Uint8A
   const chunks: Uint8Array[] = [];
   stream.onData((c) => void chunks.push(c.slice()));
   await stream.done;
+  // Our direction is closed too: the connection keeps a stream until both
+  // are, so each file a window read stayed with it until it reconnected.
+  stream.close();
   const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
   if (size !== undefined && out.length !== size) throw new HostError("unavailable", "The file was cut short on the way. Open it again.");
   let at = 0;

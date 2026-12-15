@@ -1,7 +1,7 @@
 // General settings and shortcuts. Every change saves at once.
 import { useEffect, useState } from "preact/hooks";
 import type { Autostart, TerminalSettings } from "../../../proto/ts/proto.ts";
-import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Button, Dialog, Input, Select, Status, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { capital, plural, sentence, visible } from "../app/text.ts";
@@ -76,26 +76,41 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
   ];
 }).map((o) => (o.value === `${defaults.terminal.cursor}:${defaults.terminal.cursorBlink}` ? { ...o, label: `${o.label} (default)` } : o));
 
+/**
+ * A typed setting's Save, with what it said once the host kept it, until the
+ * field is typed in again. A switch or a list shows its change by itself.
+ */
+function useSaved(app: ReturnType<typeof useApp>) {
+  const [said, setSaid] = useState<string>();
+  return {
+    said,
+    typed: () => setSaid(undefined),
+    save: (patch: Parameters<typeof app.saveSettings>[0], text: string) => void app.saveSettings(patch).then((ok) => setSaid(ok ? text : undefined)),
+  };
+}
+
 function TodoSetting() {
   const app = useApp();
   const { settings } = useAppPick("settings", "conn");
   const saved = settings.todo.join(", ");
   const [text, setText] = useState(saved);
+  const done = useSaved(app);
   useEffect(() => setText(saved), [saved]);
   const changed = todoWords(text).join(", ") !== saved;
   return (
     <>
       <h3>TODO</h3>
       <p class="muted">The TODO view lists comments with these words, matched as whole words in this letter case.</p>
-      <Input label="TODO words" value={text} disabled={app.readOnly} onInput={setText} />
+      <Input label="TODO words" value={text} disabled={app.readOnly} onInput={(v) => (setText(v), done.typed())} />
       <div class="actions">
-        <OwnerButton disabledReason={!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined} onClick={() => void app.saveSettings({ todo: todoWords(text) })}>
+        <OwnerButton disabledReason={!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined} onClick={() => done.save({ todo: todoWords(text) }, "Saved. The TODO view lists these words.")}>
           Save words
         </OwnerButton>
-        <Button variant="link" disabledReason={saved === defaults.todo.join(", ") ? "These are the defaults" : app.whyReadOnly} onClick={() => void app.saveSettings({ todo: defaults.todo })}>
+        <Button variant="link" disabledReason={saved === defaults.todo.join(", ") ? "These are the defaults" : app.whyReadOnly} onClick={() => done.save({ todo: defaults.todo }, "The default words are back.")}>
           Restore defaults
         </Button>
       </div>
+      <Status text={done.said} class="muted" />
     </>
   );
 }
@@ -107,6 +122,7 @@ function DebugSetting() {
   const { adapters } = useStore(app.desk.debug.store);
   const saved = settings.debug?.jsDebug ?? "";
   const [text, setText] = useState(saved);
+  const done = useSaved(app);
   useEffect(() => setText(saved), [saved]);
   const path = text.trim();
   return (
@@ -115,14 +131,19 @@ function DebugSetting() {
       <p class="muted">
         Node.js and TypeScript programs are debugged with js-debug. Give the path to its dapDebugServer.js, or leave this empty to use js-debug-adapter from the PATH.
       </p>
-      <Input label="js-debug path" value={text} disabled={app.readOnly} onInput={setText} />
+      <Input label="js-debug path" value={text} disabled={app.readOnly} onInput={(v) => (setText(v), done.typed())} />
       {adapters?.jsDebug && <p class="muted">Debugging Node.js with {visible(adapters.jsDebug)}.</p>}
       {adapters?.noJSDebug && <p class="muted">{sentence(visible(adapters.noJSDebug))}</p>}
       <div class="actions">
-        <OwnerButton disabledReason={path === saved ? "Nothing changed" : undefined} onClick={() => void app.saveSettings({ debug: { jsDebug: path } })}>
+        <OwnerButton disabledReason={path === saved ? "Nothing changed" : undefined} onClick={() => done.save({ debug: { jsDebug: path } }, "Saved. The next debug session uses it.")}>
           Save path
         </OwnerButton>
+        {/* Empty is the default: js-debug-adapter from the PATH. */}
+        <Button variant="link" disabledReason={saved === defaults.debug.jsDebug ? "This is the default" : app.whyReadOnly} onClick={() => done.save({ debug: { jsDebug: defaults.debug.jsDebug } }, "Saved. The next debug session uses js-debug-adapter from the PATH.")}>
+          Use the PATH
+        </Button>
       </div>
+      <Status text={done.said} class="muted" />
     </>
   );
 }
@@ -172,8 +193,8 @@ export function General() {
               type="button"
               class="swatch"
               style={{ "--swatch": a.value }}
-              aria-label={a.name}
-              title={a.name}
+              aria-label={a.value === defaults.accent ? `${a.name} (default)` : a.name}
+              title={a.value === defaults.accent ? `${a.name} (default)` : a.name}
               aria-pressed={settings.accent === a.value}
               disabled={readOnly}
               onClick={() => void app.saveSettings({ accent: a.value })}
@@ -195,6 +216,7 @@ export function General() {
           <h3>Sessions</h3>
           <Switch
             label="Ask before starting a session when memory is low"
+            byDefault={defaults.memoryAsk}
             hint="When a new session would leave less than 1.5 GB free, Flockdeck says how much is free and what a session uses, and you choose whether to start it."
             checked={settings.memoryAsk}
             disabledReason={app.whyReadOnly}
@@ -232,12 +254,14 @@ export function EditorSettings() {
     <div class="settings-rows">
       <Switch
         label="Fold markers beside the line numbers"
+        byDefault={defaults.editor.foldGutter}
         checked={settings.editor.foldGutter}
         disabledReason={app.whyReadOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
       />
       <Switch
         label="Sticky lines"
+        byDefault={defaults.editor.stickyLines}
         hint="The first lines of the blocks you scroll into stay at the top."
         checked={settings.editor.stickyLines}
         disabledReason={app.whyReadOnly}
@@ -245,6 +269,7 @@ export function EditorSettings() {
       />
       <Switch
         label="Inlay hints"
+        byDefault={defaults.editor.inlayHints}
         hint="Types and parameter names from the language server, shown between the code."
         checked={settings.editor.inlayHints}
         disabledReason={app.whyReadOnly}
@@ -293,6 +318,7 @@ export function TerminalPage() {
       />
       <Switch
         label="Screen reader mode"
+        byDefault={false}
         hint={screenReaderHint}
         checked={screenReader}
         onChange={(on) => app.setScreenReader(on)}

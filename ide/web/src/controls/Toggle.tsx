@@ -49,14 +49,16 @@ function Box(p: BoxProps & { kind: "switch" | "check"; hintId?: string }) {
 
 /** A setting that applies at once. Set saving until the change is stored. */
 /** hint, when set, is a line under it on what it does, read as its description. */
-export function Switch(p: BoxProps) {
+/** byDefault: the setting's default, said after the hint, so a changed one can be put back. */
+export function Switch(p: BoxProps & { byDefault?: boolean }) {
   const id = useId();
-  if (!p.hint) return <Box {...p} kind="switch" />;
+  const hint = [p.hint, p.byDefault === undefined ? "" : `${p.byDefault ? "On" : "Off"} by default.`].filter(Boolean).join(" ");
+  if (!hint) return <Box {...p} kind="switch" />;
   return (
     <div class="switch-field">
       <Box {...p} kind="switch" hintId={id} />
       <span class="muted hint" id={id}>
-        {p.hint}
+        {hint}
       </span>
     </div>
   );

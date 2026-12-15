@@ -14,10 +14,13 @@ export interface Tunnel {
 export class RelayError extends Error {
   /** The WebSocket close code: 4001 route not accepted, 4003 the account's trial or subscription has ended, 4004 not connected, 4008 limit. */
   code: number;
-  constructor(code: number) {
+  /** Whether the relay's socket opened: if not, the relay itself was not reached. */
+  reached: boolean;
+  constructor(code: number, reached = true) {
     super("the relay closed the connection with " + code);
     this.name = "RelayError";
     this.code = code;
+    this.reached = reached;
   }
 }
 
@@ -36,8 +39,9 @@ export function relayAsk(relay: string, make: (url: string) => Socket = (url) =>
     new Promise((resolve, reject) => {
       const ws = make(`${relay.replace(/\/+$/, "")}/api/ide/v1/email-pair`);
       let answered = false;
+      let opened = false;
       const timer = setTimeout(() => ws.close(), timeout);
-      ws.onopen = () => ws.send(JSON.stringify(first));
+      ws.onopen = () => ((opened = true), ws.send(JSON.stringify(first)));
       ws.onmessage = (e: MessageEvent) => {
         try {
           const v: unknown = JSON.parse(e.data as string);
@@ -51,7 +55,7 @@ export function relayAsk(relay: string, make: (url: string) => Socket = (url) =>
       };
       ws.onclose = (e: CloseEvent) => {
         clearTimeout(timer);
-        if (!answered) reject(new RelayError(e.code));
+        if (!answered) reject(new RelayError(e.code, opened));
       };
     });
 }
@@ -67,8 +71,9 @@ export function relayTunnels(relay: string, make: (url: string) => Socket = (url
       let data: ((bytes: Bytes) => void) | undefined;
       let end: ((code: number) => void) | undefined;
       const held: Bytes[] = [];
+      let opened = false;
       const timer = setTimeout(() => ws.close(), timeout);
-      ws.onopen = () => ws.send(JSON.stringify(first));
+      ws.onopen = () => ((opened = true), ws.send(JSON.stringify(first)));
       ws.onmessage = (e: MessageEvent) => {
         if (!ready) {
           let type: unknown;
@@ -101,7 +106,7 @@ export function relayTunnels(relay: string, make: (url: string) => Socket = (url
       ws.onclose = (e: CloseEvent) => {
         clearTimeout(timer);
         ended = e.code;
-        if (!ready) reject(new RelayError(e.code));
+        if (!ready) reject(new RelayError(e.code, opened));
         else end?.(e.code);
       };
     });

@@ -6,11 +6,13 @@ import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
 /**
- * What the last attempt ran into (ide/docs/channel.md section 4.8). refused:
- * the relay or the machine turned this device away. refused_long: it has done
- * so for refusedFor, and is tried every slowRetry.
+ * What the last attempt ran into (ide/docs/channel.md section 4.8). relay: the
+ * relay itself did not answer, so this device may be offline. unreachable:
+ * the relay answered and the machine did not. refused: the relay or the
+ * machine turned this device away. refused_long: it has done so for
+ * refusedFor, and is tried every slowRetry.
  */
-export type Trouble = "unreachable" | "limit" | "lapsed" | "refused" | "refused_long" | "pending" | "version" | "host_key" | undefined;
+export type Trouble = "relay" | "unreachable" | "limit" | "lapsed" | "refused" | "refused_long" | "pending" | "version" | "host_key" | undefined;
 
 /**
  * How long refusals in a row go on before the device tries less often. A
@@ -89,7 +91,8 @@ export function troubleOf(error: unknown): Trouble {
     // Nothing the relay says is a reason to delete anything.
     if (error.code === 4001) return "refused";
     if (error.code === 4003) return "lapsed";
-    return error.code === 4008 ? "limit" : "unreachable";
+    if (error.code === 4008) return "limit";
+    return error.reached ? "unreachable" : "relay";
   }
   const code = codeOf(error);
   if (code === "host_key" || code === "version" || code === "pending" || code === "refused") return code;
