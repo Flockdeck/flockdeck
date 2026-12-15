@@ -351,7 +351,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
       <Banner tone="error" title="Cannot open the file">
         <span>{buffer.error}</span>
         <Button small onClick={reload}>
-          Retry
+          Try again
         </Button>
       </Banner>
     );
@@ -365,7 +365,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           <Banner tone="error" title="Not saved">
             <span>{buffer.saveError}</span>
             <Button small onClick={() => void app.save(key)}>
-              Retry
+              Try again
             </Button>
           </Banner>
         )}

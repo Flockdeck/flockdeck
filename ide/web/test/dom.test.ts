@@ -389,12 +389,12 @@ test("a phone that cannot reach its machine can go back to its machines, and is 
   await settled(() => forget!.click());
   assert.deepEqual(did, ["leave", "forget"]);
   await long.unmount();
-  // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
+  // A lapsed account: Try again cannot help, so none is offered; the client keeps trying by itself.
   const lapsed = await mount(shell("lapsed"));
   t.after(() => lapsed.unmount());
   await until(() => !!lapsed.root.querySelector(".phone-lost"));
   assert.match(lapsed.root.textContent!, /connects by itself once you have/);
-  assert.ok(!named(lapsed.root, "Retry"), "Retry is not offered for a lapsed account");
+  assert.ok(!named(lapsed.root, "Try again"), "Try again is not offered for a lapsed account");
   assert.ok(named(lapsed.root, "Choose another machine"));
 });
 
@@ -486,20 +486,20 @@ test("a machine that turns this device away keeps its headline while tried, and 
   t.after(() => view.unmount());
   const has = (label: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === label);
   const headline = () => [view.root.querySelector("h1")?.textContent, view.root.querySelector("main > p")?.textContent];
-  await until(() => has("Retry"));
+  await until(() => has("Try again"));
   assert.deepEqual(headline(), ["Cannot reach jim-pc", "jim-pc isn't available right now. Still trying."]);
   assert.ok(!has("Forget jim-pc"), "no Forget in the first two minutes");
   // until reads the clock, so with the clock held the waits below count renders instead.
   mock.timers.enable({ apis: ["Date"], now: Date.now() });
   t.after(() => mock.timers.reset());
   mock.timers.tick(120_000);
-  await settled(() => button(view.root, "Retry").click());
+  await settled(() => button(view.root, "Try again").click());
   for (let i = 0; i < 100 && !has("Forget jim-pc"); i++) await settled();
   assert.ok(has("Forget jim-pc"), "Forget is offered after two minutes");
   assert.ok(button(view.root, "Forget jim-pc").classList.contains("btn-link"), "as a quiet link, not the headline");
   assert.deepEqual(headline(), ["Cannot reach jim-pc", `jim-pc isn't available right now. ${refusedLongText("jim-pc")} Still trying.`], "the title stays, and the line says what to do");
   assert.ok(!has("Forget this machine"), "there is no stop screen");
-  assert.ok(has("Retry"), "and it is still tried");
+  assert.ok(has("Try again"), "and it is still tried");
 });
 
 test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {

@@ -973,7 +973,7 @@ test("a tap on a session row just after the rows moved is held, and a key press 
   await until(() => title() === "Fixes");
 });
 
-test("a first connection that takes a while says what to check, and offers Retry", { timeout: 20000 }, async (t) => {
+test("a first connection that takes a while says what to check, and offers Try again", { timeout: 20000 }, async (t) => {
   const { Connecting, slowMs } = await import("../src/phone/app/Offline.tsx");
   assert.equal(slowMs, 10_000);
   const host = new FakeHost();
@@ -984,7 +984,7 @@ test("a first connection that takes a while says what to check, and offers Retry
   assert.ok(!view.root.textContent!.includes("longer than usual"));
   await until(() => view.root.textContent!.includes("longer than usual"));
   assert.match(view.root.textContent!, /This is taking longer than usual\. Check that Flockdeck is running on .+ and that it is online\./);
-  assert.ok(button(view.root, "Retry"));
+  assert.ok(button(view.root, "Try again"));
 });
 
 test("a question card takes an answer of one's own, sent as typed, beside its choices", { timeout: 20000 }, async (t) => {

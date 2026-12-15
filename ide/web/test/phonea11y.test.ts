@@ -107,7 +107,7 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   await until(() => !!view.root.querySelector(".phone-lost.is-over"));
   assert.ok(row(), "the sessions stay on screen");
   assert.match(view.root.querySelector(".phone-lost")!.textContent!, /Cannot reach/);
-  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Retry"));
+  assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Try again"));
   host.down = false;
   await until(() => !view.root.querySelector(".phone-lost"));
   await until(() => [...view.root.querySelectorAll(".sr[role=status]")].some((x) => x.textContent === `Connected to ${app.machine} again.`));

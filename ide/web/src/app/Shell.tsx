@@ -181,8 +181,8 @@ function DeskWindow() {
   if (!everConnected) {
     return (
       <div class="centre full">
-        <Loading text={conn.status === "disconnected" ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Retrying...` : "Connecting..."} />
-        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
+        <Loading text={conn.status === "disconnected" ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Trying again...` : "Connecting..."} />
+        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Try again</Button>}
       </div>
     );
   }

@@ -580,7 +580,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <h1>{title}</h1>
       {text && <p>{text}</p>}
       <div class="remote-actions">
-        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
+        {!stop && retryHelps(is) && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Try again</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {stop && (
           // Its stored keys name a machine that has changed.

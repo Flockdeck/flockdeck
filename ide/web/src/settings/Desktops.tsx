@@ -86,7 +86,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
     body = (
       <>
         <ErrorText as="p">{failed}</ErrorText>
-        <Button onClick={() => void desktops.again()}>Retry</Button>
+        <Button onClick={() => void desktops.again()}>Try again</Button>
       </>
     );
   else if (!list) body = <Loading text="Loading..." />;

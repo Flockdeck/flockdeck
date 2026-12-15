@@ -35,7 +35,7 @@ export function Connecting({ slow: after = slowMs }: { slow?: number }) {
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
       {slow && <p class="muted">This is taking longer than usual. Check that Flockdeck is running on {app.machine} and that it is online.</p>}
-      {slow && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
+      {slow && <Button onClick={() => app.transport.retryNow()}>Try again</Button>}
       <Elsewhere />
     </div>
   );
@@ -64,7 +64,7 @@ export function Unreachable({ over }: { over?: boolean }) {
       )}
       {retryHelps(trouble) && (
         <Button variant="primary" busyLabel={trying ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
-          Retry
+          Try again
         </Button>
       )}
       <Elsewhere />
