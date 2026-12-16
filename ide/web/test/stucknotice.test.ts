@@ -42,6 +42,28 @@ test("a session marked as maybe stuck is told once, says what to do, and several
   assert.equal(shown, 1, "one system notification for the burst");
 });
 
+test("a browser's notification of sessions that may be stuck is taken back once each works again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const since = new Date().toISOString();
+  const a = host.addSession(p.id, "Fix the form", { state: "working", stuckSince: since });
+  const b = host.addSession(p.id, "Write the docs", { state: "working", stuckSince: since });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  let cleared = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => true, clear: () => cleared++ };
+  app.setNotify({ browser: true });
+  await until(() => (app.state.sessions?.length ?? 0) === 2);
+  host.setSession(a.id, { stuckLong: true });
+  host.setSession(b.id, { stuckLong: true });
+  await until(() => app.state.toast?.text.startsWith("2 sessions") === true);
+  host.setSession(a.id, { stuckLong: false, stuckSince: undefined });
+  await until(() => !app.state.sessions!.find((s) => s.id === a.id)!.stuckLong);
+  assert.equal(cleared, 0, "it still stands for the other");
+  host.setSession(b.id, { stuckLong: false, stuckSince: undefined });
+  await until(() => cleared === 1);
+});
+
 test("with several projects open, a notice names the session's project", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const o = host.addProject("orchard", "/o");

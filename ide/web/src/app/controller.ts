@@ -800,7 +800,8 @@ export class Controller {
       );
     } else if (waiting || finished || limited || stuck) {
       this.#tell(s, waiting ? "waiting" : limited ? "limited" : stuck ? "stuck" : "finished");
-    } else if (this.#alerted.get(s.id) !== undefined && (this.#alerted.get(s.id) !== s.state)) {
+    } else if (this.#alerted.get(s.id) !== undefined && (this.#alerted.get(s.id) !== s.state || (old?.stuckLong && !s.stuckLong))) {
+      // Answered, moved on, or no longer stuck: the system's notification for it is taken back.
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
