@@ -841,3 +841,32 @@ test("after Allow in Needs you, the focus goes on to the next card's Allow, not 
   await until(() => view.root.querySelectorAll(".card").length === 1);
   assert.ok(focused() === next);
 });
+
+test("after Start, the focus goes to the new session's terminal once it is there, unless it was put elsewhere", { timeout: 20000 }, async (t) => {
+  const { focusTerminalOf } = await import("../src/sessions/new/NewSession.tsx");
+  const doc = window.document as unknown as Document;
+  const focused = () => doc.activeElement as HTMLElement | null;
+  const start = doc.createElement("button");
+  doc.body.append(start);
+  t.after(() => start.remove());
+  start.focus();
+  focusTerminalOf("t9");
+  // The form goes, and the terminal's code loads a moment later.
+  await new Promise((r) => setTimeout(r, 50));
+  start.remove();
+  const term = doc.createElement("div");
+  term.dataset.terminal = "t9";
+  term.innerHTML = '<textarea class="xterm-helper-textarea"></textarea>';
+  doc.body.append(term);
+  t.after(() => term.remove());
+  await until(() => focused() === term.querySelector("textarea"));
+
+  // Someone who has moved on keeps their place.
+  const elsewhere = doc.createElement("input");
+  doc.body.append(elsewhere);
+  t.after(() => elsewhere.remove());
+  focusTerminalOf("t9");
+  elsewhere.focus();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(focused() === elsewhere);
+});

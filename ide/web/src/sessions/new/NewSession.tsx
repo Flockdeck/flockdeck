@@ -21,6 +21,26 @@ import { ProviderModelFields, useProviderChoice } from "../../providers/Provider
 import { LimitWarning } from "../../limits/LimitWarning.tsx";
 import { errorText } from "../../app/errors.ts";
 
+/**
+ * Start closes the form with the focus on its button: the focus goes on to
+ * the new session's terminal, where its conversation is typed, once its
+ * code has loaded. Not if the focus has been put somewhere meanwhile.
+ */
+export function focusTerminalOf(termId: string, wait = 5000): void {
+  const stop = performance.now() + wait;
+  // Start, or the prompt Ctrl+Enter was pressed in, until the form has gone.
+  const from = document.activeElement;
+  const look = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== from) return;
+    const term = [...document.querySelectorAll<HTMLElement>("[data-terminal]")].find((e) => e.dataset.terminal === termId);
+    const input = term?.querySelector<HTMLElement>("textarea.xterm-helper-textarea");
+    if (input) return input.focus();
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
   const { projectId, checkout, status, conn } = useAppPick("projectId", "checkout", "status", "conn", "projects");
@@ -106,6 +126,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         await app.loadSessions();
         app.close("newSession");
         app.open({ kind: "session", sessionId: s.id });
+        if (s.termId) focusTerminalOf(s.termId);
       };
       try {
         if (await startOrAsk(app, go)) setStarting(false);
