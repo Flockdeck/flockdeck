@@ -32,7 +32,7 @@ export function Half({ cell, sign, at, pick }: { cell: Cell | undefined; sign: "
             }
           }}
         >
-          {pick.on ? "✓" : mark}
+          {mark}
         </button>
       ) : (
         <span class={"diff-sign" + kind}>{mark}</span>

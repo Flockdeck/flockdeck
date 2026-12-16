@@ -1305,3 +1305,25 @@ test("Send tapped twice before it says it is sending types the prompt once", { t
   await settled();
   assert.deepEqual(typed, ["\x1b[200~hi\x1b[201~", "\r"]);
 });
+
+test("a card answered has its outcome read out from a line that was there before, and not the card or its Sending...", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Builder", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.requests.push({ id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  await until(() => app.state.requests.length === 1 && app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".req-actions button"));
+  const allow = button(view.root, "Allow");
+  assert.ok(allow.closest("[aria-live], [role=status], [role=alert]") === null, "the buttons are in no live region");
+  const status = view.root.querySelector(".req-live [role=status]");
+  assert.ok(status, "the line that says the outcome is there before it");
+  assert.equal(status.textContent, "");
+  await settled(() => allow.click());
+  await until(() => status.textContent !== "");
+  assert.ok(status.isConnected, "the same line says it");
+  assert.match(status.textContent!, /^Allow.*\. Waiting for Claude to confirm\.$/);
+});

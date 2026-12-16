@@ -5,7 +5,7 @@ import type { Decision, PendingRequest, Session } from "../../../../proto/ts/pro
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { whyHostCannot } from "../../app/hostcaps.ts";
-import { Button, Checkbox, ErrorText, TextArea } from "../../controls/index.ts";
+import { Announce, Button, Checkbox, ErrorText, TextArea } from "../../controls/index.ts";
 import type { AnswerExtra } from "../../sessions/requests.ts";
 import "./cards.css";
 import { openCount } from "./count.ts";
@@ -103,14 +103,10 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   );
 }
 
-/**
- * A card in a live region that is on the page before its answer is, so a
- * screen reader reads the outcome when it replaces the buttons.
- */
 /** One request as a card, answered in place. Needs you on the desktop shows a session's permission prompt with it. */
 export function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   return (
-    <div class="req-live" aria-live="polite">
+    <div class="req-live">
       <RequestBody {...p} />
     </div>
   );
@@ -147,16 +143,23 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   }, [r.outcome]);
 
   const end = settled(r, c.title, answers[r.id], confirmedAt);
+  // Only the outcome is read out, once, as it replaces the buttons: not the
+  // card, nor a button's Sending.... On the page while the card is open, so
+  // that its words are read when they come.
+  const said = <Announce text={end ? end.lines.map((l) => (/[.?!]$/.test(l) ? l : l + ".")).join(" ") : ""} />;
   if (end) {
     return (
-      <section class={end.tone === "waiting" ? "req req-open" : "req"}>
-        <span class="req-kicker">{end.heading}</span>
-        {end.lines.map((l, i) => (
-          <p key={l} class={i === 0 ? "req-title" : "muted"}>
-            {l}
-          </p>
-        ))}
-      </section>
+      <>
+        <section class={end.tone === "waiting" ? "req req-open" : "req"}>
+          <span class="req-kicker">{end.heading}</span>
+          {end.lines.map((l, i) => (
+            <p key={l} class={i === 0 ? "req-title" : "muted"}>
+              {l}
+            </p>
+          ))}
+        </section>
+        {said}
+      </>
     );
   }
 
@@ -169,83 +172,86 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
   const why = reason.trim() ? { reason: reason.trim() } : {};
 
   return (
-    <section class="req req-open" aria-label={c.title} ref={box}>
-      {(p.position || r.kind !== "permission") && <span class="req-kicker">{p.position ?? (r.kind === "plan" ? "Plan ready" : "Claude asks")}</span>}
-      {r.kind === "permission" && <b class="req-title">{c.title}</b>}
-      <Body card={c} />
-      {c.question && <b class="req-title">{c.question.text}</b>}
-      {c.note && <p>{c.note}</p>}
-      {!app.watchOnly && (
-        <>
-          {c.question && (
-            <div class="req-choices">
-              {c.question.choices.map((o) => (
-                <div key={o.value}>
-                  <Button busyLabel={held} disabledReason={off} onClick={() => void answer("choice", { choice: o.value })}>
-                    {o.label}
-                  </Button>
-                  {o.description && <p class="muted">{o.description}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-          {c.questions && (
-            <QuestionsForm
-              own={ownOf(ownEach)}
-              setOwn={(each) => setOwnEach(Object.values(each).some((v) => v) ? JSON.stringify(each) : "")}
-              questions={c.questions}
-              held={held}
-              off={off ?? whyHostCannot(app, "answers")}
-              send={(answers) => void answer("choice", { answers })}
-            />
-          )}
-          {c.own && (
-            <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && !whyHostCannot(app, "typedAnswers") && void answer("choice", { choice: own.trim(), typed: true }))}>
-              <TextArea label={c.question ? "Or your own answer" : "Your answer"} rows={2} value={own} onInput={setOwn} />
-              <Button submit variant={c.question ? "secondary" : "primary"} busyLabel={held} disabledReason={off ?? whyHostCannot(app, "typedAnswers") ?? (own.trim() ? undefined : "Type an answer")}>
-                Send answer
-              </Button>
-            </form>
-          )}
-          <div class={r.kind === "question" || p.first ? "req-actions" : "req-actions req-actions-row"}>
-            {r.kind !== "question" && c.canAllow && (
-              <Button variant={p.first ? "primary" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer(r.kind === "plan" ? "approvePlan" : "allow")}>
-                {r.kind === "plan" ? "Approve plan" : "Allow"}
-              </Button>
+    <>
+      <section class="req req-open" aria-label={c.title} ref={box}>
+        {(p.position || r.kind !== "permission") && <span class="req-kicker">{p.position ?? (r.kind === "plan" ? "Plan ready" : "Claude asks")}</span>}
+        {r.kind === "permission" && <b class="req-title">{c.title}</b>}
+        <Body card={c} />
+        {c.question && <b class="req-title">{c.question.text}</b>}
+        {c.note && <p>{c.note}</p>}
+        {!app.watchOnly && (
+          <>
+            {c.question && (
+              <div class="req-choices">
+                {c.question.choices.map((o) => (
+                  <div key={o.value}>
+                    <Button busyLabel={held} disabledReason={off} onClick={() => void answer("choice", { choice: o.value })}>
+                      {o.label}
+                    </Button>
+                    {o.description && <p class="muted">{o.description}</p>}
+                  </div>
+                ))}
+              </div>
             )}
-            {r.kind === "question" ? (
-              <Button busyLabel={held} disabledReason={off} onClick={() => void answer("dismiss")}>
-                Dismiss the question
-              </Button>
-            ) : (
-              <Button variant={p.first ? "danger" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer("deny", why)}>
-                {r.kind === "plan" ? "Reject" : "Deny"}
-              </Button>
-            )}
-          </div>
-          {r.kind !== "question" && p.first && (
-            <>
-              <input
-                class="input"
-                type="text"
-                aria-label={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
-                placeholder={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
-                value={reason}
-                onInput={(e) => setReason(e.currentTarget.value)}
+            {c.questions && (
+              <QuestionsForm
+                own={ownOf(ownEach)}
+                setOwn={(each) => setOwnEach(Object.values(each).some((v) => v) ? JSON.stringify(each) : "")}
+                questions={c.questions}
+                held={held}
+                off={off ?? whyHostCannot(app, "answers")}
+                send={(answers) => void answer("choice", { answers })}
               />
-              {r.kind === "permission" && (
-                <p class="muted req-hint">To tell Claude what to do instead, type it in the terminal.</p>
+            )}
+            {c.own && (
+              <form class="req-own" onSubmit={(e) => (e.preventDefault(), own.trim() && !off && !whyHostCannot(app, "typedAnswers") && void answer("choice", { choice: own.trim(), typed: true }))}>
+                <TextArea label={c.question ? "Or your own answer" : "Your answer"} rows={2} value={own} onInput={setOwn} />
+                <Button submit variant={c.question ? "secondary" : "primary"} busyLabel={held} disabledReason={off ?? whyHostCannot(app, "typedAnswers") ?? (own.trim() ? undefined : "Type an answer")}>
+                  Send answer
+                </Button>
+              </form>
+            )}
+            <div class={r.kind === "question" || p.first ? "req-actions" : "req-actions req-actions-row"}>
+              {r.kind !== "question" && c.canAllow && (
+                <Button variant={p.first ? "primary" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer(r.kind === "plan" ? "approvePlan" : "allow")}>
+                  {r.kind === "plan" ? "Approve plan" : "Allow"}
+                </Button>
               )}
-            </>
-          )}
-        </>
-      )}
-      {error && (
-        <ErrorText as="p">
-          {error}
-        </ErrorText>
-      )}
-    </section>
+              {r.kind === "question" ? (
+                <Button busyLabel={held} disabledReason={off} onClick={() => void answer("dismiss")}>
+                  Dismiss the question
+                </Button>
+              ) : (
+                <Button variant={p.first ? "danger" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer("deny", why)}>
+                  {r.kind === "plan" ? "Reject" : "Deny"}
+                </Button>
+              )}
+            </div>
+            {r.kind !== "question" && p.first && (
+              <>
+                <input
+                  class="input"
+                  type="text"
+                  aria-label={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                  placeholder={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                  value={reason}
+                  onInput={(e) => setReason(e.currentTarget.value)}
+                />
+                {r.kind === "permission" && (
+                  <p class="muted req-hint">To tell Claude what to do instead, type it in the terminal.</p>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {error && (
+          <ErrorText as="p">
+            {error}
+          </ErrorText>
+        )}
+      </section>
+      {said}
+    </>
   );
 }
 

@@ -978,3 +978,26 @@ test("a session that fails to start on a fault of the host says to try again and
   await until(() => /The session did not start/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the Flockdeck log, under Settings, Help and logs, has error ab12cd34/);
 });
+
+test("a session that did not start is said in an alert that holds its words, not its buttons or the output they show", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const { HostError } = await import("../src/net/transport.ts");
+  const transport = createClient(host.connect);
+  const call = transport.call.bind(transport);
+  transport.call = ((m: never, p: never) => (m === "sessions.start" ? Promise.reject(new HostError("claude", "claude exited", "line one of the output")) : call(m, p))) as typeof transport.call;
+  const app = deskController(transport, memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !isOff(button(view.root, "Start session")));
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => /Claude did not start/.test(view.root.textContent!));
+  await settled(() => button(view.root, "Show output").click());
+  assert.match(view.root.textContent!, /line one of the output/);
+  const alert = view.root.querySelector('[role="alert"]')!;
+  assert.match(alert.textContent!, /^Claude did not start/);
+  assert.equal(alert.querySelectorAll("button, a").length, 0, "its buttons are outside it");
+  assert.doesNotMatch(alert.textContent!, /line one of the output/, "the output shown is not read out as an alert");
+});
