@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
-	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
@@ -59,7 +58,7 @@ func stampOf(exe string) string {
 }
 
 func readVersion(ctx context.Context, exe string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, hostwait.Long)
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "--version")
 	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)

@@ -6,14 +6,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/jmwri/flockdeck/internal/testiso/iso"
 )
 
-type programKey struct{ src, name, tags string }
+type programKey struct{ src, name string }
 
 var programs = struct {
 	sync.Mutex
@@ -24,18 +23,15 @@ var programs = struct {
 // called name (with .exe on Windows) and returns its path. Each src and name
 // is built once per test binary, into a folder that holds only that program,
 // so the folder can go on PATH. The folder is in the home Main made, whatever
-// HOME is now, and goes with it when the tests end. tags are build tags for
-// it, such as the shortwaits a test that has to outlast the host's own waits
-// builds it with.
-func Program(t testing.TB, src, name string, tags ...string) string {
+// HOME is now, and goes with it when the tests end.
+func Program(t testing.TB, src, name string) string {
 	t.Helper()
 	programs.Lock()
-	key := programKey{src, name, strings.Join(tags, ",")}
-	build, ok := programs.built[key]
+	build, ok := programs.built[programKey{src, name}]
 	if !ok {
 		n := len(programs.built)
-		build = sync.OnceValues(func() (string, error) { return buildProgram(key, n) })
-		programs.built[key] = build
+		build = sync.OnceValues(func() (string, error) { return buildProgram(src, name, n) })
+		programs.built[programKey{src, name}] = build
 	}
 	programs.Unlock()
 	exe, err := build()
@@ -45,8 +41,7 @@ func Program(t testing.TB, src, name string, tags ...string) string {
 	return exe
 }
 
-func buildProgram(k programKey, n int) (string, error) {
-	src, name := k.src, k.name
+func buildProgram(src, name string, n int) (string, error) {
 	home := iso.TestHomeDir()
 	if home == "" {
 		return "", fmt.Errorf("building %s: there is no test home folder; call testiso.Main from TestMain", src)
@@ -55,7 +50,7 @@ func buildProgram(k programKey, n int) (string, error) {
 		name += ".exe"
 	}
 	exe := filepath.Join(home, "programs", strconv.Itoa(n), name)
-	cmd := exec.Command("go", "build", "-tags", k.tags, "-o", exe, src)
+	cmd := exec.Command("go", "build", "-o", exe, src)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("go build %s: %v\n%s", src, err, out)
 	}

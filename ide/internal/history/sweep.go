@@ -6,13 +6,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 )
 
 const (
 	// sweepEvery is the least time between sweeps of the open checkouts.
-	sweepEvery = hostwait.Long
+	sweepEvery = 15 * time.Second
 	// sweepQuiet is the most: a checkout where nothing changes is swept half
 	// as often each time, down to this.
 	sweepQuiet = 2 * time.Minute
