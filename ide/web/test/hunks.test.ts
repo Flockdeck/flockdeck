@@ -108,6 +108,8 @@ test("lines picked in a hunk are staged without the rest, and Revert asks with h
   const pick = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".diff-pick")].find((b) => b.getAttribute("aria-label") === label)!;
   await settled(() => pick("Added line 9").click());
   assert.equal(pick("Added line 9").getAttribute("aria-pressed"), "true");
+  // Picked, it keeps its sign: colour is not all that says it was added.
+  assert.equal(pick("Added line 9").textContent, "+");
   const hunk2 = [...view.root.querySelectorAll(".diff-hunk")][1]!;
   assert.deepEqual(
     [...hunk2.querySelectorAll("button")].map((b) => [b.textContent, b.getAttribute("aria-label")]),
