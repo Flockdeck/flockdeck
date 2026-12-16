@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -29,7 +30,7 @@ const (
 	maxRefProjects = 64
 	// repoRescan is how often a project folder is looked through again for
 	// repositories that came or went.
-	repoRescan = 15 * time.Second
+	repoRescan = hostwait.Long
 	// maxRepoRescan is the longest a project folder in which no repository
 	// was found waits to be looked through again: the wait doubles from
 	// repoRescan each time nothing is found.
