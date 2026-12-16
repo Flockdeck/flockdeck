@@ -145,3 +145,57 @@ func TestAFileThatCannotBeMovedKeepsTheOlderLogs(t *testing.T) {
 		t.Fatalf("host.log.2 is %q %v", b, err)
 	}
 }
+
+// A line the disk had room for only part of is cut there, and the next line
+// starts on a line of its own instead of finishing it; the host goes on.
+func TestALineCutShortByAFullDiskDoesNotSwallowTheNext(t *testing.T) {
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	defer func() { write = (*os.File).Write }()
+	room := 0 // bytes the disk takes before it is full; -1 for no limit
+	write = func(f *os.File, b []byte) (int, error) {
+		if room < 0 || len(b) <= room {
+			return f.Write(b)
+		}
+		n, _ := f.Write(b[:room])
+		room = 0
+		return n, errors.New("no space left on device")
+	}
+	room = 8
+	if n, err := l.Write([]byte("first line\n")); n != len("first line\n") || err != nil {
+		t.Fatalf("the write failed its caller: %d, %v", n, err)
+	}
+	l.Write([]byte("lost line\n")) // no room at all
+	room = -1
+	l.Write([]byte("second line\n"))
+	got, err := l.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "first li\nsecond line\n" {
+		t.Errorf("the log holds %q", got)
+	}
+}
+
+// A stderr that refuses a line keeps it from neither the log file nor the
+// lines after it.
+func TestAFailingStderrDoesNotKeepLinesFromTheLog(t *testing.T) {
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	logger := log.New(l.Beside(refusing{}), "", 0)
+	logger.Print("one")
+	logger.Print("two")
+	if got, _ := l.All(); string(got) != "one\ntwo\n" {
+		t.Errorf("the log holds %q", got)
+	}
+}
+
+type refusing struct{}
+
+func (refusing) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }

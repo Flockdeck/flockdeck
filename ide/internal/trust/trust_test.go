@@ -1,10 +1,13 @@
 package trust
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,9 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/redact/redacttest"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -692,7 +699,7 @@ func TestHostileNames(t *testing.T) {
 }
 
 func TestAuditCountsAndRotates(t *testing.T) {
-	a := OpenAudit(t.TempDir(), nil)
+	a := OpenAudit(t.TempDir(), nil, nil)
 	for range 50 {
 		a.Repeated(Entry{Action: ActionRefused, Outcome: "unknown_key"})
 	}
@@ -877,7 +884,7 @@ func TestAPairingOfAListedKeyOrOversizedPasskeyIsRefused(t *testing.T) {
 // A write the disk had no room for leaves part of a line. The next audit
 // entry is a line of its own all the same, and is listed.
 func TestAnAuditEntryAfterAWriteCutShortIsKept(t *testing.T) {
-	a := OpenAudit(t.TempDir(), nil)
+	a := OpenAudit(t.TempDir(), nil, nil)
 	a.Write(Entry{Action: "pair"})
 	f, err := os.OpenFile(a.Path(), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -901,6 +908,32 @@ func TestAnAuditEntryAfterAWriteCutShortIsKept(t *testing.T) {
 	}
 }
 
+// Audit entries the disk has no room for are logged as one full disk, not one
+// line each to a log on that same disk, and the next to fit is kept.
+func TestAuditEntriesOnAFullDiskAreSaidOnce(t *testing.T) {
+	var logs bytes.Buffer
+	logger := log.New(&logs, "", 0)
+	a := OpenAudit(t.TempDir(), logger, diskroom.New("/state", logger))
+	room := false
+	a.appendLine = func(path string, line []byte) error {
+		if !room {
+			return &fs.PathError{Op: "write", Path: path, Err: api.ErrDiskFull}
+		}
+		return store.AppendLine(path, line)
+	}
+	for range 20 {
+		a.Write(Entry{Action: "pair", DeviceID: id.New(4)})
+	}
+	room = true
+	a.Write(Entry{Action: "delete branch"})
+	if n := strings.Count(logs.String(), "\n"); n != 2 || !strings.Contains(logs.String(), "the audit log") {
+		t.Errorf("logged %d lines, want the full disk and room again:\n%s", n, logs.String())
+	}
+	if all, err := a.List(Filter{}); err != nil || len(all) != 1 || all[0].Action != "delete branch" {
+		t.Errorf("listed %+v, %v", all, err)
+	}
+}
+
 // A device waiting to be verified does not wait past its link's expiry when
 // the clock is put back: one added at a time still to come has lapsed.
 func TestAClockPutBackDoesNotKeepADeviceWaiting(t *testing.T) {
@@ -920,7 +953,7 @@ func TestAClockPutBackDoesNotKeepADeviceWaiting(t *testing.T) {
 // A target is redacted as it is written, so the downloaded log holds no
 // secret even when a caller names one.
 func TestTheAuditLogHoldsNoSecret(t *testing.T) {
-	a := OpenAudit(t.TempDir(), nil)
+	a := OpenAudit(t.TempDir(), nil, nil)
 	for _, s := range redacttest.Secrets {
 		a.Write(Entry{Action: ActionRole, Target: s.Line, Outcome: OutcomeOK})
 	}

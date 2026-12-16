@@ -209,6 +209,8 @@ export interface State {
   gitError: string | undefined;
   /** Why the host is not on the relay; undefined while it is. */
   relayDown: "unreachable" | "refused" | undefined;
+  /** What the disk holding the host's state refused; undefined while it takes writes. */
+  diskFull: string | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
   /** On a phone, the desktop window was chosen over the phone layout. */
@@ -280,7 +282,7 @@ export class Controller {
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, stateNotices: [], notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
-      cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
+      cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, diskFull: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     // Each notice shown is kept for the Notifications dialog.
@@ -325,6 +327,7 @@ export class Controller {
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
+        else if (n.kind === "diskFull") this.store.set({ diskFull: n.message || undefined });
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
@@ -542,7 +545,8 @@ export class Controller {
     if (conn.status !== "connected") return;
     this.#machine = conn.hello.machine;
     // The host says again if it is still offline.
-    this.store.set({ everConnected: true, relayDown: undefined, quit: false });
+    // A host that still has no room says so again within seconds.
+    this.store.set({ everConnected: true, relayDown: undefined, diskFull: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
     this.#updatedUnder(conn.hello.version);

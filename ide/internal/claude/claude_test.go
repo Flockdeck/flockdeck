@@ -1,10 +1,12 @@
 package claude
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -17,10 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
@@ -805,6 +810,58 @@ func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
 	}
 	if got := m.List(); len(got) != 1 || !got[0].Pinned {
 		t.Errorf("after the stop %+v", got)
+	}
+}
+
+// A save the disk had no room for is written again once there is room, with
+// no other change to ask for it and no restart, and the run of failures is
+// said once.
+func TestASaveTheDiskRefusedIsWrittenOnceThereIsRoom(t *testing.T) {
+	f := newFixture(t)
+	f.saveEvery, f.retryEvery = time.Hour, 20*time.Millisecond
+	// One log, as the host has: the manager's and the watch's lines go to it.
+	var logs bytes.Buffer
+	f.o.Log = log.New(&logs, "", 0)
+	f.o.Disk = diskroom.New(f.o.StateDir, f.o.Log)
+	var mu sync.Mutex
+	var told []proto.HostNotice
+	f.o.Disk.Tell(func(n proto.HostNotice) { mu.Lock(); told = append(told, n); mu.Unlock() })
+	room, tries := false, 0
+	f.saveFile = func(path string, v any) error {
+		mu.Lock()
+		defer mu.Unlock()
+		tries++
+		if !room {
+			return &fs.PathError{Op: "write", Path: path, Err: api.ErrDiskFull}
+		}
+		return statefile.Save(path, v)
+	}
+	s := f.start(t, proto.SessionStartParams{})
+	if _, err := f.Pin(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	f.flush()
+	waitFor(t, "four tries", func() bool { mu.Lock(); defer mu.Unlock(); return tries >= 4 })
+	mu.Lock()
+	room = true
+	mu.Unlock()
+	waitFor(t, "the save", func() bool { _, err := os.Stat(f.savedPath()); return err == nil })
+
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("once there was room: %+v", got)
+	}
+	if n := strings.Count(logs.String(), "\n"); n != 2 || !strings.Contains(logs.String(), "is full") {
+		t.Errorf("logged %d lines, want the full disk and room again:\n%s", n, logs.String())
+	}
+	waitFor(t, "room again told", func() bool { mu.Lock(); defer mu.Unlock(); return len(told) >= 2 })
+	mu.Lock()
+	defer mu.Unlock()
+	if told[0].Kind != proto.NoticeDiskFull || told[0].Message == "" || told[len(told)-1].Message != "" {
+		t.Errorf("told %+v, want the full disk and then room again", told)
 	}
 }
 

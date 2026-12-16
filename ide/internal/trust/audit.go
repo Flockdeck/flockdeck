@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -70,6 +71,9 @@ type counted struct {
 type Audit struct {
 	path string
 	log  *log.Logger
+	disk *diskroom.Watch
+	// appendLine adds a line to the file; a test makes it fail.
+	appendLine func(path string, line []byte) error
 
 	mu     sync.Mutex
 	count  map[Entry]*counted
@@ -78,12 +82,13 @@ type Audit struct {
 	closed bool
 }
 
-// OpenAudit is the log in dir. The file is made at the first line.
-func OpenAudit(dir string, logger *log.Logger) *Audit {
+// OpenAudit is the log in dir. The file is made at the first line. A line the
+// disk refuses is told to disk, which may be nil, and not logged each time.
+func OpenAudit(dir string, logger *log.Logger, disk *diskroom.Watch) *Audit {
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-	return &Audit{path: filepath.Join(dir, auditFile), log: logger, count: map[Entry]*counted{}, max: auditMax, period: countPeriod}
+	return &Audit{path: filepath.Join(dir, auditFile), log: logger, disk: disk, appendLine: store.AppendLine, count: map[Entry]*counted{}, max: auditMax, period: countPeriod}
 }
 
 // Path is the file the log is downloaded from; the older part is Path()+".1".
@@ -164,9 +169,13 @@ func (a *Audit) writeLocked(e Entry) {
 			a.log.Printf("trust: audit: %v", err)
 		}
 	}
-	if err := store.AppendLine(a.path, line); err != nil {
-		a.log.Printf("trust: audit: %v", err)
+	if err := a.appendLine(a.path, line); err != nil {
+		if !a.disk.Refused("the audit log", err) {
+			a.log.Printf("trust: audit: %v", err)
+		}
+		return
 	}
+	a.disk.Wrote()
 }
 
 // How many audit entries one listing returns, newest first.

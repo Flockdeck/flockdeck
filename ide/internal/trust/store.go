@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
@@ -161,6 +162,8 @@ type Options struct {
 	// Now is the clock that links, challenges and pending devices expire by.
 	// Nil means time.Now.
 	Now func() time.Time
+	// Disk is told of audit lines the disk refused. It may be nil.
+	Disk *diskroom.Watch
 }
 
 // Store is the host's device list, and the only writer of it. mu is the one
@@ -202,7 +205,7 @@ func Open(o Options) *Store {
 	}
 	s := &Store{
 		o: o, relay: o.Relay,
-		audit:  OpenAudit(o.Dir, o.Log),
+		audit:  OpenAudit(o.Dir, o.Log, o.Disk),
 		live:   map[string]map[*liveConn]struct{}{},
 		pairs:  map[*pairConn]struct{}{},
 		nonces: map[string]*challenge{},
