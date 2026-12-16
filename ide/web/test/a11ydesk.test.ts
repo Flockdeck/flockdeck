@@ -176,12 +176,12 @@ test("the tool window bar is one Tab stop, and the arrow keys move between its b
   stripes()[0]!.focus();
   const key = (k: string) => act(() => void active()!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
   await key("ArrowDown");
-  assert.equal(active(), stripes()[1]);
+  assert.ok(active() === stripes()[1]);
   await key("ArrowUp");
   await key("ArrowUp");
-  assert.equal(active(), stripes().at(-1), "round from the first to the last");
+  assert.ok(active() === stripes().at(-1), "round from the first to the last");
   await key("Home");
-  assert.equal(active(), stripes()[0]);
+  assert.ok(active() === stripes()[0]);
   assert.ok(bar.contains(active()));
 });
 
