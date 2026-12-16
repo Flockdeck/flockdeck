@@ -23,7 +23,7 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
   const make = () => void making.run(async () => setCode(await app.transport.call("remote.joinCode", {})));
   return (
     <>
-      <Row label="Join code for another desktop" help="Puts another desktop on this account.">
+      <Row label="Add another desktop" help="Makes a join code that puts another desktop on this account.">
         <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={making.busy ? "Making..." : undefined} onClick={make}>
           Create code
         </Button>

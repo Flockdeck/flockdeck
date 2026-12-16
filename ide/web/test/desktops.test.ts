@@ -69,6 +69,17 @@ test("removing this computer from a device says the connection ends", async (t) 
   assert.ok(text().includes("Paired devices are kept."), text());
 });
 
+test("before remote access is on here, a join code is only entered; once on, Add another desktop makes one", async (t) => {
+  const off = new FakeHost();
+  off.remote = { ...off.remote, enabled: false, connected: false, local: true };
+  const before = await open(t, off);
+  await settled();
+  assert.ok(before.text().includes("Join code from another desktop"), before.text());
+  assert.ok(!before.text().includes("Add another desktop"), "no row to make a code that cannot be made yet");
+  const on = await open(t);
+  assert.ok(on.text().includes("Add another desktop"));
+});
+
 test("a join code comes with the command that uses it", async (t) => {
   const { host, root, text } = await open(t);
   await settled(() => button(root, "Create code").click());
