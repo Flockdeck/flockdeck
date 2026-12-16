@@ -150,8 +150,12 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
     return settled(() => mid.dispatchEvent(e));
   };
   assert.match(view.root.textContent!, /Conflict 1 of 2\./);
+  // The banner is no live region: the status says each move and each side taken, once.
+  assert.equal(view.root.querySelector(".merge-editor .banner")!.getAttribute("role"), null);
+  const status = () => view.root.querySelector(".merge-editor [role=status]")!.textContent;
   await press(false);
   assert.match(view.root.textContent!, /Conflict 2 of 2\./);
+  assert.equal(status(), "Conflict 2 of 2.");
   await press(false);
   assert.match(view.root.textContent!, /Conflict 1 of 2\./, "after the last comes the first");
   await press(true);
@@ -161,9 +165,12 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
   // The banner's buttons take a side for the current conflict, from the keyboard.
   const banner = (text: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".banner button")].find((b) => b.textContent === text)!;
   await settled(() => banner("Take main").click());
+  banner("Take main").focus();
   await settled(() => banner("Take main").click());
   assert.equal(bufferText(app), "a\nmine\nb\nm2\nc\n");
-  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took main for conflict 1. No conflicts are left: Apply resolves the file.");
+  assert.equal(status(), "Took main for conflict 1. No conflicts are left: Apply resolves the file.");
+  // Its buttons gone with the last conflict, the focus goes on to Apply.
+  await until(() => (document.activeElement as HTMLElement | null)?.textContent === "Apply");
   await settled(() => button(view.root, "Apply").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, undefined);
