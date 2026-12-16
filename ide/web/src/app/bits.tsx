@@ -260,11 +260,18 @@ export function StatusError() {
   const { statusError } = useAppPick("statusError");
   if (!statusError) return null;
   return (
-    <Banner tone="error" title="The changes could not be read">
+    <Banner
+      tone="error"
+      title="The changes could not be read"
+      actions={
+        <>
+          <Button small onClick={() => void app.refreshStatus()}>
+            Try again
+          </Button>
+        </>
+      }
+    >
       <pre class="output">{statusError}</pre>
-      <Button small onClick={() => void app.refreshStatus()}>
-        Try again
-      </Button>
     </Banner>
   );
 }

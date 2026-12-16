@@ -356,6 +356,15 @@
 .banner-error {
   border-left-color: var(--bad);
 }
+/* A banner's title and words, apart from its buttons: laid out as the banner is. */
+.banner-said {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+  min-width: 0;
+}
 .banner-title {
   font-weight: var(--fw-strong);
 }

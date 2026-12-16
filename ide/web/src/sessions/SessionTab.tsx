@@ -128,14 +128,21 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       )}
       {/* With no terminal, the place of the terminal already offers Resume. One the host starts again needs nothing. */}
       {s.state === "exited" && s.termId && !s.resuming && (
-        <Banner tone="error" title="Claude exited">
+        <Banner
+          tone="error"
+          title="Claude exited"
+          actions={
+            <>
+              <OwnerButton small onClick={() => restart(app, s)}>
+                Resume
+              </OwnerButton>
+              <Button small onClick={() => app.close(tabId({ kind: "session", sessionId }))}>
+                Close tab
+              </Button>
+            </>
+          }
+        >
           <span>The conversation is saved. The running turn is lost.</span>
-          <OwnerButton small onClick={() => restart(app, s)}>
-            Resume
-          </OwnerButton>
-          <Button small onClick={() => app.close(tabId({ kind: "session", sessionId }))}>
-            Close tab
-          </Button>
         </Banner>
       )}
       {menu.node}

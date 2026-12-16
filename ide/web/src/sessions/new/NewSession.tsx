@@ -155,24 +155,31 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {!failure && <ClaudeBlockerBanner provider={provider.localName ?? ""} />}
       {!failure && <LimitWarning onAnthropic={!provider.local} canChoose={provider.providers.length > 1} addWhere="Settings" />}
       {failure && (
-        <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
+        <Banner
+          tone="error"
+          title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}
+          actions={
+            <>
+              {failure.detail && (
+                <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
+                  {showOutput ? "Hide output" : "Show output"}
+                </Button>
+              )}
+              {showOutput && <pre class="output">{failure.detail}</pre>}
+              {failure.code === "claude" && (
+                <a class="link" href={setupURL} target="_blank" rel="noreferrer">
+                  How to install and sign in
+                </a>
+              )}
+              {failure.code === "claude" && (
+                <Button small variant="link" onClick={() => void app.signIn()}>
+                  Sign in from here
+                </Button>
+              )}
+            </>
+          }
+        >
           <span>{errorText(failure, app.machine)}</span>
-          {failure.detail && (
-            <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
-              {showOutput ? "Hide output" : "Show output"}
-            </Button>
-          )}
-          {showOutput && <pre class="output">{failure.detail}</pre>}
-          {failure.code === "claude" && (
-            <a class="link" href={setupURL} target="_blank" rel="noreferrer">
-              How to install and sign in
-            </a>
-          )}
-          {failure.code === "claude" && (
-            <Button small variant="link" onClick={() => void app.signIn()}>
-              Sign in from here
-            </Button>
-          )}
         </Banner>
       )}
       {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText}</p>}

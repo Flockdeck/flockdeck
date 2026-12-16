@@ -45,13 +45,20 @@ export function Updates() {
 
   if (!status)
     return failed ? (
-      <Banner tone="error" title="Could not read the version and updates">
+      <Banner
+        tone="error"
+        title="Could not read the version and updates"
+        actions={
+          <>
+            <div class="actions">
+              <Button small onClick={read}>
+                Try again
+              </Button>
+            </div>
+          </>
+        }
+      >
         <span>{failed}</span>
-        <div class="actions">
-          <Button small onClick={read}>
-            Try again
-          </Button>
-        </div>
       </Banner>
     ) : (
       <Loading text="Loading..." />
@@ -77,121 +84,121 @@ export function Updates() {
   };
   return (
     <>
-      {status.phase === "waiting" && (
-        <Banner tone="warning" title="Will restart when idle">
-          <Button small onClick={() => call(() => app.transport.call("host.restart", { cancel: true }))}>
-            Cancel
-          </Button>
-        </Banner>
-      )}
-      {status.phase === "installing" && <Banner tone="info" title={`Downloading and verifying ${chosen}...`} />}
-      {status.phase === "restarting" && <Banner tone="info" title="Restarting..." />}
-      {status.error && (
-        <Banner tone="error" title="Update failed">
-          {updateFailedText(status.error)}
-        </Banner>
-      )}
+        {status.phase === "waiting" && (
+          <Banner tone="warning" title="Will restart when idle">
+            <Button small onClick={() => call(() => app.transport.call("host.restart", { cancel: true }))}>
+              Cancel
+            </Button>
+          </Banner>
+        )}
+        {status.phase === "installing" && <Banner tone="info" title={`Downloading and verifying ${chosen}...`} />}
+        {status.phase === "restarting" && <Banner tone="info" title="Restarting..." />}
+        {status.error && (
+          <Banner tone="error" title="Update failed">
+            {updateFailedText(status.error)}
+          </Banner>
+        )}
 
-      <Row label="Version">
-        <span>{status.phase === "checking" ? "Checking..." : versionLine(status)}</span>
-      </Row>
-      <Row label="Check for updates">
-        <Button small disabledReason={readOnly} onClick={() => call(() => app.transport.call("host.checkUpdate", {}))}>
-          Check now
-        </Button>
-      </Row>
-      <Switch
-        label="Check once a day"
-        hint="Says when a release is ready to install. Nothing installs by itself."
-        checked={settings.updateCheck}
-        disabledReason={app.whyReadOnly}
-        onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
-      />
-      {status.versions.length > 0 && (
-        <Row label="Install a version">
-          <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
-            {status.versions.map((v) => (
-              <option key={v} value={v}>
-                {versionName(v)}
-              </option>
-            ))}
-          </select>
-          <Button
-            variant="primary"
-            disabledReason={readOnly ?? (chosen === status.current ? "That version is running" : undefined)}
-            onClick={() => setAsking({ what: "install", version: chosen })}
-          >
-            Install and restart
+        <Row label="Version">
+          <span>{status.phase === "checking" ? "Checking..." : versionLine(status)}</span>
+        </Row>
+        <Row label="Check for updates">
+          <Button small disabledReason={readOnly} onClick={() => call(() => app.transport.call("host.checkUpdate", {}))}>
+            Check now
           </Button>
         </Row>
-      )}
-      <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
-        <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
-          Restart
-        </Button>
-      </Row>
-
-      {local && (
-        <>
-          <h3>This machine</h3>
-          <Row label="Detach">
+        <Switch
+          label="Check once a day"
+          hint="Says when a release is ready to install. Nothing installs by itself."
+          checked={settings.updateCheck}
+          disabledReason={app.whyReadOnly}
+          onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
+        />
+        {status.versions.length > 0 && (
+          <Row label="Install a version">
+            <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
+              {status.versions.map((v) => (
+                <option key={v} value={v}>
+                  {versionName(v)}
+                </option>
+              ))}
+            </select>
             <Button
-              small
-              onClick={() => {
-                window.close();
-                // A browser ignores this for a tab the page did not open. If it
-                // closed, this never runs.
-                setTimeout(() => app.say("Close this tab yourself. Sessions keep running."), 300);
-              }}
+              variant="primary"
+              disabledReason={readOnly ?? (chosen === status.current ? "That version is running" : undefined)}
+              onClick={() => setAsking({ what: "install", version: chosen })}
             >
-              Close window, keep sessions running
+              Install and restart
             </Button>
           </Row>
-          <Row label="Quit">
-            <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
-              Quit Flockdeck
-            </Button>
-          </Row>
-        </>
-      )}
+        )}
+        <Row label="Restart Flockdeck" help="Open sessions start again once Flockdeck is back.">
+          <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
+            Restart
+          </Button>
+        </Row>
 
-      {asking && asking.what !== "quit" && (
-        <Dialog
-          title={restartTitle(app.machine, asking.what === "install" ? asking.version : undefined)}
-          onCancel={() => setAsking(undefined)}
-          actions={
-            <>
-              <Button variant="primary" onClick={() => go(false)}>
-                {asking.what === "install" ? "Update and restart" : "Restart"}
+        {local && (
+          <>
+            <h3>This machine</h3>
+            <Row label="Detach">
+              <Button
+                small
+                onClick={() => {
+                  window.close();
+                  // A browser ignores this for a tab the page did not open. If it
+                  // closed, this never runs.
+                  setTimeout(() => app.say("Close this tab yourself. Sessions keep running."), 300);
+                }}
+              >
+                Close window, keep sessions running
               </Button>
-              {live.working + live.waiting > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
-              <Button initialFocus onClick={() => setAsking(undefined)}>
-                Cancel
+            </Row>
+            <Row label="Quit">
+              <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
+                Quit Flockdeck
               </Button>
-            </>
-          }
-        >
-          <p>{restartText(live)}</p>
-        </Dialog>
-      )}
-      {asking?.what === "quit" && (
-        <Dialog
-          title="Quit Flockdeck on this machine?"
-          onCancel={() => setAsking(undefined)}
-          actions={
-            <>
-              <Button variant="primary-danger" onClick={() => go(false)}>
-                Quit
-              </Button>
-              <Button initialFocus onClick={() => setAsking(undefined)}>
-                Cancel
-              </Button>
-            </>
-          }
-        >
-          <p>{quitText(live)}</p>
-        </Dialog>
-      )}
+            </Row>
+          </>
+        )}
+
+        {asking && asking.what !== "quit" && (
+          <Dialog
+            title={restartTitle(app.machine, asking.what === "install" ? asking.version : undefined)}
+            onCancel={() => setAsking(undefined)}
+            actions={
+              <>
+                <Button variant="primary" onClick={() => go(false)}>
+                  {asking.what === "install" ? "Update and restart" : "Restart"}
+                </Button>
+                {live.working + live.waiting > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
+                <Button initialFocus onClick={() => setAsking(undefined)}>
+                  Cancel
+                </Button>
+              </>
+            }
+          >
+            <p>{restartText(live)}</p>
+          </Dialog>
+        )}
+        {asking?.what === "quit" && (
+          <Dialog
+            title="Quit Flockdeck on this machine?"
+            onCancel={() => setAsking(undefined)}
+            actions={
+              <>
+                <Button variant="primary-danger" onClick={() => go(false)}>
+                  Quit
+                </Button>
+                <Button initialFocus onClick={() => setAsking(undefined)}>
+                  Cancel
+                </Button>
+              </>
+            }
+          >
+            <p>{quitText(live)}</p>
+          </Dialog>
+        )}
     </>
   );
 }
