@@ -174,8 +174,8 @@ func main() {
 			}()
 		}
 		if dir != "" {
-			guard.Go("following the host", func() { s.link.run(context.Background()) })
-			guard.Go("keeping the host running", s.keepHost)
+			guard.Go("following Flockdeck", func() { s.link.run(context.Background()) })
+			guard.Go("keeping Flockdeck running", s.keepHost)
 			guard.Go("following updates", s.followUpdate)
 		}
 	})
@@ -274,7 +274,7 @@ func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
 // again. The tray calls it on the GUI thread, which the dialog needs free.
 func (s *appShell) RestartHost() {
 	if s.keeper != nil {
-		guard.Go("restarting the host", s.keeper.restart)
+		guard.Go("restarting Flockdeck", s.keeper.restart)
 	}
 }
 
