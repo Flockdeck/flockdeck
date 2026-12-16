@@ -28,6 +28,12 @@ Notifications:
 - A browser's stuck notification is taken back when the session works.
 - "Show session names in notifications", off by default.
 
+Accessibility:
+
+- The focus stays in place after Allow or Deny, and after the last
+  conflict is taken.
+- A screen reader hears each conflict take once.
+
 Security:
 
 - A terminal link's hover shows the address it opens.
