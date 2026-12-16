@@ -40,13 +40,17 @@ export function KeptBy({ keptBy, allProjects, someOnDevice }: { keptBy: "host" |
 
 /**
  * The element on a page that shows the setting named name: the one whose own
- * text is the name, in any letter case, then its field or row.
+ * text is the name, in any letter case, or else the first that starts with it
+ * as whole words, as "Invite (optional)", "Add provider..." and "Claude Code
+ * on build-01" do; then its field or row.
  */
 export function settingElement(root: HTMLElement, name: string): HTMLElement | undefined {
   const want = name.trim().toLowerCase();
   // Its own text, not its children's: a field's label, not the field.
   const own = (el: Element) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim().toLowerCase();
-  const el = [...root.querySelectorAll<HTMLElement>("*")].find((x) => own(x) === want);
+  const all = [...root.querySelectorAll<HTMLElement>("*")];
+  const starts = (text: string) => text.startsWith(want) && /^\W/.test(text.slice(want.length));
+  const el = all.find((x) => own(x) === want) ?? all.find((x) => starts(own(x)));
   // A field's label is inside the field, which holds its control too.
   // A shortcut's name is a term of a row that holds its keys and Change.
   return el && (el.closest<HTMLElement>(".field") ?? el.closest<HTMLElement>("dt")?.parentElement ?? el.closest<HTMLElement>("label, h3") ?? el);

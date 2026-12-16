@@ -16,7 +16,7 @@ import { modelHint } from "../src/providers/RunsOn.tsx";
 import { deviceNote } from "../src/settings/Row.tsx";
 import { Updates } from "../src/settings/Updates.tsx";
 import { button } from "./dom.ts";
-import { KeptBy, readOnlyText } from "../src/settings/Settings.tsx";
+import { KeptBy, readOnlyText, settingElement } from "../src/settings/Settings.tsx";
 import { pages } from "../src/settings/pages.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { mount, settled, until } from "./dom.ts";
@@ -278,4 +278,40 @@ test("a page's Restore defaults puts its host settings back, says every device h
   await settled(() => button(view.root, "Undo").click());
   await until(() => host.settings.terminal.fontSize === 16);
   assert.deepEqual(host.settings.terminal, { fontSize: 16, scrollback: 50000, cursor: "bar", cursorBlink: false });
+});
+
+/**
+ * Rows a page shows only in some states, none of them this test's: with
+ * Claude Code missing, providers or devices listed, push or remote access
+ * set up, or in the installed app. A page's own name opens the page.
+ */
+const shownSometimes = new Set(["Install Claude Code", "Test", "System notification", "Push to this device", "Join code from another desktop", "Invite", "Make Owner", "Make Watch", "Revoke"]);
+
+test("on every page, each setting Search finds is a row it can go to", { timeout: 60000 }, async (t) => {
+  const { app, p, done } = await fakeDesk();
+  t.after(done);
+  await settled(() => app.switchProject(p.id));
+  const missed: string[] = [];
+  for (const page of pages) {
+    const view = await mount(h(App.Provider, { value: app }, h(page.page, null)));
+    // Pages load when first opened, and some read the host first.
+    const last = page.settings[page.settings.length - 1]!;
+    await until(() => !!settingElement(view.root, last) || view.root.textContent!.length > 0, 5000).catch(() => {});
+    await settled();
+    await new Promise((r) => setTimeout(r, 50));
+    await settled();
+    for (const term of page.settings) if (!shownSometimes.has(term) && term !== page.label && !settingElement(view.root, term)) missed.push(`${page.id}: ${term}`);
+    await view.unmount();
+  }
+  assert.deepEqual(missed, []);
+});
+
+test("Search goes to a row whose name runs on past the words it found, but not to one where they are part of a word", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<div class="field"><label>Invite (optional)</label><input></div><button>Add provider...</button><b>Testing</b><b>Test Ollama</b>';
+  assert.ok(settingElement(root, "Invite") === root.querySelector(".field"));
+  assert.ok(settingElement(root, "Add provider") === root.querySelector("button"));
+  assert.ok(settingElement(root, "Test") === root.querySelectorAll("b")[1], "Testing is not Test");
+  root.innerHTML = '<b>Test Ollama</b><b>Test</b>';
+  assert.ok(settingElement(root, "Test") === root.querySelectorAll("b")[1], "a row named exactly so comes first");
 });
