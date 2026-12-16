@@ -1011,3 +1011,23 @@ func TestTheWatcherTellsItsOtherListeners(t *testing.T) {
 		t.Fatalf("told %v, want %v", order, want)
 	}
 }
+
+// A folder's name may hold what a screen hides, a bidi override that makes
+// invoice<U+202E>gpj.exe read as invoice.exe.jpg say; a project opened from it is
+// named without it, as a project renamed to such a name is refused.
+func TestAProjectNamedForItsFolderHoldsNothingHidden(t *testing.T) {
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for folder, want := range map[string]string{"invoice‮gpj.exe": "invoicegpj.exe", "⁦⁩": "Project"} {
+		dir := filepath.Join(t.TempDir(), folder)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		x, err := p.Open(dir)
+		if err != nil || x.Name != want {
+			t.Errorf("%q: named %q, %v", folder, x.Name, err)
+		}
+	}
+}

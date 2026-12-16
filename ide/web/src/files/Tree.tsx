@@ -670,7 +670,7 @@ const FileLine = memo(function FileLine(p: {
           </span>
         )}
         <span class={p.mark ? "tree-name changed" : "tree-name"}>
-          {p.entry.name}
+          {visible(p.entry.name)}
           <Unsaved unsaved={p.unsaved} />
         </span>
         {p.mark && <span class={p.conflict ? "tree-mark conflict" : "tree-mark"}>{p.mark}</span>}

@@ -28,9 +28,11 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
       await act(d.check ? checked : undefined);
       close();
     });
+  // What it names, a file, a branch or a session, may come from anyone:
+  // control and bidirectional characters in it are shown, never obeyed.
   return (
     <Dialog
-      title={d.title}
+      title={visible(d.title)}
       onCancel={close}
       actions={
         <>
@@ -48,19 +50,19 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
         </>
       }
     >
-      {d.text && <div class="confirm-text">{d.text}</div>}
-      {d.code !== undefined && <pre class="confirm-code">{d.code}</pre>}
+      {d.text && <div class="confirm-text">{visible(d.text)}</div>}
+      {d.code !== undefined && <pre class="confirm-code">{visible(d.code)}</pre>}
       {d.facts && (
         <dl class="confirm-facts">
           {d.facts.map(([name, value]) => (
             <div key={name}>
-              <dt>{name}</dt>
-              <dd>{value}</dd>
+              <dt>{visible(name)}</dt>
+              <dd>{visible(value)}</dd>
             </div>
           ))}
         </dl>
       )}
-      {d.note && <div class="confirm-text muted">{d.note}</div>}
+      {d.note && <div class="confirm-text muted">{visible(d.note)}</div>}
       {d.check && <Checkbox label={d.check.label} checked={checked} onChange={setChecked} />}
       {error && (
         <ErrorText>
@@ -84,7 +86,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
   };
   return (
     <Dialog
-      title={d.title}
+      title={visible(d.title)}
       onCancel={close}
       actions={
         <>
@@ -280,12 +282,12 @@ export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId:
           onBlurCapture={() => setHeld(false)}
         >
           <div class="toast-head">
-            <b>{toast.title}</b>
+            <b>{visible(toast.title)}</b>
             <button type="button" class="icon-btn" aria-label="Dismiss" onClick={(e) => (focusNearWhenGone(e.currentTarget.closest(".toast")), close())}>
               ×
             </button>
           </div>
-          <div>{toast.text}</div>
+          <div>{visible(toast.text)}</div>
           <Button variant="link" onClick={() => (setSettings(true), close())}>
             Notification settings
           </Button>

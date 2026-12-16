@@ -31,6 +31,21 @@ func projectName(name string) bool {
 	return name != "" && len(name) <= maxProjectName && !api.Hidden(name, "")
 }
 
+// defaultName is a new project's name: its folder's, without what a screen
+// hides, which a folder's name may hold as a project's may not.
+func defaultName(root string) string {
+	name := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if api.Hidden(string(r), "") {
+			return -1
+		}
+		return r
+	}, filepath.Base(root)))
+	if name == "" {
+		return "Project"
+	}
+	return api.Clip(name, maxProjectName)
+}
+
 // maxClosed is how many closed projects are remembered.
 const maxClosed = 100
 
@@ -240,7 +255,7 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 		return x, nil
 	}
 	x := proto.Project{
-		ID: id.New(8), Name: filepath.Base(root), Root: root,
+		ID: id.New(8), Name: defaultName(root), Root: root,
 		OpenedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	return x, p.save(append(slices.Clone(p.list), x), nil)
