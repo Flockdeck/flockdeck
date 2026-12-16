@@ -280,3 +280,24 @@ func TestTheForecastTakesTheHeadsFromTheList(t *testing.T) {
 		t.Errorf("the forecast asked git for a HEAD the list had read:\n%s", strings.Join(runs, "\n"))
 	}
 }
+
+// The merge order lands a branch on the project's commit to see what that
+// breaks for another branch touching the same files. With no such branch it
+// made the merge and its commit anyway, on every worktree list.
+func TestTheMergeOrderLandsABranchOnlyForAnother(t *testing.T) {
+	main, _ := branched(t)
+	trees, err := Worktrees(ctx, main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, _, err := Forecast(ctx, main, trees); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, r := range runs {
+		if strings.Contains(r, "merge forecast") {
+			t.Errorf("one branch was landed for none:\n%s", strings.Join(runs, "\n"))
+		}
+	}
+}

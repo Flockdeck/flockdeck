@@ -331,13 +331,16 @@ func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads [
 	}
 	for _, a := range heads {
 		o := proto.MergeOrder{Path: a.path, Clean: a.clean}
-		if a.clean {
+		after := func(b branchHead) bool { return b.path != a.path && b.clean && touch(a.path, b.path) }
+		// Landing a costs a merge and a commit, so it is done only for a
+		// branch that would merge after it.
+		if a.clean && slices.ContainsFunc(heads, after) {
 			landed, ok, err := gitx.MergedCommit(ctx, root, scratch, a.base, a.head)
 			if err := unanswered(err); err != nil {
 				return order, err
 			}
 			for _, b := range heads {
-				if err != nil || !ok || b.path == a.path || !b.clean || !touch(a.path, b.path) {
+				if err != nil || !ok || !after(b) {
 					continue
 				}
 				files, clean, err := radar.Predict(ctx, root, scratch, landed, b.head)
