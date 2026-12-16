@@ -47,6 +47,9 @@ type Actions interface {
 	// RestartToUpdate restarts the app into the version an update put in
 	// place.
 	RestartToUpdate()
+	// RestartHost asks the person, saying what is running, then ends the
+	// host that stopped answering and starts it again.
+	RestartHost()
 	Quit()
 }
 
@@ -157,6 +160,9 @@ type Desk struct {
 	// down says the host went away and has not come back: what needs it is
 	// not offered, and the menu says so.
 	down bool
+	// hung says the host holds on but has stopped answering: the menu
+	// offers to restart it.
+	hung bool
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
@@ -331,8 +337,27 @@ func (d *Desk) Connected() {
 	}
 }
 
-// notRunning is the menu's line, and the tooltip, while the host is away.
-const notRunning = "Flockdeck is not running: starting it again"
+// SetHung is told whether the host has stopped answering while it still
+// runs, which only the person may have ended.
+func (d *Desk) SetHung(on bool) {
+	d.mu.Lock()
+	same := d.hung == on
+	d.hung = on
+	d.mu.Unlock()
+	if !same {
+		d.redraw()
+	}
+}
+
+// notRunning is the menu's line, and the tooltip, while the host is away;
+// notAnswering while it runs but has stopped answering.
+const (
+	notRunning   = "Flockdeck is not running: starting it again"
+	notAnswering = "Flockdeck is not answering"
+	// RestartLabel is the menu item that restarts a host that is not
+	// answering.
+	RestartLabel = "Restart Flockdeck…"
+)
 
 // SetPrefs applies the window's Notifications settings.
 func (d *Desk) SetPrefs(p Prefs) {
@@ -381,7 +406,10 @@ func (d *Desk) redraw() {
 	d.mu.Lock()
 	n := len(d.waiting)
 	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
-	if d.down {
+	switch {
+	case d.hung:
+		m.Tooltip = notAnswering
+	case d.down:
 		m.Tooltip = notRunning
 	}
 	d.mu.Unlock()
@@ -417,10 +445,15 @@ func (d *Desk) items() []Item {
 			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
 		}
 	}
-	if d.down {
+	if d.down || d.hung {
 		// Pairing and the sign-in setting are the host's: chosen now, they
 		// would do nothing.
-		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: notRunning})
+		items = append(items, Item{Kind: Separator})
+		if d.hung {
+			items = append(items, Item{Kind: Heading, Label: notAnswering}, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
+		} else {
+			items = append(items, Item{Kind: Heading, Label: notRunning})
+		}
 		return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
 	}
 	items = append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Pair a device", Choose: a.Pair})

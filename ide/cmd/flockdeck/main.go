@@ -559,7 +559,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
-	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token()}); err != nil {
+	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token(), PID: os.Getpid()}); err != nil {
 		srv.Close()
 		<-done
 		return fail(err)
