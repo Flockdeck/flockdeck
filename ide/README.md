@@ -42,6 +42,9 @@ go test ./ide/...                          # the host
 cd ide/web && npm run typecheck && npm test   # the client
 ```
 
+Run one web test file, or a mutation check, through `npm test` too, as
+`ide/web/test/README.md` says, so that the memory guard applies.
+
 `make test` runs both, and also every package in the repository's Go module,
 which takes a long time (the `internal/gitx` tests alone take several minutes
 on Windows). After changing `ide/proto`, run `make generate` to rebuild the
