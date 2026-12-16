@@ -38,6 +38,12 @@ Accessibility:
 - Error banners read only their title and words; a request's outcome is
   read once.
 
+Fixes:
+
+- A full or read-only disk is said once in a banner, "Flockdeck cannot
+  save", and saving resumes once there is room.
+- The log no longer runs lines together on a full disk.
+
 Security:
 
 - A terminal link's hover shows the address it opens.
