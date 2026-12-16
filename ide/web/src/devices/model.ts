@@ -53,6 +53,8 @@ export const ownerAtComputer = "A device paired by email is made an Owner at the
 export const confirmAtComputer = "A device paired by email is confirmed at the machine";
 /** How a device paired by email is marked until its safety code is compared at the computer. */
 export const addedByEmail = "added by email";
+/** What revoking a device paired by email leaves open while the setting is on. */
+export const pairsAgainByEmail = "It can pair again by email as Watch while email pairing is on. Turn it off to stop that.";
 
 /** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
 export const turnOnAtComputer = "Turn this on at the machine";

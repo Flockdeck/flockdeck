@@ -10,7 +10,7 @@ import { Banner, Button, Checkbox, Dialog, Input, Placeholder, ErrorText, Switch
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, turnOnAtComputer, who } from "./model.ts";
+import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, pairsAgainByEmail, turnOnAtComputer, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
@@ -35,7 +35,7 @@ export function useDevices() {
   const owner = conn.status === "connected" && conn.hello.role === "owner";
   const revoked = (r: { removed: Device[]; others?: Device[]; warning: string; notSaved?: boolean }) => {
     const gone = new Set(r.removed.map((d) => d.id));
-    const warning = r.notSaved ? `${r.warning} The list could not be saved: these devices return if the machine restarts.` : r.warning;
+    const warning = r.notSaved ? `${r.warning} The list could not be saved yet. Flockdeck keeps trying, and until it saves, these devices would return if Flockdeck restarted.` : r.warning;
     setAfter((was) => ({
       warning,
       others: [...(was?.others ?? []), ...(r.others ?? [])].filter((d, i, all) => !gone.has(d.id) && all.findIndex((x) => x.id === d.id) === i),
@@ -91,6 +91,7 @@ function useVerifyWhenPaired(asked: Asked, devs: Devs, onAsk: (a: Asked) => void
 export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
   const app = useApp();
   const action = useAction();
+  const emailOff = useAction();
   const { busy, error } = action;
   const cancel = () => onAsk(undefined);
 
@@ -114,6 +115,8 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     const also = cascade(devs.devices, d.id);
     const self = d.id === devs.list?.self || also.some((x) => x.id === devs.list?.self);
     const revoke = () => run(async () => devs.revoked(await app.transport.call("devices.revoke", { id: d.id })));
+    const byEmail = devs.list?.emailPairing === true && [d, ...also].some((x) => x.addedBy === "email");
+    const turnOff = () => emailOff.run(async () => (await app.transport.call("devices.setEmailPairing", { on: false }), await devs.load()));
     return (
       <Dialog
         key="revoke"
@@ -135,6 +138,15 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           <b key={x.id}>{deviceName(x)}</b>
         ))}
         {self && <div>You will lose this connection.</div>}
+        {byEmail && (
+          <div>
+            {pairsAgainByEmail}{" "}
+            <Button small busyLabel={emailOff.busy ? "Turning off..." : undefined} onClick={() => void turnOff()}>
+              Turn off email pairing
+            </Button>
+          </div>
+        )}
+        {emailOff.error && <ErrorText>{emailOff.error}</ErrorText>}
         {failed}
       </Dialog>
     );

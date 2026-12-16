@@ -40,6 +40,8 @@ const (
 	maxPerDevice = 4
 	// maxWatchLive keeps Watch devices from taking every tunnel.
 	maxWatchLive = 24
+	// retrySave is how often a list that could not be saved is tried again.
+	retrySave = 5 * time.Second
 )
 
 var b64 = base64.RawURLEncoding
@@ -51,8 +53,9 @@ var (
 	ErrNotAllowed = errors.New("that device may not do this")
 	ErrTooMany    = errors.New("too many connections are open")
 	ErrFull       = fmt.Errorf("this machine has %d devices, the most it can hold; revoke one first (flockdeck remote list, then flockdeck remote revoke)", maxDevices)
-	// ErrNotSaved: done in the running host, and lost at a restart.
-	ErrNotSaved = errors.New("the device list could not be saved, so the revoked devices are refused only until Flockdeck restarts")
+	// ErrNotSaved: done in the running host, which saves it once the disk
+	// takes writes, and lost if it restarts before then.
+	ErrNotSaved = errors.New("the device list could not be saved yet. Flockdeck keeps trying, and until it saves, the revoked devices would return if Flockdeck restarted")
 )
 
 // Passkey is the WebAuthn credential a device enrolled at pairing.
@@ -162,8 +165,11 @@ type Options struct {
 	// Now is the clock that links, challenges and pending devices expire by.
 	// Nil means time.Now.
 	Now func() time.Time
-	// Disk is told of audit lines the disk refused. It may be nil.
+	// Disk is told of audit lines and saves of the list the disk refused. It
+	// may be nil.
 	Disk *diskroom.Watch
+	// RetryEvery is for tests; zero means 5 seconds.
+	RetryEvery time.Duration
 }
 
 // Store is the host's device list, and the only writer of it. mu is the one
@@ -179,8 +185,12 @@ type Store struct {
 	link   *link
 	pairs  map[*pairConn]struct{}
 	expiry *time.Timer
-	closed bool
-	nonces map[string]*challenge // grant challenges not yet used (6.4)
+	// retry saves the list again after a save failed; unsaved says the list
+	// in memory differs from the file.
+	retry   *time.Timer
+	unsaved bool
+	closed  bool
+	nonces  map[string]*challenge // grant challenges not yet used (6.4)
 
 	// relayMu keeps a stale route set from overtaking a newer one.
 	relayMu sync.Mutex
@@ -202,6 +212,9 @@ func Open(o Options) *Store {
 	}
 	if o.SecretTimeout == 0 {
 		o.SecretTimeout = secretTimeout
+	}
+	if o.RetryEvery == 0 {
+		o.RetryEvery = retrySave
 	}
 	s := &Store{
 		o: o, relay: o.Relay,
@@ -226,12 +239,19 @@ func Open(o Options) *Store {
 	return s
 }
 
-// Close stops the timers and flushes the audit log.
+// Close stops the timers, makes a last try at saving a list that could not be
+// saved, and flushes the audit log.
 func (s *Store) Close() {
 	s.mu.Lock()
+	if s.unsaved {
+		_ = s.saveLocked()
+	}
 	s.closed = true
 	if s.expiry != nil {
 		s.expiry.Stop()
+	}
+	if s.retry != nil {
+		s.retry.Stop()
 	}
 	s.mu.Unlock()
 	s.audit.Close()
@@ -267,15 +287,40 @@ func (s *Store) currentRelay() Relay {
 	return s.relay
 }
 
+// saveLocked writes the list. After a failure it tries again every
+// RetryEvery until a save works, so that a change made meanwhile, a revoke
+// above all, does not come undone at the next restart. Only the first failure
+// of a run is logged.
 func (s *Store) saveLocked() error {
 	if s.broken != nil {
 		return ErrUnreadable
 	}
 	err := statefile.Save(filepath.Join(s.o.Dir, listFile), s.data)
-	if err != nil {
+	if err == nil {
+		if s.unsaved {
+			s.unsaved = false
+			s.o.Disk.Wrote()
+		}
+		return nil
+	}
+	if !s.o.Disk.Refused("the device list", err) && !s.unsaved {
 		s.o.Log.Printf("trust: writing %s: %v", listFile, err)
 	}
+	s.unsaved = true
+	if s.retry == nil && !s.closed {
+		s.retry = time.AfterFunc(s.o.RetryEvery, s.saveAgain)
+	}
 	return err
+}
+
+// saveAgain is the retry of a failed save.
+func (s *Store) saveAgain() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.retry = nil
+	if s.unsaved && !s.closed {
+		_ = s.saveLocked()
+	}
 }
 
 // now reads the store's clock.

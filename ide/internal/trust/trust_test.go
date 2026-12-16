@@ -681,6 +681,67 @@ func TestRevokeThatCannotBeSaved(t *testing.T) {
 	}
 }
 
+// blockList puts a folder where the list is saved, which no save can replace,
+// and returns what takes it away again.
+func blockList(t *testing.T, dir string) (unblock func()) {
+	t.Helper()
+	path := filepath.Join(dir, listFile)
+	os.Remove(path)
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A revoke the disk would not take is saved once it does, so a restart after
+// that does not bring the device back.
+func TestARevokeNotSavedIsSavedOnceTheDiskTakesIt(t *testing.T) {
+	f := setup(t, func(o *Options) { o.RetryEvery = 10 * time.Millisecond })
+	dev, id := f.device("stolen", proto.RoleOwner)
+	unblock := blockList(t, f.dir)
+	if _, err := f.s.Revoke(id, Shell); !errors.Is(err, ErrNotSaved) {
+		t.Fatal(err)
+	}
+	unblock()
+	path := filepath.Join(f.dir, listFile)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var saved listData
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &saved) == nil && len(saved.Devices) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the list was never saved again")
+		}
+	}
+	f.s.Close()
+	f.open(Options{Dir: f.dir, Relay: f.relay})
+	if _, _, _, err := f.connect(dev); err == nil {
+		t.Error("admitted after a restart")
+	}
+}
+
+// Closing makes a last try at a list that could not be saved, before the next
+// retry is due.
+func TestCloseSavesAListNotSavedYet(t *testing.T) {
+	f := setup(t, func(o *Options) { o.RetryEvery = time.Hour })
+	_, id := f.device("phone", proto.RoleOwner)
+	unblock := blockList(t, f.dir)
+	if err := f.s.SetRole(id, proto.RoleWatch, Shell, ""); err == nil {
+		t.Fatal("saved over a folder")
+	}
+	unblock()
+	f.s.Close()
+	f.open(Options{Dir: f.dir, Relay: f.relay})
+	list, err := f.s.List()
+	if err != nil || len(list) != 1 || list[0].Role != proto.RoleWatch {
+		t.Fatalf("after a restart: %+v, %v", list, err)
+	}
+}
+
 func TestHostileNames(t *testing.T) {
 	for in, want := range map[string]string{
 		"a\x1b[31mb\r\n": "a[31mb", "x‮y​z": "xyz", "  ": "Unnamed device", strings.Repeat("é", 90): strings.Repeat("é", 64),
