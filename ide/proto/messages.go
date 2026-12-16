@@ -1220,6 +1220,9 @@ type NoticeKind string
 const (
 	NoticeOffline     NoticeKind = "offline"
 	NoticeUpdateReady NoticeKind = "updateReady"
+	// NoticeDiskFull says the disk holding the host's state refuses writes,
+	// and which: an empty message says it takes them again.
+	NoticeDiskFull NoticeKind = "diskFull"
 )
 
 // DeviceList is the result of devices.list. Self is the caller's device id, or

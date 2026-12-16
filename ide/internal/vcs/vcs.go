@@ -39,6 +39,14 @@ func gitFailed(err error) error {
 	if err == nil || errors.As(err, &pe) {
 		return err
 	}
+	// A write of the host's own, a shelf saved say, is told by its error and
+	// not its words: Go words ENOSPC in lower case, as git does not.
+	if api.DiskFull(err) {
+		return &proto.Error{Code: proto.CodeUnavailable, Message: api.DiskFullMessage}
+	}
+	if api.ReadOnly(err) {
+		return &proto.Error{Code: proto.CodeUnavailable, Message: api.ReadOnlyMessage}
+	}
 	out := gitx.ErrorOutput(err)
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) > detailLines {
@@ -48,6 +56,9 @@ func gitFailed(err error) error {
 	// reader is told it as a write of the host's own is.
 	if noSpace(out) {
 		return &proto.Error{Code: proto.CodeUnavailable, Message: api.DiskFullMessage, Detail: strings.Join(lines, "\n")}
+	}
+	if strings.Contains(out, "Read-only file system") {
+		return &proto.Error{Code: proto.CodeUnavailable, Message: api.ReadOnlyMessage, Detail: strings.Join(lines, "\n")}
 	}
 	// On Windows another program had the index open past what git and
 	// gitx waited for.

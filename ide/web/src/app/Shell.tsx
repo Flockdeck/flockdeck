@@ -23,6 +23,7 @@ import { DebugKeys } from "../debug/keys.tsx";
 import { DockArea, DropTargets, Floats, PaneLayer } from "../dock/Panes.tsx";
 import { inDesktopWindow } from "../devices/model.ts";
 import { Offline } from "../devices/Offline.tsx";
+import { DiskFull } from "./DiskFull.tsx";
 import { StateNotices } from "./StateNotices.tsx";
 import { Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { RemoteChip } from "../devices/RemoteChip.tsx";
@@ -200,6 +201,7 @@ function DeskWindow() {
       <Sealed />
       <ViewOnly />
       <Offline />
+      <DiskFull />
       <StateNotices />
       <div class="middle">
         <Stripe side="left" />

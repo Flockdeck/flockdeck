@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"errors"
+	"io/fs"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -26,6 +27,23 @@ func TestAFullDiskInGitIsSaidPlainly(t *testing.T) {
 	var pe *proto.Error
 	if errors.As(gitFailed(errors.New("fatal: bad revision 'x'")), &pe); pe.Code != proto.CodeGit {
 		t.Errorf("another failure: code %s, want git", pe.Code)
+	}
+}
+
+// TestAShelfOnAFullDiskIsSaidPlainly covers a write of the host's own, a
+// shelf or a stash's record: the system's error went through as git's
+// failure, in words ("no space left on device") the check for git's own
+// missed.
+func TestAShelfOnAFullDiskIsSaidPlainly(t *testing.T) {
+	for in, want := range map[error]string{
+		&fs.PathError{Op: "write", Path: "shelf.json", Err: api.ErrDiskFull}:           api.DiskFullMessage,
+		&fs.PathError{Op: "open", Path: "shelf.json", Err: api.ErrReadOnly}:            api.ReadOnlyMessage,
+		errors.New("fatal: unable to create '.git/index.lock': Read-only file system"): api.ReadOnlyMessage,
+	} {
+		var pe *proto.Error
+		if !errors.As(gitFailed(in), &pe) || pe.Code != proto.CodeUnavailable || pe.Message != want {
+			t.Errorf("%v: got %+v, want %q", in, pe, want)
+		}
 	}
 }
 

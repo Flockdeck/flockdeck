@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/expiry"
 	"github.com/jmwri/flockdeck/internal/guard"
@@ -123,6 +124,9 @@ type Options struct {
 	// limit, for the next prune (see package expiry). Empty keeps them for
 	// as long as the Book is open.
 	Seen string
+	// Disk is told of versions the disk refused, which are then not logged
+	// each, and of the next one kept. It may be nil.
+	Disk *diskroom.Watch
 }
 
 // Book is the local history of every checkout.
@@ -165,9 +169,9 @@ var ErrChanged = errors.New("the file changed since that version")
 var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
 
 // failed logs err, from doing what, when there is one: history goes on
-// without what it could not keep.
+// without what it could not keep. A full disk is said once for all of them.
 func (b *Book) failed(what string, err error) {
-	if err != nil && b.o.Log != nil {
+	if err != nil && !b.o.Disk.Refused("local history", err) && b.o.Log != nil {
 		b.o.Log.Printf("history: %s: %v", what, err)
 	}
 }
@@ -425,6 +429,7 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 	if err := b.o.Store.Add(e, data); err != nil {
 		return "", err
 	}
+	b.o.Disk.Wrote()
 	b.next++
 	b.entries = append(b.entries, e)
 	if b.added++; b.added >= pruneEvery {

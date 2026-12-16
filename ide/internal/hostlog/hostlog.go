@@ -28,6 +28,9 @@ const (
 // rename moves a file; a test makes it fail.
 var rename = os.Rename
 
+// write writes to the file; a test makes it stop part way, as a full disk does.
+var write = (*os.File).Write
+
 // Log writes the rotating file. A write never fails the caller: a log that
 // cannot be written must not stop the host.
 type Log struct {
@@ -41,6 +44,9 @@ type Log struct {
 	closed bool
 	// retryAt is when a rotation is tried again after one that failed.
 	retryAt time.Time
+	// cut says the last write stopped part way through its line, so the
+	// next starts on a line of its own instead of finishing that one.
+	cut bool
 }
 
 // Open returns the log kept under dir.
@@ -84,9 +90,29 @@ func (l *Log) Write(p []byte) (int, error) {
 		_ = l.open()
 	}
 	if l.f != nil {
-		n, _ := l.f.Write(b)
+		if l.cut {
+			b = append([]byte("\n"), b...)
+		}
+		n, err := write(l.f, b)
 		l.size += int64(n)
+		l.cut = err != nil && (n > 0 || l.cut)
 	}
+	return len(p), nil
+}
+
+// Beside is a writer to the log and to w, in that order, that w failing does
+// not stop: with io.MultiWriter a stderr that refused a line, a file on the
+// same full disk say, kept that line from the log file too.
+func (l *Log) Beside(w io.Writer) io.Writer { return beside{l, w} }
+
+type beside struct {
+	log *Log
+	w   io.Writer
+}
+
+func (b beside) Write(p []byte) (int, error) {
+	_, _ = b.log.Write(p)
+	_, _ = b.w.Write(p)
 	return len(p), nil
 }
 
