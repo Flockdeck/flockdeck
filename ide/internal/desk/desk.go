@@ -132,7 +132,7 @@ func Open(ctx context.Context, dir string, start func() error) (string, error) {
 		if found == Unproven {
 			return "", ErrUnproven
 		}
-		return "", fmt.Errorf("could not start the Flockdeck host: %w", err)
+		return "", fmt.Errorf("could not start Flockdeck: %w", err)
 	}
 	for {
 		if url, found = Probe(dir); found == ThisHost {
@@ -143,7 +143,7 @@ func Open(ctx context.Context, dir string, start func() error) (string, error) {
 			if found == Unproven {
 				return "", ErrUnproven
 			}
-			return "", errors.New("the Flockdeck host did not start; run \"flockdeck serve\" in a terminal to see why")
+			return "", errors.New("Flockdeck did not start; run \"flockdeck serve\" in a terminal to see why")
 		case <-time.After(probeEvery):
 		}
 	}

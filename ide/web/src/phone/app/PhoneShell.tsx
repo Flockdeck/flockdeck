@@ -34,7 +34,7 @@ import { PhoneNav } from "./navContext.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
-import { baseOf } from "../../files/ops.ts";
+import { baseOf } from "../../files/paths.ts";
 import { onPushTap, tapIsFor } from "./pushTap.ts";
 import { tapTarget, type TapTarget } from "./tapTarget.ts";
 import { roster } from "../sessions/groups.ts";
@@ -308,7 +308,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     );
   } else if (screen?.kind === "team")
     body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} onStartTeam={(startRole) => nav.set({ tab: "start", screen: undefined, startMode: "new", startRole })} />;
-  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} />;
+  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} onReview={() => nav.set({ tab: "review", screen: undefined, reviewFile: undefined })} />;
   else if (screen?.kind === "conversation" && !app.watchOnly)
     body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;

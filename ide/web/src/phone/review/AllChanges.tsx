@@ -10,7 +10,7 @@ import { useApp } from "../../app/ctx.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { errorText } from "../../app/errors.ts";
 import { visible } from "../../app/text.ts";
-import { baseOf } from "../../files/ops.ts";
+import { baseOf } from "../../files/paths.ts";
 import { diffLines } from "./diffLines.ts";
 import { DiffNav } from "./DiffNav.tsx";
 import { allActions, checkChange, commitAllBlocked, groupLine, useAllChanges } from "../../repos/AllChanges.tsx";

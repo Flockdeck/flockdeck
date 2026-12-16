@@ -14,7 +14,7 @@ import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
-import { eachAtOnce } from "../../app/reads.ts";
+import { eachAtOnce } from "../../app/viewreads.ts";
 import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
@@ -26,7 +26,7 @@ import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
 import { checkCounts } from "../../review/model.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
-import { baseOf, dirOf } from "../../files/ops.ts";
+import { baseOf, dirOf } from "../../files/paths.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
@@ -47,6 +47,12 @@ import { PhoneAllChanges } from "./AllChanges.tsx";
 import { folderKey } from "../../repos/repos.ts";
 
 /** show: a changed file whose diff is open to start with. */
+/** What a conflicted file says on the phone: what the conflict is, and where it is resolved. */
+export const conflictRowText = (watchOnly: boolean): string =>
+  watchOnly
+    ? "Both sides changed this file, so it has a conflict. An Owner device can resolve it, or you can at the machine."
+    : "Both sides changed this file, so it has a conflict. Resolve conflict keeps a side for each block; to edit by hand, open it on a larger screen."
+
 export function Review(p: { onOpen: (path: string) => void; show?: string | undefined }) {
   const app = useApp();
   const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo", "changesRepo", "checkout");
@@ -377,6 +383,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
             />
             {open && (
               <>
+                {c.conflict && <p class="muted">{conflictRowText(app.watchOnly)}</p>}
                 {fileLines && fileLines.length > foldFrom && !unfolded.has(c.path) ? (
                   <div class="review-cut">
                     <span class="muted">A large file: {fileLines.length.toLocaleString("en")} lines.</span>
@@ -395,7 +402,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
                         {l.at && <LineComments at={l.at} />}
                       </Fragment>
                     ))}
-                    {fileLines?.length === 0 && "No differences to show."}
+                    {fileLines?.length === 0 && !c.conflict && "No differences to show."}
                     {diff?.truncated && "\nDiff truncated."}
                   </pre>
                 )}

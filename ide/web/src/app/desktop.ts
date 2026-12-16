@@ -2,7 +2,7 @@
 // commands it sends back. In a browser tab there is no desktop app, and none
 // of this runs.
 import { desktopMessages, desktopPost, type Post } from "./desktopPost.ts";
-import { bindingOf, shortcutList, type Bindings, type Shortcut } from "../settings/model.ts";
+import { bindingOf, shortcutList, type Bindings, type Shortcut } from "../settings/keys.ts";
 
 export { desktopMessages, desktopPost, type Post };
 

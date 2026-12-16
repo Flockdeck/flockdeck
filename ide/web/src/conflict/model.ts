@@ -66,6 +66,58 @@ export const sideName = (h: Hunk | undefined, side: "ours" | "theirs"): string =
 
 export type Kept = "ours" | "base" | "theirs" | "both";
 
+/**
+ * The two sides of a conflict as the window names them, each to be read in a
+ * sentence ("Take main"): a branch or commit where it is known, not git's
+ * "ours" and "theirs". note says what the sides are when that is not plain.
+ */
+export interface Sides {
+  ours: string;
+  theirs: string;
+  note?: string;
+}
+
+/** A side's name as the title of its column: a phrase starts with a capital, a branch is left as it is. */
+export const sideTitle = (name: string): string => (/^(the|your|their|commit|yours|theirs)\b/.test(name) ? name[0]!.toUpperCase() + name.slice(1) : name);
+
+/** What is under way in the folder, as its status says it. */
+export interface UnderWay {
+  branch: string;
+  mergeMessage?: string | undefined;
+  operation?: string | undefined;
+  progress?: { commit?: string | undefined } | undefined;
+}
+
+/**
+ * The sides of a git conflict, from what is under way. In a merge, yours is
+ * the branch checked out and theirs the one merged in, from git's message or
+ * else the marker. A shelf or stash put back is named from git's labels. In a rebase git turns them round: "ours" is the new base
+ * being built on and "theirs" your commit being replayed, which note says.
+ */
+export function sidesOf(w: UnderWay, h: Hunk | undefined): Sides {
+  const marked = (name: string | undefined) => (name && name !== "HEAD" ? visible(name) : undefined);
+  const commit = w.progress?.commit?.slice(0, 8);
+  if (w.operation === "rebase")
+    return {
+      ours: "the new base",
+      theirs: commit ? `your commit ${commit}` : "your commit",
+      note: "A rebase replays your commits one at a time onto the new base: one side is the new base, the other the commit being replayed.",
+    };
+  // With nothing under way, git's labels say what was put back: a shelf, which git applies three ways, or a stash.
+  if (!w.operation && !w.mergeMessage) {
+    if (h?.oursName === "ours" && h.theirsName === "theirs") return { ours: "your files", theirs: "the shelf" };
+    if (h?.oursName === "Updated upstream" && h.theirsName === "Stashed changes") return { ours: "your files", theirs: "the stash" };
+  }
+  const ours = w.branch ? visible(w.branch) : (marked(h?.oursName) ?? "your side");
+  if (w.operation === "cherry-pick") return { ours, theirs: commit ? `commit ${commit}` : "the picked commit" };
+  if (w.operation === "revert") return { ours, theirs: commit ? `the revert of ${commit}` : "the revert" };
+  // "Merge branch 'side'", or for a pull "Merge branch 'main' of origin" or "... of <url>".
+  const m = w.mergeMessage?.match(/^Merge (?:remote-tracking )?branch '([^']+)'(?: of (\S+))?/);
+  const from = m?.[2] && (/^[\w.-]+$/.test(m[2]) ? `${m[2]}/${m[1]}` : `${m[1]} from ${m[2]}`);
+  const theirs = m ? visible(from || m[1]!) : (marked(h?.theirsName) ?? "their side");
+  return { ours, theirs };
+}
+
 export function keep(text: string, h: Hunk, side: Kept): string {
   if (h.ambiguous || (side === "base" && h.base === undefined)) return text;
   const kept = side === "ours" ? h.ours : side === "theirs" ? h.theirs : side === "base" ? h.base! : h.ours + h.theirs;

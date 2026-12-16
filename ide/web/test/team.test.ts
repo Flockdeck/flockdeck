@@ -296,7 +296,7 @@ test("Send to the manager now queues the prompt that hands it its helpers' answe
   await until(() => !!send());
   await settled(() => send()!.click());
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: lead, text: readAnswersPrompt });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: lead, text: readAnswersPrompt, was: "" });
   // Queued, the next prompt brings the answers already.
   await until(() => send()?.getAttribute("aria-disabled") === "true");
   assert.equal(send()!.title, "Lead has a prompt queued, and gets the answers with it");
@@ -354,7 +354,7 @@ test("a helper is written to from Team without opening its session, and an ended
   await settled(() => box.dispatchEvent(new Event("input", { bubbles: true })));
   await settled(() => button(view.root, "Send").click());
   await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client." });
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.queue")!.params, { id: api.id, text: "Use the v2 client.", was: "" });
   assert.equal(app.activeTab(), undefined, "no session was opened");
   await pick("gone");
   assert.ok(view.root.querySelector(".team-message") === null);
@@ -493,6 +493,9 @@ test("the limits are the host's, and the computer's is said only when it is the 
   const helpers8 = [...["a", "b", "c"].map((id) => helper(id, "lead")), ...others.map((o) => helper(o.id, "far"))];
   const lead = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 })[0]!;
   assert.match(nodeLine(lead, "manager"), /, 8 of 8 helpers on this machine, the most at once: another starts when one is ended$/);
+  // Its helpers start none of their own, so they are not told it: one line in a team, not one a helper.
+  const lines = tree(all, helpers8, "p", { perSession: 4, onComputer: 8 }).map((n) => nodeLine(n, "worker"));
+  assert.equal(lines.filter((l) => /on this machine/.test(l)).length, 1, lines.join("\n"));
   // At its own limit too, its own is said: that one names what to end.
   assert.match(nodeLine(tree(all, helpers8, "p", { perSession: 3, onComputer: 8 })[0]!, "manager"), /3 of 3 helpers running/);
   // One fewer on the computer, nothing.
@@ -568,4 +571,13 @@ test("the fake host starts with the machine's own roles, so walks and demos matc
   const machine = [...go.matchAll(/\{ID: "([^"]+)", Name: "([^"]+)",( MaySpawn: true,)? Briefing: "([^"]+)"\}/g)].map((m) => ({ id: m[1], name: m[2], maySpawn: !!m[3], briefing: m[4] }));
   assert.equal(machine.length, 3);
   assert.deepEqual(new FakeHost().roles, machine);
+});
+
+test("the fake host, as the host, runs no more helpers than its machine's limit", () => {
+  const host = new FakeHost();
+  const nine = Array.from({ length: 9 }, (_, i) => helper(`h${i}`, "lead"));
+  assert.throws(() => (host.team = { helpers: nine, pending: [] }), /runs at most 8 helpers, as the host does, not 9/);
+  host.team = { helpers: [...nine.slice(0, 8), helper("h8", "lead", { state: "exited" })], pending: [] };
+  host.team = { helpers: nine, pending: [], onComputer: 12 };
+  assert.equal(host.team.helpers.length, 9);
 });

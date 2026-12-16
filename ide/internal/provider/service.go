@@ -14,8 +14,9 @@ import (
 
 // Runtime makes a provider's server ready for the sessions that run on it.
 type Runtime interface {
-	// Prepare makes the provider's server ready and returns the base URL claude should use.
-	Prepare(ctx context.Context, p Provider) (baseURL string, err error)
+	// Prepare makes the provider's server ready for model, or for p's own
+	// when it is "", and returns the base URL claude should use.
+	Prepare(ctx context.Context, p Provider, model string) (baseURL string, err error)
 	// Release tells the runtime one session on p has ended.
 	Release(p Provider)
 }
@@ -226,14 +227,15 @@ func (s *Service) save(list []Provider) error {
 	return nil
 }
 
-// Prepare makes p's server ready for one more session and returns the base
-// URL claude is to use. The built-in provider needs nothing.
-func (s *Service) Prepare(ctx context.Context, p Provider) (string, error) {
+// Prepare makes p's server ready for one more session on model, or on p's
+// own when it is "", and returns the base URL claude is to use. The built-in
+// provider needs nothing.
+func (s *Service) Prepare(ctx context.Context, p Provider, model string) (string, error) {
 	r := s.runtimes[p.Kind]
 	if r == nil {
 		return "", nil
 	}
-	return r.Prepare(ctx, p)
+	return r.Prepare(ctx, p, model)
 }
 
 // Release says one session on p has ended.
@@ -249,7 +251,7 @@ func (s *Service) Test(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.Prepare(ctx, p); err != nil {
+	if _, err := s.Prepare(ctx, p, ""); err != nil {
 		return err
 	}
 	s.Release(p)
@@ -316,7 +318,7 @@ func (s *Service) Models(ctx context.Context, id string) ([]string, error) {
 // whether it answers.
 type reachable struct{ probe Probe }
 
-func (r reachable) Prepare(ctx context.Context, p Provider) (string, error) {
+func (r reachable) Prepare(ctx context.Context, p Provider, _ string) (string, error) {
 	if err := r.probe.Reach(ctx, p.ModelsAt(p.BaseURL), p.Token); err != nil {
 		return "", unreachable(p, err)
 	}

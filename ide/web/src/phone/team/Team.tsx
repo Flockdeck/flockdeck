@@ -13,7 +13,7 @@ import { indentOf, startedBy } from "./model.ts";
 import { useRoles, useTeam } from "../../team/state.ts";
 import { MessageBox, Results, noHelpersText } from "../../team/TeamTab.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
-import { end, endHelpers, whyNoEnd } from "../../sessions/actions.ts";
+import { end, endHelpers, endLabel } from "../../sessions/actions.ts";
 import { plural } from "../../app/text.ts";
 import { AnswerAll, AskRow } from "../../team/SpawnAsk.tsx";
 import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
@@ -104,8 +104,8 @@ export function Team(p: {
               {buttons(n)}
               {/* As the desk's session menu has it: the process stops, the conversation stays. */}
               {s && !app.watchOnly && (
-                <OwnerButton variant="danger" label={`End ${n.name}`} disabledReason={whyNoEnd(s)} onClick={() => end(app, s)}>
-                  End session...
+                <OwnerButton variant="danger" label={s.state === "exited" ? `Remove ${n.name} from the list` : `End ${n.name}`} onClick={() => end(app, s)}>
+                  {endLabel(s)}
                 </OwnerButton>
               )}
               {/* At its limit, the helpers whose places can be freed, in one. */}

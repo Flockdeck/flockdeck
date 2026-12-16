@@ -393,8 +393,14 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string, fastForwa
 // s.IntoCommit.
 func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
 	var res proto.MergeResult
-	if s.Commit != commit || s.IntoCommit != intoCommit {
+	switch {
+	case s.IntoCommit != intoCommit && mergedIn(ctx, into, commit, s.IntoCommit):
+		// Another device, or the terminal, merged it first.
+		return res, coded(proto.CodeConflict, "the branch is already merged into "+s.Into+", so nothing was merged again")
+	case s.Commit != commit:
 		return res, coded(proto.CodeConflict, "the branch has new commits; review it again")
+	case s.IntoCommit != intoCommit:
+		return res, coded(proto.CodeConflict, s.Into+" has new commits since the review; review it again")
 	}
 	if s.Blocked != "" {
 		return res, coded(proto.CodeConflict, s.Blocked)
@@ -407,6 +413,9 @@ func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, into
 		return res, err
 	}
 	if now != s.IntoCommit {
+		if mergedIn(ctx, into, commit, now) {
+			return res, coded(proto.CodeConflict, "the branch is already merged into "+s.Into+", so nothing was merged again")
+		}
 		return res, coded(proto.CodeConflict, s.Into+" has new commits since the review; review it again")
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
@@ -428,6 +437,12 @@ func MergeSummarised(ctx context.Context, s proto.MergeState, into, commit, into
 		return res, err
 	}
 	return res, nil
+}
+
+// mergedIn says commit is already in head, the commit into is on.
+func mergedIn(ctx context.Context, into, commit, head string) bool {
+	_, err := gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", commit, head)
+	return err == nil
 }
 
 // replacesUntracked is a file the merge of span adds that is in into's working

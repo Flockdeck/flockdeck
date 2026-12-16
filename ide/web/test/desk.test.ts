@@ -476,7 +476,8 @@ test("a lead's tab says what its helpers do, names one waiting for the person, a
 
 test("a remote window's tab is titled with its machine, and its Remote chip says that it leaves it", { timeout: 20000 }, async (t) => {
   const { Controller } = await import("../src/app/controller.ts");
-  const { RemoteContext, RemoteChip } = await import("../src/devices/Remote.tsx");
+  const { RemoteContext } = await import("../src/devices/Remote.tsx");
+  const { RemoteChip } = await import("../src/devices/RemoteChip.tsx");
   const host = new FakeHost();
   host.machine = "build-01";
   const p = host.addProject("orchard", "/o");

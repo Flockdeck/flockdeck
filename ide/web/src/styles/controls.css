@@ -192,6 +192,11 @@
 .list-row.is-selected:hover:enabled {
   background: var(--itemon);
 }
+/* Picked for an action on several: marked apart from the one open. */
+.list-row.is-picked {
+  background: var(--sel);
+  box-shadow: inset var(--s-2) 0 0 var(--bl);
+}
 .list-title {
   font-weight: var(--fw-strong);
 }

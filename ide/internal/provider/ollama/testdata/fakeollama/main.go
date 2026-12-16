@@ -35,6 +35,11 @@ type config struct {
 	PullTotal int64 `json:"pullTotal"`
 	// PullHold keeps a download at its first part until it is ended.
 	PullHold bool `json:"pullHold"`
+	// PullCrash ends the server at the download's first part.
+	PullCrash bool `json:"pullCrash"`
+	// PullCut ends the download at its first part, with no error and no
+	// success, as a server shutting down does.
+	PullCut bool `json:"pullCut"`
 }
 
 func main() {
@@ -176,6 +181,14 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprint(w, "{\"status\":\"pulling manifest\"}\n")
 		fmt.Fprintf(w, "{\"status\":\"pulling abc\",\"total\":%d,\"completed\":%d}\n", total, total*2/5)
+		if f.cfg.PullCrash {
+			w.(http.Flusher).Flush()
+			fmt.Fprintln(os.Stderr, "panic: runtime error: invalid memory address")
+			os.Exit(2)
+		}
+		if f.cfg.PullCut {
+			return
+		}
 		if f.cfg.PullHold {
 			w.(http.Flusher).Flush()
 			// Held without the lock, so that the server still answers.

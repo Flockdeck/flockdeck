@@ -1,7 +1,7 @@
 // The file tree as one list of rows, top to bottom, so that a long one can be
 // drawn a screenful at a time.
 import type { Entry } from "../../../proto/ts/proto.ts";
-import { join } from "./ops.ts";
+import { join } from "./paths.ts";
 import { visible } from "../app/text.ts";
 
 /** A folder's entries as read, or why it could not be. */

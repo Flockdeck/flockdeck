@@ -479,6 +479,35 @@ func TestAPromptNotYetTakenIsGivenAgainAfterARestart(t *testing.T) {
 	}
 }
 
+// A session the host stopped in the middle of a turn, as an update does, is
+// started again with a notice that the turn stopped part way, and one at
+// rest is not; the notice goes once the session is prompted.
+func TestASessionCutShortByARestartSaysSo(t *testing.T) {
+	f := newFixture(t)
+	busy := f.start(t, proto.SessionStartParams{Name: "busy"})
+	f.Apply(busy.ID, busy.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	rest := f.start(t, proto.SessionStartParams{Name: "rest"})
+	f.Apply(rest.ID, rest.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(rest.ID, rest.LaunchID, Event{Name: "Stop"})
+	f.conversations(t, [2]string{busy.ConversationID, `{"type":"user","message":{"content":"go"}}`},
+		[2]string{rest.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	f.Stop()
+
+	again, _ := f.reopen(t)
+	again.StartAgain(context.Background())
+	if got := sessionOf(t, again, busy.ID).Notice; got != cutNotice {
+		t.Errorf("the session cut short says %q", got)
+	}
+	if got := sessionOf(t, again, rest.ID).Notice; got != "" {
+		t.Errorf("the session at rest says %q", got)
+	}
+	s := sessionOf(t, again, busy.ID)
+	again.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+	if got := sessionOf(t, again, busy.ID).Notice; got != "" {
+		t.Errorf("after a prompt it says %q", got)
+	}
+}
+
 // A session held at a question before it starts, the folder trust question
 // say, does not hold up the next one: the user answers it in their own time.
 func TestStartAgainMovesOnFromASessionHeldAtAQuestion(t *testing.T) {
@@ -534,7 +563,8 @@ func TestASessionWhoseConversationIsGoneSaysItStartedFresh(t *testing.T) {
 		notice       string
 	}{
 		{"said and gone", true, false, false, fresh},
-		{"said and stored", true, true, true, ""},
+		// Its turn was under way as the host stopped.
+		{"said and stored", true, true, true, cutNotice},
 		{"nothing said", false, false, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

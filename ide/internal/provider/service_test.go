@@ -48,7 +48,7 @@ func openWith(t *testing.T, o provider.Options) *provider.Service {
 // been downloaded, and says it is not otherwise.
 type fakeOllama struct{ downloaded []string }
 
-func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider) (string, error) {
+func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider, _ string) (string, error) {
 	if len(f.downloaded) == 0 {
 		return "", &proto.Error{Code: proto.CodeUnavailable, Message: p.Model + " is not downloaded"}
 	}
@@ -212,7 +212,7 @@ func TestPrepareRefusesAServiceThatDoesNotAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, err := s.Prepare(context.Background(), p)
+	base, err := s.Prepare(context.Background(), p, "")
 	if err != nil || base != srv.URL || auth != "Bearer "+secret {
 		t.Fatalf("prepare: %q %v, sent %q", base, err, auth)
 	}
@@ -223,7 +223,7 @@ func TestPrepareRefusesAServiceThatDoesNotAnswer(t *testing.T) {
 		t.Fatalf("a refused token: %v", err)
 	}
 	srv.Close()
-	_, err = s.Prepare(context.Background(), p)
+	_, err = s.Prepare(context.Background(), p, "")
 	if !errors.As(err, &coded) || coded.Message != "Service is not reachable at "+srv.URL+". Check that its server is running." {
 		t.Fatalf("a server that is gone: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestOllamaGoesThroughTheRuntimeThatRunsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Prepare(context.Background(), local); err == nil {
+	if _, err := s.Prepare(context.Background(), local, ""); err == nil {
 		t.Fatal("prepared a model that is not downloaded")
 	}
 	if st, err := s.Status(local.ID); err != nil || st.ID != local.ID || st.State != proto.ProviderRefused {
@@ -247,7 +247,7 @@ func TestOllamaGoesThroughTheRuntimeThatRunsIt(t *testing.T) {
 	if err := s.Download(local.ID); err != nil || len(ollama.downloaded) != 1 || ollama.downloaded[0] != "qwen" {
 		t.Fatalf("download: %v %v", err, ollama.downloaded)
 	}
-	if base, err := s.Prepare(context.Background(), local); err != nil || base != "http://127.0.0.1:11435" {
+	if base, err := s.Prepare(context.Background(), local, ""); err != nil || base != "http://127.0.0.1:11435" {
 		t.Errorf("prepare after the download: %q %v", base, err)
 	}
 	if st, _ := s.Status(local.ID); st.State != proto.ProviderReady {
@@ -264,7 +264,7 @@ func TestOllamaGoesThroughTheRuntimeThatRunsIt(t *testing.T) {
 	if err := s.Download(svc.ID); err == nil {
 		t.Error("downloaded a service's model")
 	}
-	if base, err := s.Prepare(context.Background(), provider.Anthropic()); base != "" || err != nil {
+	if base, err := s.Prepare(context.Background(), provider.Anthropic(), ""); base != "" || err != nil {
 		t.Errorf("Anthropic: %q %v", base, err)
 	}
 }

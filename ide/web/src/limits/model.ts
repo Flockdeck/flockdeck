@@ -16,3 +16,6 @@ export function continueChoices(providers: readonly Provider[], projectProvider:
 
 /** The sessions that left Anthropic when it ran out, to offer the way back once it has reset. */
 export const movedOff = (sessions: readonly Session[]) => sessions.filter((s) => s.movedFrom === anthropicId && s.state !== "exited");
+
+/** Whether a move cuts nothing short: a move starts the session again, so one at work or asking would lose its turn. */
+export const betweenTurns = (s: Session) => s.state !== "working" && s.state !== "waiting";

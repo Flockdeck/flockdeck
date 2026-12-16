@@ -3,7 +3,7 @@
 // asks the relay for, in the system browser at this computer.
 import { Loading } from "../app/bits.tsx";
 import { useEffect, useState } from "preact/hooks";
-import { pollWhileShown } from "../app/reads.ts";
+import { pollWhileShown } from "../app/viewreads.ts";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Switch, ErrorText, Status } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";

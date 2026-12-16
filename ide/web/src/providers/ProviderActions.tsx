@@ -33,11 +33,14 @@ export function DownloadButton(p: { provider: Provider }) {
   const st = status.value;
   const downloading = st?.state === "downloading";
   const busy = pulling.busy || downloading;
+  // A download needs Ollama: the status line beside says where to get it.
+  const noOllama = st?.state === "refused" && st.code === "not_installed";
   return (
     <>
       <OwnerButton
         small
         variant={needsDownload(st) ? "primary" : undefined}
+        disabledReason={noOllama ? "Install Ollama from ollama.com first" : undefined}
         busyLabel={busy ? "Downloading..." : undefined}
         onClick={() => void pulling.run(() => app.transport.call("providers.pull", { id: p.provider.id }))}
         label={`Download ${p.provider.model} for ${p.provider.name}`}

@@ -3,7 +3,7 @@ import type { BranchList, CommitInfo, LineLogResult } from "../../../proto/ts/pr
 import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { isScratch } from "../scratch/model.ts";
 import { plural, visible } from "../app/text.ts";
 

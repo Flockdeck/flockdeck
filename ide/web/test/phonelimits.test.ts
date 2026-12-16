@@ -88,7 +88,8 @@ test("Continue on the phone moves the session, and with no provider the phone po
 });
 
 test("once the limit resets, the phone's list offers to move the sessions back to Anthropic", { timeout: 20000 }, async (t) => {
-  const { host, app, s } = await phone(t, { provider: "loc", state: "working", limit: undefined, movedFrom: "anthropic" });
+  // Between turns, since one at work is offered only once its turn ends.
+  const { host, app, s } = await phone(t, { provider: "loc", state: "idle", limit: undefined, movedFrom: "anthropic" });
   host.limits = { limited: true };
   const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());

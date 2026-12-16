@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,7 +28,7 @@ type adapter struct {
 
 func newAdapter(r *rig) *adapter {
 	a := &adapter{p: provider.Provider{ID: r.spec.ID, Name: "Local", Kind: proto.ProviderOllama, Model: r.spec.Model, Port: r.spec.Port}}
-	a.Providers = ForProviders(r.opts, func(st proto.ProviderStatus) {
+	a.Providers = ForProviders(r.opts, r.notes, func(st proto.ProviderStatus) {
 		a.mu.Lock()
 		a.changes = append(a.changes, st)
 		a.mu.Unlock()
@@ -70,13 +71,18 @@ func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
 	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
 	a := newAdapter(r)
 
-	_, err := a.Prepare(context.Background(), a.p)
+	_, err := a.Prepare(context.Background(), a.p, "")
 	var refused *provider.Refusal
 	if !errors.As(err, &refused) || refused.Why != model+" is not downloaded" || refused.Fix != "Download it on the Providers page in Settings" {
 		t.Fatalf("Prepare = %v", err)
 	}
 	if st := a.Status(a.p); st.ID != a.p.ID || st.State != proto.ProviderRefused || st.Code != proto.ProviderModelMissing {
 		t.Errorf("status = %+v, want refused", st)
+	}
+	// A model the session named, which the button would not download, is
+	// pointed at Ollama itself.
+	if _, err := a.Prepare(context.Background(), a.p, "qwen-big"); !errors.As(err, &refused) || refused.Why != "qwen-big is not downloaded" || !strings.Contains(refused.Fix, "ollama pull qwen-big") {
+		t.Fatalf("Prepare of the session's model = %v", err)
 	}
 
 	if err := a.Download(a.p); err != nil {
@@ -96,13 +102,64 @@ func TestTheDownloadButtonMakesAMissingModelReady(t *testing.T) {
 		t.Errorf("no downloading status with its progress: %+v", a.changes)
 	}
 
-	if _, err := a.Prepare(context.Background(), a.p); err != nil {
+	if _, err := a.Prepare(context.Background(), a.p, ""); err != nil {
 		t.Fatalf("Prepare after the download: %v", err)
 	}
 	if st := a.Status(a.p); st.State != proto.ProviderReady || st.VRAM != 18*gb {
 		t.Errorf("status = %+v, want ready with its VRAM", st)
 	}
 	a.Release(a.p)
+}
+
+// stoppedDuring is the notes folder of a host stopped during a download.
+func stoppedDuring(t *testing.T) string {
+	t.Helper()
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil; c.PullHold = true })
+	a := newAdapter(r)
+	if err := a.Download(a.p); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); a.Status(a.p).State != proto.ProviderDownloading; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the download did not start")
+		}
+	}
+	done := a.downloadDone(a.p.ID)
+	a.Close()
+	<-done
+	return r.notes
+}
+
+// A download the host stopped during, as an update stops it, is gone on
+// with by the next host until it ends; one whose provider has another model
+// by then is not.
+func TestADownloadAHostStoppedDuringGoesOn(t *testing.T) {
+	notes := stoppedDuring(t)
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil })
+	r.notes = notes
+	a := newAdapter(r)
+	a.Resume(func(string) (provider.Provider, error) { return a.p, nil })
+	a.downloaded(t)
+	if st := a.Status(a.p); st.State != proto.ProviderStopped {
+		t.Errorf("after going on with it: %+v", st)
+	}
+	if left, _ := filepath.Glob(filepath.Join(notes, "*")); len(left) != 0 {
+		t.Errorf("notes left once it finished: %v", left)
+	}
+
+	notes = stoppedDuring(t)
+	r = newRig(t, func(c *fakeConfig) { c.Models = nil })
+	r.notes = notes
+	b := newAdapter(r)
+	changed := b.p
+	changed.Model = "other:test"
+	b.Resume(func(string) (provider.Provider, error) { return changed, nil })
+	if b.downloadDone(b.p.ID) != nil {
+		t.Error("a download of a model the provider no longer has went on")
+	}
+	if left, _ := filepath.Glob(filepath.Join(notes, "*")); len(left) != 0 {
+		t.Errorf("notes left: %v", left)
+	}
 }
 
 func TestASecondDownloadWaitsForTheFirst(t *testing.T) {
@@ -128,7 +185,7 @@ func TestOllamaNotInstalledSaysSo(t *testing.T) {
 	r := newRig(t, nil)
 	r.opts.Program = func() (string, error) { return "", ErrNotInstalled }
 	a := newAdapter(r)
-	_, err := a.Prepare(context.Background(), a.p)
+	_, err := a.Prepare(context.Background(), a.p, "")
 	if err == nil || !strings.Contains(err.Error(), "Ollama is not installed on this machine. Get it from ollama.com") {
 		t.Errorf("Prepare = %v", err)
 	}
@@ -139,7 +196,7 @@ func TestOllamaNotInstalledSaysSo(t *testing.T) {
 func TestARefusalOfGosOwnIsSaidPlainly(t *testing.T) {
 	err := &url.Error{Op: "Get", URL: "http://127.0.0.1:11434/api/tags", Err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}}
 	var pe *proto.Error
-	if !errors.As(refusal(provider.Provider{Model: "qwen"}, err), &pe) {
+	if !errors.As(refusal(provider.Provider{Model: "qwen"}, "qwen", err), &pe) {
 		t.Fatal("not a coded error")
 	}
 	got := pe.Message

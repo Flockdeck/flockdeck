@@ -5,6 +5,7 @@
 import type { Repo } from "../../../proto/ts/proto.ts";
 import { visible } from "../app/text.ts";
 import { isScratch } from "../scratch/model.ts";
+import { within } from "../files/paths.ts";
 
 /** A folder spelled one way: forward slashes, no slash at the end, in one case, as Windows compares them. */
 export const folderKey = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
@@ -26,7 +27,7 @@ export function repoFolder(root: string, repo: string): string {
 export function repoOfPath(repos: readonly Repo[], path: string): Repo | undefined {
   let best: Repo | undefined;
   for (const r of repos) {
-    if (r.path && (path === r.path || path.startsWith(r.path + "/")) && r.path.length > (best?.path.length ?? -1)) best = r;
+    if (r.path && within(path, r.path) && r.path.length > (best?.path.length ?? -1)) best = r;
   }
   return best;
 }

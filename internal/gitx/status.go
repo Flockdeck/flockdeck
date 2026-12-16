@@ -3,6 +3,9 @@ package gitx
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -40,6 +43,9 @@ type Status struct {
 	// or git failed or did not answer in time. Everything else is empty, so it
 	// is not a checkout with nothing changed.
 	Unreadable bool
+	// Key changes whenever what a snapshot of the checkout would hold may
+	// have: see StatusKeyed. Only StatusKeyed sets it, and "" is no key.
+	Key string
 }
 
 // HasChanges reports whether anything is uncommitted.
@@ -51,13 +57,26 @@ func (s Status) HasChanges() bool { return s.Dirty > 0 || s.Untracked > 0 }
 // counts alongside the file entries, which avoids the several invocations the
 // same information would otherwise take.
 func StatusOf(dir string) Status {
-	st, err := status(dir, commandTimeout)
+	st, err := status(dir, commandTimeout, false)
 	st.Unreadable = err != nil
 	return st
 }
 
-// status reads dir's state, giving up after timeout.
-func status(dir string, timeout time.Duration) (Status, error) {
+// StatusKeyed is StatusOf with Key set, for dir at the top of its checkout.
+// The key is a hash of what git status said, which holds the commit HEAD is
+// on and each changed file's index entry, with the size and time of change
+// of each file it names, and of the index file. So an edit, an edit again
+// to a file already changed, staging, a checkout, a commit and a git command
+// run anywhere else each change it. A checkout with more than
+// MaxSnapshotFiles changes, or a name the key cannot follow, has none.
+func StatusKeyed(dir string) Status {
+	st, err := status(dir, commandTimeout, true)
+	st.Unreadable = err != nil
+	return st
+}
+
+// status reads dir's state, giving up after timeout, with its Key if keyed.
+func status(dir string, timeout time.Duration, keyed bool) (Status, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var st Status
@@ -143,7 +162,67 @@ func status(dir string, timeout time.Duration) (Status, error) {
 	if st.Detached && st.Branch == "" {
 		st.Branch, st.Operation = operationBranch(ctx, dir)
 	}
+	if keyed && st.Dirty+st.Untracked <= MaxSnapshotFiles {
+		st.Key = statusKey(dir, out)
+	}
 	return st, nil
+}
+
+// statusKey is Status.Key for dir, from what git status --porcelain=v2 said.
+func statusKey(dir, out string) string {
+	h := sha256.New()
+	h.Write([]byte(out))
+	stamp := func(path string) {
+		fi, err := os.Lstat(path)
+		if err != nil {
+			fmt.Fprintf(h, "\x00%s gone", path)
+			return
+		}
+		fmt.Fprintf(h, "\x00%s %d %d", path, fi.Size(), fi.ModTime().UnixNano())
+	}
+	gitDir, linked := GitDirFile(dir)
+	if !linked {
+		gitDir = filepath.Join(dir, ".git")
+	}
+	stamp(filepath.Join(gitDir, "index"))
+	for _, line := range strings.Split(out, "\n") {
+		names, ok := statusNames(strings.TrimRight(line, "\r"))
+		if !ok {
+			return ""
+		}
+		for _, name := range names {
+			stamp(filepath.Join(dir, filepath.FromSlash(name)))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// statusNames is the file names a line of git status --porcelain=v2 gives,
+// and false for a name it cannot read.
+func statusNames(line string) ([]string, bool) {
+	fields := map[string]int{"1": 9, "2": 10, "u": 11, "?": 2}
+	kind, _, _ := strings.Cut(line, " ")
+	n, ok := fields[kind]
+	if !ok {
+		return nil, true // a header, or nothing
+	}
+	parts := strings.SplitN(line, " ", n)
+	if len(parts) != n {
+		return nil, false
+	}
+	var names []string
+	for _, name := range strings.Split(parts[n-1], "\t") {
+		// A name git quoted, for a character it would not print as it is.
+		if strings.HasPrefix(name, `"`) {
+			unquoted, err := strconv.Unquote(name)
+			if err != nil {
+				return nil, false
+			}
+			name = unquoted
+		}
+		names = append(names, name)
+	}
+	return names, true
 }
 
 // operationBranch names the branch a rebase or a bisect in progress will return

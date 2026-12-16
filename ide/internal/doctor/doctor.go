@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/guard"
 )
@@ -150,8 +151,12 @@ func Checks(s Sources) []Check {
 // Examine runs the standard checks for the report.
 func Examine(ctx context.Context, version string, s Sources) proto.DoctorReport {
 	lines := Run(ctx, Checks(s))
-	if home := homePattern(s.Home); home != nil {
-		for i := range lines {
+	// A detail is often an error a program gave, which may name a remote
+	// with its credentials, and the report is sent to support.
+	home := homePattern(s.Home)
+	for i := range lines {
+		lines[i].Detail, lines[i].Fix = redact.Text(lines[i].Detail), redact.Text(lines[i].Fix)
+		if home != nil {
 			lines[i].Detail = home.ReplaceAllString(lines[i].Detail, "~$1")
 			lines[i].Fix = home.ReplaceAllString(lines[i].Fix, "~$1")
 		}

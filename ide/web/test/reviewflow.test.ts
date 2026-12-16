@@ -2,7 +2,7 @@
 // away, a long diff painted only where it is seen, the keyboard from change to
 // change, whitespace hidden, the merge card's conflicts, discarding a
 // session's work, and merging a worktree set at once.
-import { button, mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window, isOff } from "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -417,9 +417,26 @@ test("after a merge that conflicts, the card lists each conflicting file with Op
   app.store.set({ layout: { ...app.state.layout } });
   await settled(() => view.root.querySelector<HTMLButtonElement>('.merge-conflicts button[aria-label="Open src/b.ts"]')!.click());
   assert.ok(JSON.stringify(app.state.layout).includes('"path":"src/b.ts"'), "the conflict opens");
+
+  // Each file resolved leaves the list; with none left, the card commits the merge.
+  const resolve = async (path: string) => {
+    await app.transport.call("vcs.resolve", { projectId: app.state.projectId!, checkout: "", path });
+    await settled(() => app.refreshStatus());
+  };
+  await resolve("a.txt");
+  await until(() => [...view.root.querySelectorAll(".merge-conflicts li")].length === 1);
+  assert.deepEqual([...view.root.querySelectorAll(".merge-conflicts li")].map((li) => li.textContent), ["src/b.tsOpen"]);
+  assert.equal(has(view.root, "Commit merge"), false, "not while a file is in conflict");
+  await resolve("src/b.ts");
+  await until(() => view.root.textContent!.includes("No conflicts are left: commit the merge to finish it."));
+  assert.ok(view.root.querySelector(".merge-conflicts") === null);
+  await settled(() => button(view.root, "Commit merge").click());
+  await until(() => view.root.textContent!.includes("The merge is committed."));
+  assert.equal(host.merging, undefined);
+  assert.equal(has(view.root, "Abort merge..."), false);
 });
 
-test("a merge left in conflict offers its way out and the session that can redo it, on the card itself", { timeout: 20000 }, async (t) => {
+test("a merge left in conflict offers its way out, and once aborted the session that can redo it, on the card itself", { timeout: 20000 }, async (t) => {
   const { host, app, p } = await project(t);
   host.merge = { ...host.merge, branch: "done" };
   host.stopOn = ["a.txt", "src/b.ts"];
@@ -431,15 +448,18 @@ test("a merge left in conflict offers its way out and the session that can redo 
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   await until(() => !!view.root.querySelector(".merge-conflicts"));
-  await settled(() => button(view.root, "Ask fix login to resolve them").click());
-  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
-  assert.match((host.calls.find((c) => c.method === "sessions.queue")!.params as { text: string }).text, /conflict in a\.txt, src\/b\.ts\./);
+  // Its worktree is no place to resolve a merge stopped in the project folder.
+  assert.equal(has(view.root, "Ask fix login to resolve them"), false);
+  assert.ok(isOff(button(view.root, "Merge...")), "a second merge is refused, as the host refuses it");
   await settled(() => button(view.root, "Abort merge...").click());
   await settled(() => button(view.root, "Abort merge").click());
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));
   assert.deepEqual(host.calls.find((c) => c.method === "vcs.abort")!.params, { projectId: p.id, checkout: "" });
   await until(() => view.root.textContent!.includes("The merge was aborted."));
   assert.ok(view.root.querySelector(".merge-conflicts") === null, "nothing is left in conflict");
+  await settled(() => button(view.root, "Ask fix login to resolve them").click());
+  await until(() => host.calls.some((c) => c.method === "sessions.queue"));
+  assert.match((host.calls.find((c) => c.method === "sessions.queue")!.params as { text: string }).text, /conflict in a\.txt, src\/b\.ts\./);
 });
 
 test("the review diff can hide whitespace changes: the host leaves them out, undo goes, and the choice is kept", { timeout: 20000 }, async (t) => {

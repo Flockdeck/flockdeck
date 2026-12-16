@@ -6,12 +6,13 @@ import { useMenu, type MenuItem } from "./bits.tsx";
 import { fileItems } from "../files/fileMenu.ts";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppPick } from "./ctx.ts";
-import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel } from "../settings/keys.ts";
 import { externalName, groupsAllowed, tabId, type Tab } from "./layout.ts";
 import { isPinned, moveToGroup, tabsToClose } from "./tabMoves.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { baseOf, dirOf } from "../files/ops.ts";
+import { baseOf, dirOf } from "../files/paths.ts";
 import { sessionMenu } from "../sessions/actions.ts";
+import { mayBeStuck } from "../sessions/order.ts";
 import { reviewTitle } from "../review/title.ts";
 import { gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
@@ -26,7 +27,8 @@ function useTabTitle(tab: Tab): TabTitle {
   return tabTitle(app, tab);
 }
 
-type TabTitle = { title: string; waiting?: boolean; conflict?: boolean; unsaved?: boolean };
+/** mark is a session's state when it is news: waiting, may be stuck, or exited. */
+type TabTitle = { title: string; waiting?: boolean; mark?: string; conflict?: boolean; unsaved?: boolean };
 
 /** A tab's title, and the marks beside it. */
 export function tabTitle(app: Controller, tab: Tab): TabTitle {
@@ -71,7 +73,9 @@ export function tabTitle(app: Controller, tab: Tab): TabTitle {
       return { title: (tab.path ? visible(baseOf(tab.path)) : "Project") + " history" };
     case "session": {
       const s = app.state.sessions?.find((x) => x.id === tab.sessionId);
-      return { title: s?.name ?? "Session", waiting: s?.state === "waiting" };
+      // Waiting, and maybe stuck, want you: the tab's edge says so. An exited session is only said.
+      const mark = !s ? undefined : s.state === "waiting" ? "waiting" : mayBeStuck(s) ? "may be stuck" : s.state === "exited" ? "exited" : undefined;
+      return { title: s?.name ?? "Session", waiting: mark === "waiting" || mark === "may be stuck", mark };
     }
     case "sessionInfo":
       return { title: "Session info" };
@@ -221,6 +225,7 @@ export function GroupTab(p: { tab: Tab; group: number; index: number; selected: 
         selected={p.selected}
         focusedGroup={p.focused}
         waiting={t.waiting}
+        mark={t.mark}
         unsaved={t.unsaved}
         conflict={t.conflict}
         id={tabDomId(p.group, p.index)}
@@ -240,7 +245,7 @@ export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolea
   const t = useTabTitle(tab);
   return (
     <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
-      <TabControl title={t.title} pinned={isPinned(app.state.layout, tabId(tab))} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      <TabControl title={t.title} pinned={isPinned(app.state.layout, tabId(tab))} {...fileTabNames(tab, strip)} selected={selected} focusedGroup waiting={t.waiting} mark={t.mark} onClose={() => app.close(tabId(tab))} />
       {menu.node}
     </div>
   );

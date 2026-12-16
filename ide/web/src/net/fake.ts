@@ -189,7 +189,20 @@ export class FakeHost {
   /** What vcs.mergePreview and vcs.merge use for a checkout named here, in place of merge. */
   merges: Record<string, MergeState> = {};
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
-  team: TeamState = { helpers: [], pending: [] };
+  #team: TeamState = { helpers: [], pending: [] };
+  /**
+   * The team, as team.tree gives it. As the host starts no helper past its
+   * machine's limit, a team given with more running is refused.
+   */
+  get team(): TeamState {
+    return this.#team;
+  }
+  set team(t: TeamState) {
+    const cap = t.onComputer ?? 8;
+    const running = t.helpers.filter((h) => h.state !== "exited").length;
+    if (running > cap) throw new Error(`the fake host runs at most ${cap} helpers, as the host does, not ${running}`);
+    this.#team = t;
+  }
   /** What helpers returned, by the session that started them, as team.results gives it. */
   results = new Map<string, Result[]>();
   devices: Device[] = [];
@@ -512,6 +525,12 @@ export class FakeHost {
   }
 
   /** Stops an operation on stopOn: those files become the project's conflicts. */
+  /** A merge into the project folder is blocked while one is under way there, as the host blocks it. */
+  #underWay(merge: MergeState): MergeState {
+    if (merge.blocked || this.merging === undefined) return merge;
+    return { ...merge, blocked: `A merge is already under way in ${merge.into}; commit it or abort it first.` };
+  }
+
   #stop(projectId: string) {
     const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
     this.changes.set(projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
@@ -1542,6 +1561,10 @@ export class FakeHost {
         session().name = p.name;
         return session();
       case "sessions.queue":
+        // As the host does, a queued prompt changed since the client saw it is not replaced.
+        if (p.was !== undefined && p.was !== (session().queued ?? "")) {
+          throw new HostError("conflict", `the prompt queued for ${session().name} was changed on another device meanwhile, so yours was not queued: look at it, then queue again`);
+        }
         session().queued = p.text.trim() || undefined;
         return session();
       case "sessions.pin":
@@ -1686,7 +1709,7 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview": {
-        const merge = this.merges[p.checkout] ?? this.merge;
+        const merge = this.#underWay(this.merges[p.checkout] ?? this.merge);
         if (p.summary) return { ...merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
@@ -1723,7 +1746,7 @@ export class FakeHost {
         return { comments: this.comments.filter((x) => x.checkout === checkout).map(({ checkout: _, ...c }) => c) };
       }
       case "vcs.merge": {
-        const merge = this.merges[p.checkout] ?? this.merge;
+        const merge = this.#underWay(this.merges[p.checkout] ?? this.merge);
         if (p.commit !== merge.commit || p.intoCommit !== merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (merge.blocked) throw new HostError("conflict", merge.blocked);
         if (this.stopOn.length > 0) {

@@ -54,6 +54,10 @@ export function shelvedText(some: string, left: readonly string[]): string {
   return `Shelved the changes to ${some}. ${names} changed while shelving, so ${left.length === 1 ? "it was" : "they were"} left as ${left.length === 1 ? "it is" : "they are"}.`;
 }
 
+/** What an unshelve that left conflicts says: where they are, and that the shelf is still there. */
+export const unshelveConflictText = (files: readonly string[], shelf: string): string =>
+  `Unshelved ${visible(shelf)} with conflicts in ${nameList(files.map(visible))}: resolve ${files.length === 1 ? "it" : "them"} in Changes. The shelf is kept, so delete it once you are done.`;
+
 /** The repository's shelves, newest first, under the changed files. */
 export function ShelfList({ base }: { base: Base }) {
   const app = useApp();
@@ -71,15 +75,22 @@ export function ShelfList({ base }: { base: Base }) {
 
   const unshelve = (s: Shelf) =>
     action.run(async () => {
+      let failed: string[] = [];
       try {
-        const res = await app.transport.call("vcs.unshelve", { ...base, id: s.id });
-        const failed = res.failed ?? [];
+        failed = (await app.transport.call("vcs.unshelve", { ...base, id: s.id })).failed ?? [];
         if (failed.length === 0) app.say(`Unshelved ${visible(s.name)}.`);
-        else app.store.set({ gitError: `${failed.map(visible).join(", ")} did not apply cleanly: a conflict is marked in the file to resolve, and a file git could not merge is left as it was. The shelf ${visible(s.name)} is kept.` });
       } finally {
         await app.refreshStatus();
         await list.again();
       }
+      if (failed.length === 0) return;
+      // The host names the files left with conflicts or, when git took none of the shelf, those it could not merge.
+      const conflicted = failed.filter((f) => app.statusOf(base.checkout)?.changes.some((c) => c.conflict && c.path === f));
+      if (conflicted.length === 0) {
+        app.store.set({ gitError: `${nameList(failed.map(visible))} did not apply: git could not merge ${failed.length === 1 ? "it" : "them"} with the files as they are, so nothing was changed. The shelf ${visible(s.name)} is kept.` });
+        return;
+      }
+      app.say(unshelveConflictText(conflicted, s.name), { label: "Resolve", run: () => app.open({ kind: "conflict", path: conflicted[0]!, checkout: base.checkout }) });
     });
   const preview = (s: Shelf) =>
     action.run(async () => {

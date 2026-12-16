@@ -82,13 +82,19 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string, 
     const run = running(id);
     const holding = run.filter((n) => n.finished).map((n) => ({ id: n.id, name: n.name }));
     const node = all.get(id)!.node;
-    const places = node.state === "exited" ? "" : placesText({ running: run.length, holding }, onComputer, limits);
+    // A helper with none of its own is told nothing of places: the machine's limit is said to those that start helpers.
+    const places = node.state === "exited" || (depth > 0 && run.length === 0) ? "" : placesText({ running: run.length, holding }, onComputer, limits);
     out.push({ ...node, depth, unread: unread(id), waitingOn: atWork(id), running: run.length, holding, places });
     for (const c of children.get(id) ?? []) walk(c, depth + 1);
   };
   const team = new Set(helpers.flatMap((h) => [h.parentId, h.sessionId]));
   for (const id of children.get("") ?? []) if (team.has(id)) walk(id, 0);
   return out;
+}
+
+/** Each of projects that has a team, with the team's nodes, in the order projects are listed. */
+export function projectTeams<P extends { id: string }>(sessions: Session[], helpers: Helper[], projects: readonly P[], limits: Limits = {}): { project: P; nodes: Node[] }[] {
+  return projects.map((project) => ({ project, nodes: tree(sessions, helpers, project.id, limits) })).filter((t) => t.nodes.length > 0);
 }
 
 /** What a role is, where one is chosen for a new session. */

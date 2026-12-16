@@ -86,6 +86,9 @@ func (a api) pull(ctx context.Context, model string, progress func(PullProgress)
 	defer resp.Body.Close()
 	lines := bufio.NewScanner(resp.Body)
 	lines.Buffer(make([]byte, 0, 64<<10), maxReply)
+	// Ollama ends a download it finished with success; a stream that just
+	// stops is a server that stopped, mid-download.
+	done := false
 	for lines.Scan() {
 		var line struct {
 			Status    string `json:"status"`
@@ -99,12 +102,16 @@ func (a api) pull(ctx context.Context, model string, progress func(PullProgress)
 		if line.Error != "" {
 			return fmt.Errorf("Ollama could not download %s: %s", model, line.Error)
 		}
+		done = line.Status == "success"
 		if progress != nil {
 			progress(PullProgress{Status: line.Status, Total: line.Total, Completed: line.Completed})
 		}
 	}
 	if err := lines.Err(); err != nil {
 		return fmt.Errorf("the download of %s stopped: %w", model, err)
+	}
+	if !done {
+		return fmt.Errorf("Ollama stopped before the download of %s finished", model)
 	}
 	return nil
 }

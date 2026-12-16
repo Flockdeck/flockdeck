@@ -39,12 +39,30 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
  */
 export const statusText = (st: ProviderStatus | undefined): string => statusParts(st).join("");
 
+/** Where a download was when it was first seen: when, and how many bytes it had. */
+export interface Sample {
+  at: number;
+  done: number;
+}
+
+/**
+ * About how long a download has left, at the speed it has gone since start,
+ * as ", about 12 minutes left": "" until it has gone on for ten seconds.
+ */
+export function leftText(start: Sample, done: number, total: number, now: number): string {
+  const secs = (now - start.at) / 1000;
+  const got = done - start.done;
+  if (secs < 10 || got <= 0) return "";
+  const left = ((total - done) / got) * secs;
+  return left < 90 ? ", about a minute left" : left < 5400 ? `, about ${Math.round(left / 60)} minutes left` : `, about ${Math.round(left / 3600)} hours left`;
+}
+
 /**
  * statusText in two: what is happening, read out as it changes, and how far
  * a download has got, shown after it but not read out at every percent.
  */
-export function statusParts(st: ProviderStatus | undefined): [string, string] {
-  if (st?.state === "downloading" && st.total) return ["Downloading the model", `: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}`];
+export function statusParts(st: ProviderStatus | undefined, left = ""): [string, string] {
+  if (st?.state === "downloading" && st.total) return ["Downloading the model", `: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}${left}`];
   return [stateText(st), ""];
 }
 

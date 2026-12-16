@@ -54,6 +54,38 @@ func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
 	}
 }
 
+// Two devices merge the branch from the same review: the first merges it,
+// and the second is told it is already merged, not that it should review
+// again, and nothing is merged twice. A move of main alone still asks for a
+// new review.
+func TestASecondMergeOfOneBranchIsToldItIsIn(t *testing.T) {
+	t.Parallel()
+	main, side := branched(t)
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false)
+	if err != nil || first.Commit == "" {
+		t.Fatalf("the first merge: %+v %v", first, err)
+	}
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err == nil || !strings.Contains(err.Error(), "already merged into main") {
+		t.Fatalf("the second merge: %v", err)
+	}
+	if head := git(t, main, "rev-parse", "HEAD"); head != first.Commit {
+		t.Fatalf("main moved on to %s after the second merge", head)
+	}
+
+	main, side = branched(t)
+	s, _ = MergePreview(ctx, side, main)
+	write(t, main, "new.txt", "n\n")
+	git(t, main, "add", "new.txt")
+	git(t, main, "commit", "-q", "-m", "main moved")
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); err == nil || !strings.Contains(err.Error(), "main has new commits since the review") {
+		t.Fatalf("after main moved: %v", err)
+	}
+}
+
 // A merge card shows counts, so its preview leaves out the branch's diff and
 // the work not committed yet, which can be half a megabyte over the relay on
 // every change while an agent works. Everything else is the full preview's.

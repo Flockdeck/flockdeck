@@ -73,9 +73,9 @@ test("a shelf that does not apply cleanly is kept, and the files are named", { t
   await until(() => !!view.root.querySelector(".shelf"));
   host.unshelveFails = ["a.ts"];
   await settled(() => button(view.root, "Unshelve").click());
-  const alert = () => [...view.root.querySelectorAll("[role=alert]")].find((a) => a.textContent?.includes("did not apply cleanly"));
+  const alert = () => [...view.root.querySelectorAll("[role=alert]")].find((a) => a.textContent?.includes("did not apply"));
   await until(() => !!alert());
-  assert.match(alert()!.textContent!, /a\.ts did not apply cleanly.*is kept/);
+  assert.match(alert()!.textContent!, /a\.ts did not apply: git could not merge it with the files as they are, so nothing was changed\. The shelf .* is kept\./);
   assert.equal(host.shelfList.length, 1);
 
   // Delete asks first, and says nothing can bring the shelf back.
@@ -126,4 +126,20 @@ test("a device that may only watch is offered no shelf", { timeout: 20000 }, asy
   assert.ok(view.root.querySelector(".shelf") === null);
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Shelve..."));
   assert.ok(!host.calls.some((c) => c.method === "vcs.shelves"));
+});
+
+test("a shelf that applies with conflicts says where to resolve them, and Resolve opens the first", { timeout: 20000 }, async (t) => {
+  const { host, app, view, body } = await changes(t);
+  await settled(() => button(view.root, "Shelve...").click());
+  await settled(() => button(body, "Shelve").click());
+  await until(() => !!view.root.querySelector(".shelf"));
+  const p = app.state.projectId!;
+  host.unshelveFails = ["a.ts"];
+  host.changes.set(p, [{ path: "a.ts", index: "U", worktree: "U", conflict: true }]);
+  await settled(() => button(view.root, "Unshelve").click());
+  await until(() => !!app.state.toast);
+  assert.equal(app.state.toast!.text, "Unshelved Changes to 3 files with conflicts in a.ts: resolve it in Changes. The shelf is kept, so delete it once you are done.");
+  assert.equal(app.state.gitError, undefined, "conflicts to resolve are not an error");
+  await settled(() => app.state.toast!.action!.run());
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.ts")));
 });

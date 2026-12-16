@@ -7,7 +7,7 @@ import { onFilesChanged } from "../compare/follow.ts";
 import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
 import { Compare } from "../editor/views.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
 import { authorLabel, entryLabel, readIfThere, readNow, readVersion, whenLabel } from "./model.ts";

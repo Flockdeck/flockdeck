@@ -1,6 +1,5 @@
 // Package hostlog is the host's log file: logs/host.log in the state directory,
-// five files of 5 MB. What is written to it is scrubbed of anything that looks
-// like a token or key first.
+// five files of 5 MB. What is written to it is redacted first.
 package hostlog
 
 import (
@@ -11,10 +10,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 )
 
 const (
@@ -67,44 +67,9 @@ func (l *Log) open() error {
 	return nil
 }
 
-var secrets = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(-----END [^-]*-----|\z)`),
-	regexp.MustCompile(`\b(sk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{8,}`),
-	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
-	regexp.MustCompile(`(?i)(#[a-z]+=|\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}`),
-	regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`),
-	// An OAuth or pairing code has a letter or a %, or is long; "exit code: 1"
-	// and "code=404" are neither.
-	regexp.MustCompile(`(?i)\b(code["']?\s*[=:]\s*["']?)([A-Za-z0-9._~+/=%-]*[A-Za-z%][A-Za-z0-9._~+/=%-]*|[0-9._~+/=-]{6,})`),
-}
-
-// keepsName are the patterns whose first group, the name of what is hidden,
-// stays in the text.
-var keepsName = map[int]bool{2: true, 3: true, 5: true}
-
-var long = regexp.MustCompile(`[A-Za-z0-9_+=-]{40,}`)
-
-// Scrub takes out what looks like a secret.
-func Scrub(s string) string {
-	for i, re := range secrets {
-		with := "[hidden]"
-		if keepsName[i] {
-			with = "${1}[hidden]"
-		}
-		s = re.ReplaceAllString(s, with)
-	}
-	// A long run of mixed case and digits is a key; a long file name is not.
-	return long.ReplaceAllStringFunc(s, func(m string) string {
-		if strings.ContainsAny(m, "0123456789") && m != strings.ToLower(m) && m != strings.ToUpper(m) {
-			return "[hidden]"
-		}
-		return m
-	})
-}
-
 // Write appends one log message.
 func (l *Log) Write(p []byte) (int, error) {
-	b := []byte(Scrub(string(p)))
+	b := []byte(redact.Text(string(p)))
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {

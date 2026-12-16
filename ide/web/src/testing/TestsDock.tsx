@@ -14,7 +14,7 @@ import { useStore } from "../app/store.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { Button, Checkbox, Placeholder } from "../controls/index.ts";
 import { copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { byPackage, countsText, coverageNode, coverageSaid, coverageTotal, elapsedText, historyDiff, listed, nodeName, percentText, pickOf, places, startedText } from "./tests.ts";

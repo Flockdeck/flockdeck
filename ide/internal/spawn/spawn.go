@@ -77,6 +77,13 @@ type record struct {
 	// Dirty is what was already changed in a shared folder when the helper
 	// started: path to a hash of its content, empty for a deleted file.
 	Dirty map[string]string `json:"dirty,omitempty"`
+	// Stopping is that the helper stopped with FinalMessage and what it
+	// changed is still to be read: kept before git is asked, so that a host
+	// that stops first finishes storing the answer when it starts again.
+	Stopping bool `json:"stopping,omitempty"`
+	// Unread is why what the helper changed could not all be read, as when
+	// its folder was deleted under it.
+	Unread string `json:"unread,omitempty"`
 }
 
 type child struct {
@@ -87,6 +94,10 @@ type child struct {
 	// limit is what a limited helper ran into.
 	limit  *proto.SessionLimit
 	finish int // counts finishes, so that an old one is not stored late
+	// begun says the helper started on its task: it worked since it was
+	// started, or a host before this one saw it unfinished. Idle with no
+	// answer then, its turn stopped part way.
+	begun bool
 }
 
 type ask struct {
@@ -173,7 +184,7 @@ func Open(o Options) (*Team, error) {
 			o.Log.Printf("spawn: %s is not a result", f)
 			continue
 		}
-		t.children[r.SessionID] = &child{record: r, state: proto.StateUnknown}
+		t.children[r.SessionID] = &child{record: r, state: proto.StateUnknown, begun: r.FinishedAt == "" && !r.Stopping}
 	}
 	return t, nil
 }
@@ -187,6 +198,14 @@ const keepFor = 7 * 24 * time.Hour
 func (t *Team) Bind(s Sessions) {
 	t.sessions = s
 	t.prune()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, c := range t.children {
+		if c.Stopping && c.FinishedAt == "" {
+			t.bg.Add(1)
+			go t.finished(c, c.finish, c.FinalMessage, c.Checkout, c.Base, c.Bases, c.Dirty)
+		}
+	}
 }
 
 // prune drops the records of helpers that finished more than keepFor ago and
@@ -296,6 +315,7 @@ func (t *Team) Event(s proto.Session, final string) {
 	c.lastEvent = t.now()
 	was, waiting, name := c.state, c.waiting, c.Name
 	c.state, c.waiting, c.Name, c.limit = s.State, s.WaitingFor, s.Name, s.Limit
+	c.begun = c.begun || s.State == proto.StateWorking
 	switch {
 	// A helper that ran out of Claude usage has stopped as well: its parent
 	// is told, with what it did so far, so it can have it moved or wait.
@@ -306,7 +326,8 @@ func (t *Team) Event(s proto.Session, final string) {
 		// The answer is not ready until git has been asked, which is not
 		// done here: the session manager is locked.
 		c.finish++
-		c.FinishedAt = ""
+		c.FinishedAt, c.FinalMessage, c.Stopping = "", final, true
+		t.save(c)
 		t.bg.Add(1)
 		go t.finished(c, c.finish, final, c.Checkout, c.Base, c.Bases, c.Dirty)
 	case was == s.State && waiting == s.WaitingFor && name == s.Name:
@@ -338,8 +359,13 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, base
 			}
 		}
 	}
+	unread := ""
 	if err != nil {
 		t.log.Printf("spawn: what %s changed could not all be read: %v", checkout, err)
+		unread = err.Error()
+		if _, serr := os.Stat(checkout); errors.Is(serr, fs.ErrNotExist) {
+			unread = "its folder " + checkout + " is gone"
+		}
 	}
 	if t.made == nil {
 		made = nil
@@ -349,7 +375,7 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, base
 		t.mu.Unlock()
 		return
 	}
-	c.FinalMessage, c.ReadByParent = final, false
+	c.FinalMessage, c.ReadByParent, c.Stopping, c.Unread = final, false, false, unread
 	c.FinishedAt = t.now().UTC().Format(time.RFC3339)
 	c.Branch, c.Commits, c.Files = branch, commits, files
 	name := c.Name
@@ -433,6 +459,11 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	if !project.SpawnUnasked {
 		if err := t.approve(ctx, parent, a, on); err != nil {
 			return "", err
+		}
+		// The session may have ended while the user was asked, and its
+		// request not have been cancelled yet.
+		if !t.running()[parent.ID] {
+			return "", errParentGone
 		}
 	}
 	at := proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout}
@@ -657,12 +688,21 @@ func (t *Team) close(q *ask) (yes, answered bool) {
 	}
 }
 
-// Approve answers a question about a spawn.
+// errParentGone refuses a spawn whose session ended while it was asked.
+var errParentGone = errors.New("the session that asked for this helper has ended, so it was not started")
+
+// Approve answers a question about a spawn. A yes for a session that has
+// ended since it asked is refused, so whoever answered hears that nothing
+// starts.
 func (t *Team) Approve(id string, allow bool) error {
+	running := t.running()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, q := range t.asks {
 		if q.ID == id && !q.closed {
+			if allow && !running[q.ParentID] {
+				return api.Errorf(proto.CodeConflict, "%s", errParentGone.Error())
+			}
 			select {
 			case q.answer <- allow:
 				return nil

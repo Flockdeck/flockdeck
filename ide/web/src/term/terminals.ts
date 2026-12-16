@@ -6,7 +6,7 @@ import { terminalTheme } from "./theme.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import type { ISearchOptions, SearchAddon } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
-import { changedOn } from "../settings/model.ts";
+import { changedOn } from "../settings/keys.ts";
 import { isMac, onConnection } from "../app/ctx.ts";
 import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";

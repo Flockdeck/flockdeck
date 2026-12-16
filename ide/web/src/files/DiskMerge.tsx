@@ -6,7 +6,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { visible } from "../app/text.ts";
 import { Button } from "../controls/index.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { baseOf } from "./ops.ts";
+import { baseOf } from "./paths.ts";
 import { hasMarkers } from "../conflict/model.ts";
 import { Resolver } from "../conflict/Resolver.tsx";
 
@@ -31,6 +31,7 @@ export function DiskMerge(p: { bufferKey: string; path: string; text: string }) 
         </Button>
       }
       narrow={width === "phone"}
+      sides={{ ours: "your unsaved text", theirs: "the file on disk" }}
     />
   );
 }

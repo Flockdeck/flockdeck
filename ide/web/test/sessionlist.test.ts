@@ -11,7 +11,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { SessionsTool, NeedsYou, whereLine } from "../src/sessions/Sessions.tsx";
-import { sessionMenu, restartText, queuedLost } from "../src/sessions/actions.ts";
+import { sessionMenu, restartText, queuedLost, queuePrompt } from "../src/sessions/actions.ts";
 import { Roster } from "../src/phone/sessions/Roster.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { actionFor } from "../src/app/shortcuts.ts";
@@ -100,6 +100,22 @@ test("what a session edited is listed newest first, each with its diff, in the s
   await settled(() => show.click());
   await until(() => app.activeTab()?.kind === "diff");
   assert.deepEqual(app.activeTab(), { kind: "diff", path: "src/b.ts", checkout: "/work/login" });
+});
+
+test("two windows queue for one session from the same view: the first is queued, the second is told why and queues nothing", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login", { state: "working" });
+  const desk = deskController(createClient(host.connect), memoryStorage());
+  const phone = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => (desk.dispose(), phone.dispose()));
+  await until(() => !!desk.state.sessions?.length && !!phone.state.sessions?.length);
+  const seen = phone.state.sessions!.find((x) => x.id === s.id)!;
+  assert.ok(await queuePrompt(desk, desk.state.sessions!.find((x) => x.id === s.id)!, "from the desk"));
+  assert.equal(await queuePrompt(phone, seen, "from the phone"), false);
+  assert.match(phone.state.toast?.text ?? "", /changed on another device meanwhile, so yours was not queued/);
+  assert.equal(host.sessions.find((x) => x.id === s.id)!.queued, "from the desk");
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params.was), ["", ""]);
 });
 
 test("a prompt queued on the desk is shown with Clear, which takes it away", async (t) => {

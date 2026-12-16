@@ -1,6 +1,7 @@
 // What the window says about usage.
 import type { SessionUsage, Usage, UsageWindow } from "../../../proto/ts/proto.ts";
 import { clock } from "../app/time.ts";
+import { totalCost } from "./total.ts";
 
 const names: Record<string, string> = { five_hour: "5 hour limit", seven_day: "Weekly limit" };
 
@@ -21,8 +22,6 @@ export function chipText(u: Usage | undefined, short: boolean): string {
   const parts = [five && `5h ${five.percent}%`, !(short && five) && week && `week ${week.percent}%`].filter(Boolean);
   return parts.length ? parts.join(" · ") : "Usage";
 }
-
-export const totalCost = (u: Usage | undefined) => u?.sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) ?? 0;
 
 /** What the sessions have cost together, for the toolbar chip. */
 export function spent(u: Usage | undefined): string {

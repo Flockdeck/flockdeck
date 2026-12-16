@@ -53,13 +53,16 @@ export function sessionGroups<P extends { id: string }>(sessions: readonly Sessi
 /** How the Sessions list groups its sessions: by project, or by state. */
 export type Grouping = "project" | "state";
 
-/** The state groups, in the order the list shows them: what needs you first. */
-export const stateGroupNames = { waiting: "Waiting", working: "Working", idle: "Idle", finished: "Finished" } as const;
+/** Whether the host has marked the session as maybe stuck: working, yet quiet and idle for minutes. */
+export const mayBeStuck = (s: Pick<Session, "state"> & Partial<Pick<Session, "stuckSince">>): boolean => s.state === "working" && !!s.stuckSince;
+
+/** The state groups, in the order the list shows them: what needs you first, then what may be stuck. */
+export const stateGroupNames = { waiting: "Waiting", stuck: "May be stuck", working: "Working", idle: "Idle", finished: "Finished" } as const;
 
 export type StateGroup = keyof typeof stateGroupNames;
 
 /** The state group a session is in: an idle or unknown one is Idle. */
-export const stateGroupOf = (s: Pick<Session, "state"> & Partial<Pick<Session, "resuming">>): StateGroup => filterOf(s) ?? "idle";
+export const stateGroupOf = (s: Pick<Session, "state"> & Partial<Pick<Session, "resuming" | "stuckSince">>): StateGroup => (mayBeStuck(s) ? "stuck" : (filterOf(s) ?? "idle"));
 
 /**
  * The sessions of the open projects by state, the groups that have any.

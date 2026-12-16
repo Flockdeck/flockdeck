@@ -6,6 +6,7 @@ import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { askText, endable, imageError, imageTypes, queueHelps, termSize } from "./model.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { nameList, plural } from "../app/text.ts";
 import { sameCheckout, severalRepos } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
@@ -36,8 +37,11 @@ export const restartText = (s: Pick<Session, "state">) =>
     ? "Claude is waiting for your answer. The question goes unanswered and the current turn will be lost. The conversation resumes."
     : "Claude is working. The current turn will be lost. The conversation resumes.";
 
-/** Why the session cannot be ended, or undefined. */
+/** Why the session has no process to work with, or undefined. */
 export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "Claude has exited" : undefined);
+
+/** What ending a session is called: one whose Claude has exited only leaves the list. */
+export const endLabel = (s: Pick<Session, "state">): string => (s.state === "exited" ? "Remove from list..." : "End session...");
 
 /**
  * The prompts queued for sessions that ending them drops, as the question
@@ -51,14 +55,16 @@ export function queuedLost(list: readonly Pick<Session, "name" | "queued">[]): s
 }
 
 export function end(app: Controller, s: Session): void {
+  // One whose Claude has exited has no process: it only leaves the list.
+  const gone = s.state === "exited";
   app.store.set({
     dialog: {
       kind: "confirm",
-      title: `End "${s.name}"?`,
-      text: `The process stops and a running turn is lost. Its conversation can be resumed from Earlier.${queuedLost([s])}`,
-      action: "End session",
+      title: gone ? `Remove "${s.name}" from the list?` : `End "${s.name}"?`,
+      text: `${gone ? "Claude has exited." : "The process stops and a running turn is lost."} Its conversation can be resumed from Earlier.${queuedLost([s])}`,
+      action: gone ? "Remove" : "End session",
       busy: "Ending...",
-      danger: true,
+      danger: !gone,
       run: async () => {
         await app.transport.call("sessions.end", { id: s.id });
       },
@@ -73,7 +79,9 @@ export function end(app: Controller, s: Session): void {
 export function endFinished(app: Controller, list: readonly Session[]): void {
   const ending = endable(list);
   if (ending.length === 0) return;
-  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, "Each process stops. Its conversation can be resumed from Earlier.");
+  const exited = ending.filter((s) => s.state === "exited").length;
+  const gone = exited === 0 ? "" : exited === ending.length ? " Claude has already exited in each, so each only leaves the list." : ` Claude has already exited in ${exited} of them, which only leave the list.`;
+  endAll(app, ending, `End ${plural(ending.length, "finished session")}?`, `Each process stops and the session leaves the list.${gone} Its conversation can be resumed from Earlier.`);
 }
 
 /** Ends helpers that answered and still run, after one confirmation, which frees their places. */
@@ -126,10 +134,17 @@ export function rename(app: Controller, s: Session): void {
  */
 export function queuePrompt(app: Controller, s: Session, text: string): Promise<boolean> {
   return app.attempt(async () => {
-    await app.transport.call("sessions.queue", { id: s.id, text });
+    await app.transport.call("sessions.queue", { id: s.id, text, ...saw(app, s) });
     await app.loadSessions();
   });
 }
+
+/**
+ * The queued prompt this window saw, sent with a change to it, so that the
+ * host refuses the change if another device queued or the prompt was sent
+ * meanwhile. A host before it knew of this has none.
+ */
+const saw = (app: Controller, s: Pick<Session, "queued">): { was?: string } => (hostHas(app, "queueWas") ? { was: s.queued ?? "" } : {});
 
 /**
  * Gives the session text to act on: queued after any prompt queued already,
@@ -138,7 +153,7 @@ export function queuePrompt(app: Controller, s: Session, text: string): Promise<
  * person.
  */
 export async function queueAfter(app: Controller, s: Pick<Session, "id" | "name" | "queued" | "state">, text: string): Promise<string> {
-  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text) });
+  await app.transport.call("sessions.queue", { id: s.id, text: askText(s.queued, text), ...saw(app, s) });
   await app.loadSessions();
   return queueHelps(s) ? `Queued for ${s.name}, to send once it waits at its prompt.` : `Sent to ${s.name}.`;
 }
@@ -276,6 +291,6 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.
     ...(sessionClashes(app.forecast.store.get(), s).length ? [{ label: "Show the conflict forecast", run: () => app.open({ kind: "trees" }) }] : []),
-    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true, owner: true },
+    { label: endLabel(s), run: () => end(app, s), disabled, separated: true, danger: true, owner: true },
   ];
 }

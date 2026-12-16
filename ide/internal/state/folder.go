@@ -2,10 +2,10 @@ package state
 
 import (
 	"os"
-	"runtime"
 
 	"github.com/jmwri/flockdeck/ide/internal/diskfree"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // Folder is the state directory as the doctor looks at it.
@@ -27,18 +27,9 @@ func (f Folder) Writable() error {
 	return err
 }
 
-// Private reports whether only the owner may open the directory. Windows has
-// no such bits: the directory is in the user's own profile.
-func (f Folder) Private() (bool, error) {
-	if runtime.GOOS == "windows" {
-		return true, nil
-	}
-	fi, err := os.Stat(f.Dir)
-	if err != nil {
-		return false, err
-	}
-	return fi.Mode().Perm()&0o077 == 0, nil
-}
+// Private reports whether only the owner may open the directory: on Windows,
+// the owner with the system and the administrators a profile lets in.
+func (f Folder) Private() (bool, error) { return store.Private(f.Dir) }
 
 // Free is the space this user may still use on the directory's drive.
 func (f Folder) Free() (uint64, error) { return diskfree.Free(f.Dir) }

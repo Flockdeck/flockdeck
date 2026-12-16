@@ -2,8 +2,7 @@
 import type { Controller } from "./controller.ts";
 import { cycleRegion, toggleDockWithFocus, toolShortcut, worktreesShortcut } from "./dockfocus.ts";
 import type { Action } from "./shortcuts.ts";
-import { goToLine } from "../search/open.ts";
-import { findQuery } from "../search/search.ts";
+import { findQuery, goToLine } from "../search/open.ts";
 import { fileKey } from "../files/buffers.ts";
 
 /** Does what action says. Escape is the key handler's own, as it depends on where the key was pressed. */

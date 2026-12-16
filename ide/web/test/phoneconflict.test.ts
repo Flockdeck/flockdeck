@@ -10,7 +10,8 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Review } from "../src/phone/review/Review.tsx";
-import { button, mount, settled, until, isOff } from "./dom.ts";
+import { button, mount, settled, until, isOff, window } from "./dom.ts";
+import { underWayText } from "../src/phone/sessions/Roster.tsx";
 
 async function phoneReview(t: { after(f: () => unknown): void }, files: Record<string, string>, conflicted: string, submodule = false) {
   const host = new FakeHost();
@@ -35,8 +36,8 @@ test("the phone resolves a text conflict block by block, then applies it and goe
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 2);
   assert.match(view.root.textContent!, /b\\u\{202e\}\.txt changed on both sides/);
   assert.ok(view.root.querySelector(".merge-pane") === null, "no merge editor at 320px");
-  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on the desktop\./);
-  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep yours for conflict 1"]')!.click());
+  assert.match(view.root.textContent!, /To edit the result by hand, resolve it on a larger screen\./);
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep main for conflict 1"]')!.click());
   await until(() => view.root.querySelectorAll(".conflict-sides").length === 1);
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Keep both for conflict 1"]')!.click());
   const key = Object.keys(app.buffers.store.get().all)[0]!;
@@ -51,7 +52,7 @@ test("on the phone a submodule both sides moved keeps a side, with no Delete, as
   const { host, view, has } = await phoneReview(t, { "a.txt": "a\n" }, "mod", true);
   await until(() => /moved this submodule/.test(view.root.textContent!));
   assert.equal(has("Delete the file"), false);
-  await settled(() => button(view.root, "Keep theirs").click());
+  await settled(() => button(view.root, "Keep their side").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
 });
@@ -60,7 +61,7 @@ test("a block whose sides git wrote unclearly sends the phone to a computer", { 
   const file = "<<<<<<< HEAD\na\n=======\n=======\nb\n>>>>>>> other\n";
   const { view } = await phoneReview(t, { "c.txt": file }, "c.txt");
   await until(() => view.root.textContent!.includes("Conflict 1"));
-  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on the desktop\./);
+  assert.match(view.root.textContent!, /Conflict 1: a line of ======= makes the sides unclear\. Resolve it on a larger screen\./);
 });
 
 test("a watching phone lists a conflicted file but offers no Resolve conflict", { timeout: 20000 }, async (t) => {
@@ -125,4 +126,60 @@ test("a merge resolved to our side is committed or aborted from the phone's Revi
   await settled(() => button(dialog, "Abort merge").click());
   await until(() => host.calls.some((c) => c.method === "vcs.abort"));
   await until(() => !/Merge in progress/.test(view.root.textContent!));
+});
+
+test("a conflicted file on the phone says what the conflict is and where to resolve it, an Owner's or not", { timeout: 20000 }, async () => {
+  for (const role of ["owner", "watch"] as const) {
+    const host = new FakeHost();
+    const p = host.addProject("orchard", "/o", { "a.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n" });
+    host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+    host.merging = "Merge branch 'side'";
+    host.role = role;
+    const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+    const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+    try {
+      await until(() => !!view.root.querySelector(".phone-change button[aria-expanded]"));
+      await settled(() => view.root.querySelector<HTMLButtonElement>(".phone-change button[aria-expanded]")!.click());
+      await until(() => /so it has a conflict/.test(view.root.textContent!));
+      assert.doesNotMatch(view.root.textContent!, /No differences to show/, role);
+      assert.match(view.root.textContent!, role === "owner" ? /Resolve conflict keeps a side for each block/ : /An Owner device can resolve it, or you can at the machine/);
+    } finally {
+      await view.unmount();
+      app.dispose();
+    }
+  }
+});
+
+test("the phone's home says a merge is stopped on conflicts, and a tap goes to Review to resolve it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  t.after(() => window.happyDOM.setURL("http://localhost/"));
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> side\n" });
+  host.addSession(p.id, "Fixes", { state: "idle" });
+  host.changes.set(p.id, [{ path: "a.txt", index: "U", worktree: "U", conflict: true }]);
+  host.merging = "Merge branch 'side'";
+  const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+  t.after(() => app.dispose());
+  const { PhoneShell } = await import("../src/phone/app/PhoneShell.tsx");
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge in progress on main"));
+  assert.match(view.root.textContent!, /1 file in conflict: resolve or abort in Review\./);
+  const row = [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.textContent!.includes("Merge in progress"))!;
+  await settled(() => row.click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Abort merge"));
+});
+
+test("what the phone's home says of an operation under way, for an Owner and for a device that watches", () => {
+  const status = (extra: object, conflicts: number) => ({
+    checkout: { path: "/o", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 },
+    head: "9b01e44",
+    changes: Array.from({ length: conflicts }, (_, i) => ({ path: `f${i}`, index: "U", worktree: "U", conflict: true })),
+    ...extra,
+  }) as never;
+  assert.equal(underWayText(status({}, 0), false), undefined);
+  assert.deepEqual(underWayText(status({ operation: "rebase" }, 2), false), { title: "Rebase in progress on main", line: "2 files in conflict: resolve or abort in Review." });
+  assert.deepEqual(underWayText(status({ merging: true }, 0), false), { title: "Merge in progress on main", line: "No conflicts are left: finish it in Review." });
+  assert.equal(underWayText(status({ merging: true }, 1), true)!.line, "1 file in conflict. An Owner device can resolve it, or you can at the machine.");
+  assert.equal(underWayText(status({ operation: "bisect" }, 0), false), undefined, "a bisect is not stopped on anything to resolve");
 });

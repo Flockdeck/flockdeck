@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 
@@ -184,7 +185,11 @@ func (d DataFolder) access() []proto.DoctorCheck {
 		return []proto.DoctorCheck{warn(name, fmt.Sprintf("the permissions of %s could not be read: %s", path, reason(err)), "Check that your user account owns that folder.")}
 	}
 	if !private {
-		return []proto.DoctorCheck{warn(name, fmt.Sprintf("other users can open %s", path), "Run chmod 700 on that folder.")}
+		fix := "Run chmod 700 on that folder."
+		if runtime.GOOS == "windows" {
+			fix = "Restart Flockdeck, which lets only you open it. If this stays, remove other accounts on that folder's Security tab."
+		}
+		return []proto.DoctorCheck{warn(name, fmt.Sprintf("other users can open %s", path), fix)}
 	}
 	return []proto.DoctorCheck{ok(name, path)}
 }

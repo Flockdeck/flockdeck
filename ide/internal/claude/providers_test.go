@@ -58,6 +58,7 @@ type fakeProviders struct {
 	mu                 sync.Mutex
 	prepared, released int
 	refuse             error
+	models             []string // the model each Prepare was for
 	// exclusive refuses a Prepare while a launch holds the server, as
 	// Ollama does once its settings changed.
 	exclusive bool
@@ -75,9 +76,10 @@ func (f *fakeProviders) Find(id string) (provider.Provider, error) {
 	return provider.Provider{}, errors.New("that provider is gone")
 }
 
-func (f *fakeProviders) Prepare(context.Context, provider.Provider) (string, error) {
+func (f *fakeProviders) Prepare(_ context.Context, _ provider.Provider, model string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.models = append(f.models, model)
 	if f.refuse != nil {
 		return "", f.refuse
 	}
@@ -181,6 +183,21 @@ func TestASessionRunsOnItsProvider(t *testing.T) {
 	settings.Env = nil
 	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil || settings.Env != nil {
 		t.Errorf("on Anthropic the settings set env %v (%v)", settings.Env, err)
+	}
+}
+
+// A session that names a model of its own on a provider has the server made
+// ready for that model, so it is checked and loaded as the provider's is.
+func TestAProvidersServerIsReadiedForTheSessionsModel(t *testing.T) {
+	f := newFixture(t)
+	providers := &fakeProviders{}
+	f.o.Providers = providers
+	f.start(t, proto.SessionStartParams{Provider: "local", Model: "qwen-big"})
+	f.start(t, proto.SessionStartParams{Provider: "local"})
+	providers.mu.Lock()
+	defer providers.mu.Unlock()
+	if want := []string{"qwen-big", "qwen"}; !slices.Equal(providers.models, want) {
+		t.Errorf("readied for %v, want %v", providers.models, want)
 	}
 }
 
@@ -410,8 +427,20 @@ func TestContinueLocallyResumesTheConversationOnTheProvider(t *testing.T) {
 	if i := slices.Index(spec.Argv, "--resume"); i < 0 || spec.Argv[i+1] != s.ConversationID {
 		t.Errorf("argv %v does not resume the conversation", spec.Argv)
 	}
-	if envOf(spec.Env, "ANTHROPIC_BASE_URL") != "" || envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
+	if envOf(spec.Env, "ANTHROPIC_API_KEY") != "from-the-host" {
 		t.Errorf("env %v", spec.Env)
+	}
+	// Nothing the provider set is left: not in the process's env, and not in
+	// the settings file, which Claude Code puts over it.
+	for _, kv := range provider.ClaudeEnv(local, local.BaseURL, "qwen") {
+		name, _, _ := strings.Cut(kv, "=")
+		if v := envOf(spec.Env, name); v != "" {
+			t.Errorf("back on Anthropic, %s = %q", name, v)
+		}
+	}
+	var settings struct{ Env map[string]string }
+	if b, err := os.ReadFile(f.settingsPath(s.ID)); err != nil || json.Unmarshal(b, &settings) != nil || settings.Env != nil {
+		t.Errorf("back on Anthropic the settings set env %v (%v)", settings.Env, err)
 	}
 	if prepared, released := providers.counts(); prepared != 1 || released != 1 {
 		t.Errorf("the local server: prepared %d, released %d", prepared, released)

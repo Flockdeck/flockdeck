@@ -1,5 +1,5 @@
-// Resolve a merge conflict in the merge editor: yours, the result and theirs
-// side by side, with the block's original above when git wrote it. The phone,
+// Resolve a merge conflict in the merge editor: each side, named by its
+// branch or commit, and the result between them, with the block's original above when git wrote it. The phone,
 // too narrow for three panes, lists the blocks one under another, each with
 // Keep; editing the result by hand is left to a computer.
 import { Banner, Placeholder } from "../controls/index.ts";
@@ -11,10 +11,10 @@ import { tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useSelect } from "../app/store.ts";
 import { fileKey } from "../files/buffers.ts";
-import { hasMarkers } from "./model.ts";
+import { hasMarkers, hunks, sideTitle, sidesOf, type Sides } from "./model.ts";
 import { Resolver } from "./Resolver.tsx";
 import "./conflict.css";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { commitMerge } from "../changes/OperationCard.tsx";
@@ -51,6 +51,10 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     { skip: app.watchOnly },
   );
   const file = conflict.value;
+  const text = buffer?.status === "ready" ? buffer.text : undefined;
+  // Named by what is under way in the folder: the branch, not git's "ours".
+  const st = app.statusOf(tab.checkout);
+  const sides: Sides = sidesOf({ branch: st?.checkout.branch ?? "", mergeMessage: st?.mergeMessage, operation: st ? underWay(st) : undefined, progress: st?.progress }, text === undefined ? undefined : hunks(text)[0]);
 
   const done = (take: string) =>
     saving.run(async () => {
@@ -80,9 +84,9 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: side === "ours" ? `Take your ${visible(baseOf(tab.path))} whole?` : `Take their ${visible(baseOf(tab.path))} whole?`,
-        text: `The file becomes ${side === "ours" ? "yours" : "theirs"} as it was before, and the conflict is resolved. ${side === "ours" ? "Their" : "Your"} changes to it are dropped, including those git merged without a conflict, and so are edits made here.`,
-        action: side === "ours" ? "Take yours" : "Take theirs",
+        title: `Take ${visible(baseOf(tab.path))} whole from ${sides[side]}?`,
+        text: `The file becomes as it is on ${sides[side]}, and the conflict is resolved. The changes to it from ${sides[side === "ours" ? "theirs" : "ours"]} are dropped, including those git merged without a conflict, and so are edits made here.`,
+        action: `Take ${sides[side]}`,
         busy: "Resolving...",
         danger: true,
         run: async () => void (await done(side)),
@@ -101,8 +105,6 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
         run: async () => void (await done("delete")),
       },
     });
-
-  const text = buffer?.status === "ready" ? buffer.text : undefined;
 
   const failed = saving.error ? (
     <Banner tone="error" title="Not resolved">
@@ -128,17 +130,17 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
           <span>
             {file.submodule
               ? "Both sides moved this submodule, to different commits. Keep one side's commit."
-              : !file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
+              : !file.ours ? `${sideTitle(sides.ours)} deleted this file and ${sides.theirs} changed it.` : !file.theirs ? `${sideTitle(sides.theirs)} deleted this file and ${sides.ours} changed it.` : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (
               <OwnerButton disabledReason={busy} onClick={() => void done("ours")}>
-                Keep yours
+                Keep {sides.ours}
               </OwnerButton>
             )}
             {file.theirs && (
               <OwnerButton disabledReason={busy} onClick={() => void done("theirs")}>
-                Keep theirs
+                Keep {sides.theirs}
               </OwnerButton>
             )}
             {!file.submodule && (
@@ -158,10 +160,10 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
   const wholeButtons = (
     <>
       <OwnerButton small disabledReason={busy} onClick={() => takeWhole("ours")}>
-        Take yours whole...
+        Take {sides.ours} whole...
       </OwnerButton>
       <OwnerButton small disabledReason={busy} onClick={() => takeWhole("theirs")}>
-        Take theirs whole...
+        Take {sides.theirs} whole...
       </OwnerButton>
     </>
   );
@@ -181,6 +183,7 @@ export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "co
       whole={wholeButtons}
       failed={failed}
       narrow={width === "phone"}
+      sides={sides}
     />
   );
 }

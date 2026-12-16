@@ -127,7 +127,7 @@ test("while Claude works, Queue keeps what is typed for the host to send at its 
   await typeInto(field, "then run the tests");
   await settled(() => button(root, "Queue").click());
   await until(() => field.value === "");
-  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests" }]);
+  assert.deepEqual(host.calls.filter((c) => c.method === "sessions.queue").map((c) => c.params), [{ id: session.id, text: "then run the tests", was: "" }]);
   assert.deepEqual(sent, [], "nothing was typed into the terminal");
 });
 
@@ -308,7 +308,14 @@ test("the phone renames, pins and ends a session as the desktop does, and a watc
   await ending.run();
   assert.equal(host.sessions.length, 0);
 
-  assert.ok(!(await screen("owner", "exited")).labels().includes("End session..."), "an exited session has nothing to end");
+  // An exited session has no process to end: it only leaves the list, which asks first.
+  const exited = await screen("owner", "exited");
+  assert.ok(!exited.labels().includes("End session...") && exited.labels().includes("Remove from list..."), exited.labels().join(", "));
+  await settled(() => button(exited.root, "Remove from list...").click());
+  const removing = exited.app.state.dialog;
+  assert.ok(removing?.kind === "confirm" && removing.title.endsWith('from the list?') && removing.action === "Remove", JSON.stringify(removing));
+  await removing.run();
+  assert.equal(exited.host.sessions.length, 0);
   const watching = (await screen("watch")).labels();
   assert.ok(!watching.includes("Rename...") && !watching.includes("Pin to top") && !watching.includes("End session..."), `a watching phone offers ${watching.join(", ")}`);
 });

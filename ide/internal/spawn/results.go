@@ -77,6 +77,9 @@ func report(c *child, status string) string {
 	if len(c.Files) > 0 {
 		s += "changed files:\n  " + strings.Join(c.Files, "\n  ") + "\n"
 	}
+	if c.Unread != "" {
+		s += "what it changed could not all be read: " + c.Unread + "\n"
+	}
 	return s + "final answer:\n" + c.FinalMessage + "\n\n"
 }
 
@@ -124,6 +127,10 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 				fmt.Fprintf(&done, "helper %s (%s): %s; the user has to answer it\n", id, c.Name, t.status(c))
 			case state == proto.StateWaiting:
 				fmt.Fprintf(&done, "helper %s (%s): needs the user\n", id, c.Name)
+			case state == proto.StateIdle && c.FinishedAt == "" && c.begun:
+				// Nothing will finish it: Flockdeck restarted during the
+				// turn, or the user interrupted it.
+				fmt.Fprintf(&done, "helper %s (%s): stopped part way through its turn, with no answer: Flockdeck restarted, or the turn was interrupted. Send it a message to carry on, or end it\n", id, c.Name)
 			default:
 				pending = pending || c.FinishedAt == "" || state == proto.StateWorking
 				fmt.Fprintf(&others, "helper %s (%s): %s\n", id, c.Name, t.status(c))

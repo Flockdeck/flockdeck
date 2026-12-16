@@ -11,9 +11,10 @@ import (
 // Providers is what sessions need of the providers.
 type Providers interface {
 	Find(id string) (provider.Provider, error)
-	// Prepare makes p's server ready for one more session and returns the
-	// base URL claude is to use. It is called without the manager's lock.
-	Prepare(ctx context.Context, p provider.Provider) (string, error)
+	// Prepare makes p's server ready for one more session on model, or on
+	// p's own when it is "", and returns the base URL claude is to use. It is
+	// called without the manager's lock.
+	Prepare(ctx context.Context, p provider.Provider, model string) (string, error)
 	// Release says one session on p has ended. It is called with the
 	// manager locked and must not call back into it.
 	Release(p provider.Provider)
@@ -55,10 +56,12 @@ const (
 	againMove  = "move the session again"
 )
 
-// readyProvider makes the server of the provider with id ready for a launch.
-// A server that cannot be made ready refuses the launch with its reason, and
-// one the user can fix ends with again: what to do once it is fixed.
-func (m *Manager) readyProvider(ctx context.Context, id, again string) (onProvider, error) {
+// readyProvider makes the server of the provider with id ready for a launch
+// on model, which a session may name in place of the provider's own: the
+// server then checks and loads that one. A server that cannot be made ready
+// refuses the launch with its reason, and one the user can fix ends with
+// again: what to do once it is fixed.
+func (m *Manager) readyProvider(ctx context.Context, id, model, again string) (onProvider, error) {
 	p, err := m.findProvider(id)
 	if err != nil {
 		return onProvider{}, err
@@ -66,7 +69,7 @@ func (m *Manager) readyProvider(ctx context.Context, id, again string) (onProvid
 	if p.IsDefault() || m.o.Providers == nil {
 		return onProvider{p: p}, nil
 	}
-	base, err := m.o.Providers.Prepare(ctx, p)
+	base, err := m.o.Providers.Prepare(ctx, p, model)
 	if err != nil {
 		var refused *provider.Refusal
 		if errors.As(err, &refused) {

@@ -9,7 +9,7 @@ import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 import { termSize } from "../sessions/model.ts";
 import { sentence, visible } from "../app/text.ts";
-import { baseOf } from "../files/ops.ts";
+import { baseOf } from "../files/paths.ts";
 import type { Look } from "../editor/linemarks.ts";
 
 export interface DebugView {

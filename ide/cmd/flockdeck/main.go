@@ -40,6 +40,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
 	"github.com/jmwri/flockdeck/ide/internal/provider/ollama"
 	"github.com/jmwri/flockdeck/ide/internal/push"
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
@@ -189,6 +190,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if fs.NArg() > 0 {
 		return usageError(stderr, "serve", fmt.Sprintf("serve takes no argument %q", fs.Arg(0))), nil
 	}
+	// What the host says on stderr is kept where others may read it, in the
+	// journal of a Linux service say, so it is redacted as the log file is.
+	stderr = redact.Writer(stderr)
 	fail := func(err error) (int, func() error) {
 		sayError(stderr, err)
 		return 1, nil
@@ -362,7 +366,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// of its own, and stops it as the host stops.
 	ollamaServers := ollama.ForProviders(ollama.Options{
 		Program: ollama.Find, Memory: ollama.SystemMemory{}, TrayURL: "http://127.0.0.1:11434", LoadTimeout: 10 * time.Minute,
-	}, func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) }, logger)
+	}, filepath.Join(dir, "downloads"), func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) }, logger)
 	defer ollamaServers.Close()
 	providers, err := provider.New(provider.Options{
 		Store: filestore.In(dir), Probe: httpprobe.New(), Ollama: ollamaServers,
@@ -372,6 +376,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	provider.Register(host, providers, projects, devices.Record)
+	ollamaServers.Resume(providers.Find)
 	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers})
 	if err != nil {
 		return fail(err)

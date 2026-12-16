@@ -346,7 +346,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
-	s.cards, s.resume, s.exitedAt = cards, false, time.Time{}
+	s.cards, s.resume, s.cut, s.exitedAt = cards, false, false, time.Time{}
 	s.Notice, s.launchNotice, s.screenLost = s.launchNotice, "", false
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
@@ -388,7 +388,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	}
 	// Before anything is made for the session, so that a server that is not
 	// there refuses the start and leaves nothing behind.
-	on, err := m.readyProvider(ctx, p.Provider, againStart)
+	on, err := m.readyProvider(ctx, p.Provider, p.Model, againStart)
 	if err != nil {
 		return none, err
 	}
@@ -524,7 +524,7 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 		m.endLaunch(s, old)
 		old = nil
 	}
-	on, err := m.readyProvider(ctx, s.Provider, again)
+	on, err := m.readyProvider(ctx, s.Provider, s.Model, again)
 	if err != nil {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -632,7 +632,7 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 		}
 	}
 	m.mu.Unlock()
-	on, err := m.readyProvider(ctx, s.Provider, againStart)
+	on, err := m.readyProvider(ctx, s.Provider, s.Model, againStart)
 	if err != nil {
 		return none, err
 	}
@@ -783,7 +783,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if s.Provider, s.Model, err = m.projectDefault(p.ProjectID); err != nil {
 		return none, err
 	}
-	on, err := m.readyProvider(ctx, s.Provider, againStart)
+	on, err := m.readyProvider(ctx, s.Provider, s.Model, againStart)
 	if err != nil {
 		return none, err
 	}

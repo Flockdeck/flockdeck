@@ -9,7 +9,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { ProviderSettings } from "../src/providers/ProviderSettings.tsx";
 import { useProviders } from "../src/providers/state.ts";
 import { effectiveProvider, providerName } from "../src/providers/model.ts";
-import { parseEnv, statusText } from "../src/providers/setup.ts";
+import { leftText, parseEnv, statusText } from "../src/providers/setup.ts";
 import { claudeBlocker } from "../src/claude/blocker.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { deskController } from "./deskapp.ts";
@@ -261,7 +261,7 @@ test("every view shows the one provider list, read once, and a change made in an
   assert.equal(host.calls.filter((c) => c.method === "providers.list").length, 1);
 });
 
-test("the Ollama form says the model is a name from Ollama's library to download once saved, and that context costs GPU memory", async (t) => {
+test("the Ollama form says the model is a name from Ollama's library to download once saved, and what context and its cache cost", async (t) => {
   const { app, done } = await fakeDesk();
   t.after(done);
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
@@ -273,6 +273,7 @@ test("the Ollama form says the model is a name from Ollama's library to download
   const hintOf = (label: string) => document.getElementById(field(document.body, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
   assert.equal(hintOf("Model"), "A name from ollama.com/library with its size, such as qwen3-coder:30b. Save, then Download model.");
   assert.equal(hintOf("Context length"), "Tokens. Claude Code needs about 64k. A longer context takes more GPU memory.");
+  assert.equal(hintOf("KV cache type"), "How the context is kept in GPU memory. q8_0 takes half the memory of f16, q4_0 a quarter, and answers a little less well.");
   // Running sessions keep what they started with, and the server its settings until they end.
   assert.ok(
     document.body.textContent!.includes(
@@ -298,4 +299,56 @@ test("a download under way can be cancelled, which says so and leaves Download m
   await until(() => view.root.textContent!.includes("The download of qwen3:30b was cancelled"));
   await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
+});
+
+test("a download says about how long it has left, at the speed it has gone since it was first seen", () => {
+  const start = { at: 0, done: 1 * 2 ** 30 };
+  const gb = (n: number) => n * 2 ** 30;
+  assert.equal(leftText(start, gb(2), gb(19), 5_000), "", "not before ten seconds");
+  assert.equal(leftText(start, gb(1), gb(19), 60_000), "", "nor before it moves");
+  // 1 GB a minute, 17 GB to go.
+  assert.equal(leftText(start, gb(2), gb(19), 60_000), ", about 17 minutes left");
+  assert.equal(leftText(start, gb(18.5), gb(19), 17.5 * 60_000), ", about a minute left");
+  // 0.1 GB a minute, 17.9 GB to go.
+  assert.equal(leftText(start, gb(1.1), gb(19), 60_000), ", about 3 hours left");
+  assert.equal(statusText({ id: "loc", state: "downloading", completed: gb(2), total: gb(19) }), "Downloading the model: 2.0 GB of 19.0 GB");
+});
+
+test("the settings' status line adds the time a download has left once it has gone on a while", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  // The clock runs on, so the waits below still time out, and jumps a minute when told.
+  const real = Date.now.bind(Date);
+  let skew = 0;
+  t.mock.method(Date, "now", () => real() + skew);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  await app.readProviders();
+  host.providerStates.set("loc", { id: "loc", state: "downloading", completed: 2 ** 30, total: 19 * 2 ** 30 });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("1.0 GB of 19.0 GB"));
+  assert.ok(!view.root.textContent!.includes("left"));
+  skew += 60_000;
+  await settled(() => host.setProviderStatus({ id: "loc", state: "downloading", completed: 2 * 2 ** 30, total: 19 * 2 ** 30 }));
+  await until(() => view.root.textContent!.includes("2.0 GB of 19.0 GB, about 17 minutes left"));
+});
+
+test("Download model waits for Ollama to be installed, with where to get it beside it", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
+  await app.readProviders();
+  host.providerStates.set("loc", { id: "loc", state: "refused", code: "not_installed", reason: "Ollama is not installed. Install it from ollama.com. Flockdeck looks for it again at the next Test or session, with no restart." });
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Ollama is not installed"));
+  const download = button(view.root, "Download model");
+  assert.ok(isOff(download));
+  assert.equal(document.getElementById(download.getAttribute("aria-describedby")!)!.textContent, "Install Ollama from ollama.com first");
+  const link = view.root.querySelector<HTMLAnchorElement>(".provider-status a")!;
+  assert.deepEqual([link.textContent, link.getAttribute("href")], ["ollama.com", "https://ollama.com"]);
+  // Installed, its next status offers the download.
+  await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "model_missing", reason: "qwen3:30b is not downloaded" }));
+  await until(() => !isOff(button(view.root, "Download model")));
+  assert.ok(button(view.root, "Download model").classList.contains("btn-primary"));
 });

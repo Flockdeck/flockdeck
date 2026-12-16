@@ -1,8 +1,6 @@
 // Names for new and renamed files, checked before they are sent. The host
 // checks again.
-export const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
-export const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-export const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+import { dirOf, within } from "./paths.ts";
 
 /** The two letter tag a file row shows before the name of a script file. */
 export const typeTag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
@@ -26,8 +24,6 @@ export function folderPath(text: string): { dir: string } | { error: string } {
   return { dir };
 }
 
-/** Whether path is the one given or inside it. */
-export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + "/");
 
 /** The open folders after one of them, or a folder above them, is renamed. */
 export const renamedIn = (open: ReadonlySet<string>, from: string, to: string): Set<string> =>

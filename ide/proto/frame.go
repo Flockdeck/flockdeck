@@ -42,9 +42,11 @@ import (
 //   - 19: vcs.stashDrop's StashDropped and vcs.stashRestore, and
 //     vcs.tagDelete's Object and vcs.tagRestore, a dropped stash or deleted
 //     tag put back.
+//   - 20: sessions.queue's Was, a queued prompt changed meanwhile not
+//     replaced.
 const (
 	Major = 1
-	Minor = 19
+	Minor = 20
 )
 
 // How a local client connects.

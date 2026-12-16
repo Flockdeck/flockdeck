@@ -26,6 +26,8 @@ import { folderKey, sameCheckout } from "../../repos/repos.ts";
 import { endInFolder } from "../../sessions/actions.ts";
 import { isMac } from "../../app/ctx.ts";
 import { errorText } from "../../app/errors.ts";
+import { underWay } from "../../gitlog/ops.ts";
+import { commitMerge } from "../../changes/OperationCard.tsx";
 
 /** What a merge card reads out of its state: why it is blocked, or that it would conflict. */
 export const mergeStateText = (blocked: string | undefined, warning: string | undefined): string =>
@@ -48,7 +50,7 @@ export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfter
 export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?: boolean }) {
   const app = useApp();
   const open = useOpen();
-  const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
+  const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width", "status");
   const card = useRef<HTMLDivElement>(null);
   // A card scrolled away, as on the phone's list of them, reads once shown.
   const away = !useOnScreen(card);
@@ -57,6 +59,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   const [done, setDone] = useState<string>();
   // The files a merge from this card left in conflict in the project folder, each a way to resolve it.
   const [conflicted, setConflicted] = useState<string[]>([]);
+  // The files of a merge aborted from this card: the session that made the branch can then resolve them in its worktree.
+  const [aborted, setAborted] = useState<string[]>([]);
   // Merged from this card: what is left is the worktree and its sessions.
   const [merged, setMerged] = useState(false);
   // Once merged, the sessions still running in the folder are the next thing
@@ -110,6 +114,10 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   if (!merge) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading..." />;
   if (selfMerge(merge)) return null;
   const warning = conflictWarning(merge);
+  // Of the files the merge left in conflict, those still in conflict, as the project folder's status says.
+  const folder = conflicted.length > 0 ? app.statusOf("") : undefined;
+  const merging = !!folder && underWay(folder) === "merge";
+  const left = merging ? conflicted.filter((path) => folder!.changes.some((c) => c.conflict && c.path === path)) : [];
   // A worktree's own branch can go with its folder once merged, as the project chose last time.
   const removable = act && tree && !tree.main ? tree : undefined;
   const removeKey = removeAfterMergeKey(projectId ?? "");
@@ -117,7 +125,10 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   // A merge left these in conflict in the project folder: they are listed, and the first opens.
   const showConflicts = (paths: string[]) => {
     setConflicted(paths);
+    setAborted([]);
     app.setCheckout("");
+    // The list keeps to the folder's status, which says which are still in conflict.
+    void app.refreshStatus();
     open({ kind: "conflict", path: paths[0]!, checkout: "" });
   };
 
@@ -133,6 +144,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         danger: true,
         run: async () => {
           await app.transport.call("vcs.abort", { projectId: projectId!, checkout: "" });
+          setAborted(conflicted);
           setConflicted([]);
           setDone("The merge was aborted.");
           await Promise.all([app.refreshStatus(), read()]);
@@ -229,9 +241,9 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {warning && !done && <ConflictRegions merge={merge} />}
         <Status as="span" text={done} />
-        {conflicted.length > 0 && (
+        {left.length > 0 && (
           <ul class="merge-conflicts" aria-label="Conflicting files">
-            {conflicted.map((path) => (
+            {left.map((path) => (
               <li key={path}>
                 <span class="grow ellipsis">{visible(path)}</span>
                 <Button small variant="link" label={`Open ${visible(path)}`} onClick={() => open({ kind: "conflict", path, checkout: "" })}>
@@ -241,6 +253,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
             ))}
           </ul>
         )}
+        {conflicted.length > 0 && left.length === 0 && <Status as="span" text={merging ? "No conflicts are left: commit the merge to finish it." : `The merge is no longer under way in ${visible(merge.into)}.`} />}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
           <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
@@ -264,15 +277,26 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
             </OwnerButton>
           )}
           {/* The session that made the branch can resolve the conflicts in its own worktree. */}
-          {warning && !done && <AskToResolve checkout={checkout} into={merge.into} files={merge.conflicts ?? []} />}
-          {/* A merge left mid-way: its way out, and the session that can redo it cleanly. */}
-          {conflicted.length > 0 && (
-            <>
-              <AskToResolve checkout={checkout} into={merge.into} files={conflicted} />
-              <OwnerButton variant="danger" onClick={abort}>
-                Abort merge...
-              </OwnerButton>
-            </>
+          {/* Not while a merge is stopped in the project folder: the session resolves them in its worktree, once that merge is aborted. */}
+          {((warning && !done) || aborted.length > 0) && <AskToResolve checkout={checkout} into={merge.into} files={merge.conflicts?.length ? merge.conflicts : aborted} />}
+          {/* A merge left mid-way: its way on once resolved, and its way out. */}
+          {merging && left.length === 0 && (
+            <OwnerButton
+              variant="primary"
+              onClick={async () => {
+                if (!(await commitMerge(app, ""))) return;
+                setConflicted([]);
+                setDone("The merge is committed.");
+                setMerged(true);
+              }}
+            >
+              Commit merge
+            </OwnerButton>
+          )}
+          {merging && (
+            <OwnerButton variant="danger" onClick={abort}>
+              Abort merge...
+            </OwnerButton>
           )}
           {!done && <AskForChanges checkout={checkout} />}
           {running.length > 0 && (

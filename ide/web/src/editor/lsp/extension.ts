@@ -6,7 +6,7 @@ import { syntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import type { LSPAction, LSPCompletion, LSPCompletionDoc, LSPDiagnostic, LSPFold, LSPInlayHint, LSPPosition, LSPRange, LSPSignatureHelp, LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { menuKey } from "../../app/arrows.ts";
-import { comboLabel, editorKey } from "../../settings/model.ts";
+import { comboLabel, editorKey } from "../../settings/keys.ts";
 import { isMac } from "../../app/ctx.ts";
 import { serverFolding } from "./folds.ts";
 import { offsetIn, posAt } from "./places.ts";

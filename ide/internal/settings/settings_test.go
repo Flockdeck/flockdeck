@@ -188,7 +188,7 @@ func TestANewerVersionsSettingsAreKept(t *testing.T) {
 
 // Every shortcut the window lists can be changed: the host knows each action.
 func TestTheHostKnowsEveryShortcutTheWindowLists(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "settings", "model.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "settings", "keys.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}

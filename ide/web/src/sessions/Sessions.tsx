@@ -28,14 +28,16 @@ import { ownerOnly } from "../devices/model.ts";
 import { useNow } from "../app/now.ts";
 import { keepGrouping, readGrouping } from "./grouping.ts";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
+import type { Picked } from "./pick.ts";
 
 interface RowHandlers {
-  open(id: string): void;
+  click(e: MouseEvent, id: string): void;
+  pick(id: string, how: { run?: boolean; add?: boolean; from?: string }): void;
   menu(e: Event, s: Session): void;
 }
 
 /** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
-const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; where?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; depth?: number; where?: string; offline: boolean; selected?: boolean; picked?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
   const s = p.session;
   const clashes = useSelect(app.forecast.store, (f) => {
@@ -45,18 +47,25 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
   return (
     <button
       type="button"
-      class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
+      class={"row list-row session-row" + (p.selected ? " is-selected" : "") + (p.picked ? " is-picked" : "")}
       data-key={s.id}
       data-menu-key={s.id}
       aria-current={p.selected ? "true" : undefined}
       // A helper sits a step in under the session that started it, a few steps at most; its line names that session.
       style={p.depth ? { paddingLeft: `calc(var(--s-10) + ${Math.min(p.depth, maxIndent) * 16}px)` } : undefined}
-      onClick={() => p.on.current.open(s.id)}
+      onClick={(e) => p.on.current.click(e, s.id)}
       onContextMenu={(e) => p.on.current.menu(e, s)}
+      // Space picks the row, as in a file list; Enter opens it.
+      onKeyUp={(e) => e.key === " " && e.preventDefault()}
       onKeyDown={(e) => {
+        if (e.key === " ") {
+          e.preventDefault();
+          return p.on.current.pick(s.id, { add: true });
+        }
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        const next = arrowFocus(e.key, (e.currentTarget.closest(".tool-body") ?? document).querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
+        if (next && e.shiftKey) p.on.current.pick(next.dataset.key!, { run: true, from: s.id });
       }}
     >
       <StateDot state={dot(s)} />
@@ -64,6 +73,7 @@ const SessionRow = memo(function SessionRow(p: { session: Session; parent?: stri
         {s.name}
         <ProviderBadge id={s.provider} />
         {s.pinned && <span class="muted"> (pinned)</span>}
+        {p.picked && <span class="sr">, selected</span>}
       </span>
       <span class="list-line">{whereLine(p.where, checkoutName(s))}</span>
       <span class={s.state === "waiting" || mayBeStuck(s) ? "list-line is-waiting" : s.state === "exited" && !s.resuming ? "list-line is-bad" : "list-line"}>
@@ -238,7 +248,9 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
   return closed;
 }
 
-const filterLabels: Record<StateFilter, string> = { all: "All", waiting: "Waiting", working: "Working", finished: "Finished" };
+/** What the list shows: a state, or the working sessions that may be stuck, which the desk alone tells apart. */
+type ShowFilter = StateFilter | "stuck";
+const filterLabels: Record<ShowFilter, string> = { all: "All", waiting: "Waiting", stuck: "May be stuck", working: "Working", finished: "Finished" };
 
 
 const foldedKey = "flockdeck.sessionsFolded";
@@ -279,6 +291,8 @@ function useFolded(storage: Storage): [ReadonlySet<string>, (id: string) => void
 function GroupHead(p: { id: string; name: string; list: readonly Session[]; folded: boolean; onToggle: (id: string) => void; byState: boolean }) {
   // A state's heading is its state already.
   const waits = p.byState ? 0 : p.list.filter((s) => s.state === "waiting").length;
+  const stuck = p.byState ? 0 : p.list.filter(mayBeStuck).length;
+  const count = [waits && `${waits} waiting`, stuck && `${stuck} may be stuck`, p.list.length].filter(Boolean).join(", ");
   return (
     <h3 class="group-head session-group-head">
       <button type="button" class="session-fold" aria-expanded={!p.folded} onClick={() => p.onToggle(p.id)}>
@@ -286,9 +300,7 @@ function GroupHead(p: { id: string; name: string; list: readonly Session[]; fold
           {p.folded ? "▸" : "▾"}
         </span>
         <span class="grow ellipsis">{p.name}</span>
-        <span class={waits ? "session-group-count is-waiting" : "session-group-count muted"}>
-          {waits ? `${waits} waiting, ${p.list.length}` : p.list.length}
-        </span>
+        <span class={waits || stuck ? "session-group-count is-waiting" : "session-group-count muted"}>{count}</span>
       </button>
     </h3>
   );
@@ -317,7 +329,7 @@ export function SessionsTool() {
   );
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
-  const [filter, setFilter] = useState<StateFilter>("all");
+  const [filter, setFilter] = useState<ShowFilter>("all");
   const [folded, toggleFold, foldAll] = useFolded(app.storage);
   const [grouping, setGrouping] = useGrouping(app.storage);
   // The command box offers the menu of the session in hand.
@@ -332,7 +344,7 @@ export function SessionsTool() {
   // The filter and search narrow every group; a group they empty is left out.
   const narrowing = filter !== "all" || query.trim() !== "";
   const projectName = (s: Session) => projects.find((p) => p.id === s.projectId)?.name;
-  const shown = (s: Session) => (filter === "all" || filterOf(s) === filter) && sessionMatches(s, query, projectName(s));
+  const shown = (s: Session) => (filter === "all" || (filter === "stuck" ? mayBeStuck(s) : filterOf(s) === filter)) && sessionMatches(s, query, projectName(s));
   // Each group is a heading that folds: a project's id, or a state's.
   const grouped =
     grouping === "state"
@@ -343,19 +355,27 @@ export function SessionsTool() {
   const others = otherFolders(all, listed)
     .map((g) => ({ ...g, list: g.list.filter(shown) }))
     .filter((g) => g.list.length > 0);
-  const counts = stateCounts(all);
+  const counts = { ...stateCounts(all), stuck: all.filter(mayBeStuck).length };
   const waitingNow = waitingCount(all);
   const finished = endable([...groups.flatMap((g) => g.list), ...others.flatMap((g) => g.list)]);
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
   useRoving(list, ".session-row");
-  const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
+  // Several picked, for the actions of PickedBar; a plain click opens one and lets them go.
+  const [picks, setPicks] = useState<Picked>(none);
+  // The rules load with PickedBar, at the first pick.
+  const choose: RowHandlers["pick"] = (id, how) => void loadBar().then((m) => setPicks((was) => m.pickIn(list.current!, was, id, how)));
+  const on = useCurrent<RowHandlers>({
+    click: (e, id) => (e.ctrlKey || e.metaKey || e.shiftKey ? choose(id, { run: e.shiftKey, add: e.ctrlKey || e.metaKey }) : (setPicks(none), app.openSession(id))),
+    pick: choose,
+    menu: (e, s) => menu.open(e, sessionMenu(app, s)),
+  });
   const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
   const offline = conn.status !== "connected";
   // Grouped by state, a row names its project when more than one is open.
   const where = (s: Session) => (grouping === "state" && projects.length > 1 ? projectName(s) : undefined);
   const row = ({ s, depth }: { s: Session; depth: number }) => (
-    <LiveSessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} on={on} />
+    <LiveSessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} depth={depth} where={where(s)} offline={offline} selected={s.id === currentId} picked={picks.ids.includes(s.id)} on={on} />
   );
   const rows = (list: readonly Session[]) => withHelpers(list).map(row);
   return (
@@ -383,7 +403,8 @@ export function SessionsTool() {
             label="Show"
             value={filter}
             onChange={setFilter}
-            options={(["all", "waiting", "working", "finished"] as const).map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
+            // May be stuck is offered while any session may be.
+            options={(["all", "waiting", "stuck", "working", "finished"] as const).filter((f) => f !== "stuck" || counts.stuck > 0 || filter === "stuck").map((f) => ({ value: f, label: `${filterLabels[f]} ${counts[f]}` }))}
           />
           <Segmented
             label="Group by"
@@ -410,6 +431,7 @@ export function SessionsTool() {
           </div>
         </div>
       )}
+      {picks.ids.length > 0 && <PickedBar ids={picks.ids} set={setPicks} />}
       <div class="tool-body" ref={list} onFocusIn={menu.hold}>
         {view === "earlier" ? (
           <Earlier />
@@ -473,6 +495,10 @@ export function SessionsTool() {
 }
 
 // The phone's card for a request, loaded the first time Needs you has a prompt to answer.
+const none: Picked = { ids: [] };
+// One loader for the bar and the rules of picking, which it holds.
+const loadBar = () => import("./PickedBar.tsx");
+const PickedBar = lazy(() => loadBar().then((m) => m.PickedBar));
 const RequestCard = lazy(() => import("../phone/cards/Cards.tsx").then((m) => m.RequestCard));
 
 export function NeedsYou() {
