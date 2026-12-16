@@ -210,8 +210,9 @@ test("a tap names the machine whose worker showed it, and a window acts only on 
   assert.deepEqual(urls, ["/"]);
 });
 
-test("a browser without push says what to do: on an iPhone or iPad, open Flockdeck from the Home Screen", () => {
-  const home = /Add to Home Screen, and open Flockdeck from there\.$/;
+test("a browser without push says what to do: on an iPhone or iPad, open Flockdeck from the Home Screen, and pair there if it lists nothing", () => {
+  // The Home Screen page may not have the keys Safari has.
+  const home = /Add to Home Screen, and open Flockdeck from there\. If it lists no desktop there, pair this device again from there\.$/;
   assert.match(noPushText({ platform: "iPhone", touchPoints: 5, standalone: false }), home);
   // An iPad says it is a Mac, and has a touch screen.
   assert.match(noPushText({ platform: "MacIntel", touchPoints: 5, standalone: false }), home);

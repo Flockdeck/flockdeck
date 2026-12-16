@@ -152,14 +152,19 @@ export const pushPlace = (): PushPlace => ({
   standalone: globalThis.matchMedia?.("(display-mode: standalone)").matches ?? false,
 });
 
-/** Why this browser cannot take push, and what to do about it. */
 /** Safari on iPhone and iPad gives push only to a page opened from the Home Screen. */
 export function needsHomeScreen(p: PushPlace): boolean {
   const apple = /iPhone|iPad|iPod/.test(p.platform) || (p.platform === "MacIntel" && p.touchPoints > 1);
   return apple && !p.standalone;
 }
 
+/**
+ * Why this browser cannot take push, and what to do about it. It is said on
+ * a paired device, and a page opened from the Home Screen may not have the
+ * keys that Safari has, so it says what to do if it lists no desktop.
+ */
 export function noPushText(p: PushPlace): string {
-  if (needsHomeScreen(p)) return "On iPhone and iPad, push works from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Flockdeck from there.";
+  if (needsHomeScreen(p))
+    return "On iPhone and iPad, push works from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Flockdeck from there. If it lists no desktop there, pair this device again from there.";
   return "This browser does not support push notifications.";
 }
