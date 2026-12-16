@@ -127,6 +127,13 @@ jobs:
           go vet ./...
           go test -timeout 20m ./...
           sh ../../../.github/scripts/app-smoke.sh
+      # Each run restores the cache the last one saved and adds to it, so it
+      # grew past 900 MB, which took 12 to 23 seconds to restore. Go sets an
+      # entry's time when it uses one whose time is over an hour old, so an
+      # entry older than 90 minutes is one this run did not use.
+      - name: Drop what this run did not use from the Go cache
+        if: github.event_name == 'push' && steps.changes.outputs.code == 'true'
+        run: find "${{ steps.go.outputs.build }}" -type f -mmin +90 -delete
       - name: Save the Go cache
         if: github.event_name == 'push' && steps.changes.outputs.code == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
