@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -30,7 +31,7 @@ import (
 // the settings is a little longer, so that the host gives up first.
 const (
 	holdFor    = 600 * time.Second
-	holdMargin = 15 * time.Second
+	holdMargin = hostwait.Long
 )
 
 // cardsVersion is the Claude Code whose Allow and Deny were proven.
