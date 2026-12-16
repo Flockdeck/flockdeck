@@ -60,8 +60,9 @@ type keptSnap struct {
 }
 
 // forecast is Forecast with the snapshots of trees whose keys have not moved
-// since the last one kept again. keys are the trees' keys by path.
-func (k *kept) forecast(ctx context.Context, root string, trees []proto.Worktree, keys map[string]string) ([]proto.Overlap, []proto.MergeOrder, error) {
+// since the last one kept again. read is what the list read of each tree,
+// by path.
+func (k *kept) forecast(ctx context.Context, root string, trees []proto.Worktree, read map[string]treeRead) ([]proto.Overlap, []proto.MergeOrder, error) {
 	if len(trees) < 2 {
 		return []proto.Overlap{}, []proto.MergeOrder{}, nil
 	}
@@ -74,8 +75,8 @@ func (k *kept) forecast(ctx context.Context, root string, trees []proto.Worktree
 		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
 	}
 	defer k.give(r, trees)
-	return forecastIn(ctx, root, trees, r.scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
-		return r.snapshot(ctx, t, base, keys[t.Path])
+	return forecastIn(ctx, root, trees, read, r.scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
+		return r.snapshot(ctx, t, base, read[t.Path].key)
 	})
 }
 

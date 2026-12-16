@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -252,5 +253,30 @@ func TestASettingAddedBetweenChecksIsRefusedAtOnce(t *testing.T) {
 	git(t, work, "config", "--unset", "merge.x.driver")
 	if _, err := writesFiles(ctx, work); err != nil {
 		t.Errorf("a write after the setting was taken away: %v", err)
+	}
+}
+
+// The worktree list reads each tree's HEAD, and the forecast that follows it
+// in the same request takes the commits from there. It used to ask git for
+// the project folder's twice more and for each branch's once.
+func TestTheForecastTakesTheHeadsFromTheList(t *testing.T) {
+	main, _ := branched(t)
+	k := newKept()
+	t.Cleanup(func() {
+		for c, r := range k.repos {
+			k.drop(c, r)
+		}
+	})
+	trees, read, err := worktreesKeyed(ctx, main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, _, err := k.forecast(ctx, main, trees, read); err != nil {
+			t.Error(err)
+		}
+	})
+	if slices.Contains(runs, "git rev-parse HEAD") {
+		t.Errorf("the forecast asked git for a HEAD the list had read:\n%s", strings.Join(runs, "\n"))
 	}
 }
