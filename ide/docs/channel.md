@@ -625,7 +625,7 @@ What this rests on. A link pairing carries the host's fingerprint from the host,
 
 Raising it to Owner is where its code is compared. The device list marks it `needsCode` until then. Only the computer raises it (the shell or a local connection), and `devices.setRole` (or the control request) must carry the `fingerprint` listed with the safety code compared, which must be the device's; otherwise it is refused, and an Owner device's grant challenge for it is refused before any passkey is asked for. `flockdeck remote role <device> owner` shows the code and asks "Does the device show the same code?", and, as `verify` does, needs an interactive terminal to ask it. Once raised, the host keeps `codeCheckedAt`, and the device is lowered and raised again as any other.
 
-Turning the setting on is refused, and audited as `refused` with the outcome `ide_terminal`, for a command whose process is unknown or runs in one of the IDE's terminals, as `remote pair` is (6.5). Refused attempts from devices are audited too (`local_only`, `not_owner`). The audit line for a device paired by email names its key by the first 8 bytes of its fingerprint, in hex. A host with the setting off rejects a stated tunnel itself, whatever the relay last heard; and if the setting cannot be sent on the control connection, the host closes it and sends the setting again on the next one.
+Turning the setting on is refused, and audited as `refused` with the outcome `ide_terminal`, for a command whose process is unknown or runs in one of the IDE's terminals, as `remote pair` is (6.5). So is `remote enable` with `--relay`, `--client-origin` or a join code, audited against `enable`: the relay named, or the account the code is for, could then add Watch devices by email. A plain `enable` is not refused there. Refused attempts from devices are audited too (`local_only`, `not_owner`). The audit line for a device paired by email names its key by the first 8 bytes of its fingerprint, in hex. A host with the setting off rejects a stated tunnel itself, whatever the relay last heard; and if the setting cannot be sent on the control connection, the host closes it and sends the setting again on the next one.
 
 ## 6. Device list, roles and revocation
 
@@ -715,7 +715,7 @@ The host records a notice for each new pending device, each verified device, eac
 Two further measures concern Claude on the host:
 
 - The `--settings` file Flockdeck generates for each Claude session carries `permissions.deny` rules for `flockdeck remote *` (Bash and PowerShell).
-- `pair`, `verify`, `role` and `notices --seen` refuse to run when the Claude environment markers are set.
+- `pair`, `verify`, `role`, `remove`, `delete-account`, `join-code`, `email-pairing on`, `notices --seen`, and `enable` with `--relay`, `--client-origin` or a join code refuse to run when the Claude environment markers are set.
 
 These, the re-confirmation, the terminal-only check in 5.4 and the pairing refusal in 5.1 are speed bumps against accidents and casual misuse. They are not a boundary. A process of the host's user can unset a variable, call the program by another path, make a terminal, read `host.json` and call the local API, or edit state files while the host is stopped. An Owner device has a shell and can do the same, with no passkey prompt. What is left against a bad Owner is the notice, the audit log and revoke, and a process of the same user can tamper with the first two.
 

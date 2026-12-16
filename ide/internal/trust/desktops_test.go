@@ -155,3 +155,51 @@ func TestEmailPairingIsNotTurnedOnFromAnIDETerminal(t *testing.T) {
 		t.Errorf("a console's pid: %v", err)
 	}
 }
+
+// recordingRemote is a Remote that keeps what each enable was given.
+type recordingRemote struct {
+	fakeRemote
+	enabled []EnableOptions
+}
+
+func (r *recordingRemote) Enable(_ context.Context, o EnableOptions) (string, error) {
+	r.enabled = append(r.enabled, o)
+	return "", nil
+}
+
+// An enable that names a relay, a client origin or a join code can let in
+// devices whose code nobody compared here, so it is refused for a command
+// whose process is unknown or runs in one of the IDE's terminals, and audited.
+// A plain enable is not.
+func TestEnableIsNotPointedElsewhereFromAnIDETerminal(t *testing.T) {
+	f := setup(t)
+	const inTerminal = 7
+	remote := &recordingRemote{}
+	c := &Control{Store: f.s, Remote: remote, InTerminal: func(pid int) bool { return pid == inTerminal }}
+	ctx := context.Background()
+	pointed := []Request{{Relay: "https://relay.example"}, {Origin: "https://client.example"}, {Join: "ABCD-EFGH"}}
+	for _, q := range pointed {
+		for _, pid := range []int{0, -1, inTerminal} {
+			q.PID = pid
+			if _, err := c.Do(ctx, "enable", q); !errors.Is(err, ErrEnableInTerminal) {
+				t.Errorf("%+v: %v", q, err)
+			}
+		}
+	}
+	if len(remote.enabled) != 0 {
+		t.Fatalf("enabled with %+v", remote.enabled)
+	}
+	refused, _ := f.s.audit.List(Filter{Action: ActionRefused, Limit: 10})
+	if len(refused) == 0 || refused[0].Target != ActionEnable || refused[0].Outcome != "ide_terminal" {
+		t.Errorf("audited %+v, want the refusal", refused)
+	}
+	if _, err := c.Do(ctx, "enable", Request{PID: inTerminal}); err != nil {
+		t.Errorf("a plain enable in an IDE terminal: %v", err)
+	}
+	if _, err := c.Do(ctx, "enable", Request{Join: "ABCD-EFGH", PID: inTerminal + 1}); err != nil {
+		t.Errorf("a join code from a console: %v", err)
+	}
+	if len(remote.enabled) != 2 || remote.enabled[1].Join != "ABCD-EFGH" {
+		t.Errorf("enabled with %+v, want the plain enable and the console's", remote.enabled)
+	}
+}

@@ -511,12 +511,18 @@ func (s *Store) List() ([]Info, error) {
 	return out, nil
 }
 
-// Rename changes a verified or pending device's name.
-func (s *Store) Rename(id, name string) error {
+// Rename changes a verified or pending device's name, for the shell or an
+// Owner device. The caller's role is read again under the lock, as a role
+// change or revoke may have landed since its call began.
+func (s *Store) Rename(id, name, by string) error {
 	s.mu.Lock()
 	err := s.usableLocked()
 	d := s.findLocked(id)
-	if err == nil && d == nil {
+	switch {
+	case err != nil:
+	case by != Shell && !s.isOwnerLocked(by):
+		err = ErrNotAllowed
+	case d == nil:
 		err = ErrNoDevice
 	}
 	if err == nil {
