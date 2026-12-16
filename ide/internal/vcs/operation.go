@@ -56,30 +56,45 @@ func operationFrom(ctx context.Context, dir string, answers []string) proto.Oper
 	if len(answers) < len(operationMarks)+1 {
 		return ""
 	}
-	at := func(p string) string {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
-		return p
-	}
-	exists := func(p string) bool {
-		_, err := os.Stat(p)
-		return err == nil
-	}
-	// A repository that keeps its refs in reftable keeps CHERRY_PICK_HEAD
-	// and REVERT_HEAD in its tables, not as files: there git is asked.
-	reftable := exists(filepath.Join(at(answers[0]), "reftable"))
+	tables := inReftable(dir, answers[0])
 	for i, m := range operationMarks {
-		if exists(at(answers[i+1])) {
+		if markSet(ctx, dir, answers[i+1], m.name, m.ref, tables) {
 			return m.op
-		}
-		if m.ref && reftable {
-			if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", m.name); err == nil {
-				return m.op
-			}
 		}
 	}
 	return ""
+}
+
+// gitFile is p, a path git gave in answer to a question asked in dir, as a
+// path from anywhere.
+func gitFile(dir, p string) string {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	return p
+}
+
+// inReftable says whether the repository whose common git directory git
+// named common, asked in dir, keeps its refs in reftable. Such a repository
+// keeps MERGE_HEAD, CHERRY_PICK_HEAD and REVERT_HEAD in its tables, not as
+// files.
+func inReftable(dir, common string) bool {
+	_, err := os.Stat(filepath.Join(gitFile(dir, common), "reftable"))
+	return err == nil
+}
+
+// markSet says whether the operation mark name is set in dir: its file is
+// at path, which git named for it, or, for a ref in a repository whose refs
+// are in reftable, git is asked.
+func markSet(ctx context.Context, dir, path, name string, ref, tables bool) bool {
+	if _, err := os.Stat(gitFile(dir, path)); err == nil {
+		return true
+	}
+	if !ref || !tables {
+		return false
+	}
+	_, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", name)
+	return err == nil
 }
 
 // operationMarks are what git keeps in its folder while each operation is
@@ -140,11 +155,7 @@ func gitPath(ctx context.Context, dir, name string) (string, error) {
 	if err != nil {
 		return "", gitFailed(err)
 	}
-	path = strings.TrimSpace(path)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	return path, nil
+	return gitFile(dir, strings.TrimSpace(path)), nil
 }
 
 // writing is writesFiles, and the checkout's prefix and the operation under
