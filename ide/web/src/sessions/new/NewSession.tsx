@@ -15,6 +15,7 @@ import { startOrAsk } from "../memory.ts";
 import { branchError, canBranch, noCommitText, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
+import { MakeRepo } from "../../changes/MakeRepo.tsx";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
@@ -201,7 +202,13 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
       )}
       {/* A folder that is not a repository has no branches to give a session. */}
-      {status === "nogit" && !choice.repo && !p.checkout && <p class="muted hint">{notGitText}</p>}
+      {/* The way on, here, where a first session is started: without it, the next session edits the same files. */}
+      {status === "nogit" && !choice.repo && !p.checkout && (
+        <div class="hint">
+          <p class="muted">{notGitText}</p>
+          <MakeRepo />
+        </div>
+      )}
       {worktree && <RepoSelect choice={choice} />}
       {worktree && <SetPicks choice={choice} set={set} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
