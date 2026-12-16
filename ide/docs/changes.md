@@ -18,6 +18,11 @@ Desktop app:
 - A copy run from the temporary folder leaves start at sign-in alone.
 - The app's log has tokens removed.
 
+Notifications:
+
+- A browser window says when a session may be stuck.
+- With no other provider, the out-of-usage notice says to add one.
+
 ## v1.0.37 (15 December 2026)
 
 Conflicts:
