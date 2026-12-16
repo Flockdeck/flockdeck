@@ -7,17 +7,18 @@ import (
 
 // fakes records what a Desk shows and does.
 type fakes struct {
-	mu       sync.Mutex
-	menus    []Menu
-	badge    int
-	notices  []Notice
-	focused  bool
-	opened   int
-	sessions []string
-	paired   int
-	signIn   []bool
-	restarts int
-	quit     int
+	mu           sync.Mutex
+	menus        []Menu
+	badge        int
+	notices      []Notice
+	focused      bool
+	opened       int
+	sessions     []string
+	paired       int
+	signIn       []bool
+	restarts     int
+	hostRestarts int
+	quit         int
 	// withdrawn counts notifications taken back.
 	withdrawn int
 }
@@ -32,6 +33,7 @@ func (f *fakes) OpenSession(id string)    { f.sessions = append(f.sessions, id) 
 func (f *fakes) Pair()                    { f.paired++ }
 func (f *fakes) SetStartAtSignIn(on bool) { f.signIn = append(f.signIn, on) }
 func (f *fakes) RestartToUpdate()         { f.restarts++ }
+func (f *fakes) RestartHost()             { f.hostRestarts++ }
 func (f *fakes) Quit()                    { f.quit++ }
 
 func (f *fakes) menu() Menu { return f.menus[len(f.menus)-1] }

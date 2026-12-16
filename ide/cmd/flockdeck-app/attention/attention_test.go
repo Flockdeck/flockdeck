@@ -335,3 +335,31 @@ func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
 		t.Errorf("after the host came back: %v", got)
 	}
 }
+
+// A host that runs but has stopped answering is offered for a restart, by
+// the person only; once it answers again the offer goes.
+func TestAHostThatStoppedAnsweringIsOfferedForARestart(t *testing.T) {
+	d, f := newDesk()
+	d.Disconnected()
+	d.SetHung(true)
+	got := labels(f.menu())
+	if !slices.Contains(got, RestartLabel) || slices.Contains(got, notRunning) || f.menu().Tooltip != notAnswering {
+		t.Fatalf("menu %v, tooltip %q", got, f.menu().Tooltip)
+	}
+	if f.hostRestarts != 0 {
+		t.Fatal("restarted without being asked")
+	}
+	for _, it := range f.menu().Items {
+		if it.Label == RestartLabel {
+			it.Choose()
+		}
+	}
+	if f.hostRestarts != 1 {
+		t.Fatalf("choosing it restarted %d times", f.hostRestarts)
+	}
+	d.SetHung(false)
+	d.Connected()
+	if got := labels(f.menu()); slices.Contains(got, RestartLabel) {
+		t.Fatalf("still offered once it answers: %v", got)
+	}
+}

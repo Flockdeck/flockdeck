@@ -43,6 +43,8 @@ func TestAHostThatCannotBeStartedAgainIsSaidOnce(t *testing.T) {
 		},
 		window: w, notify: func(n attention.Notice) { notices = append(notices, n) },
 		quitApp: func() { t.Fatal("quit the app") },
+		hung:    func() (desk.Hung, bool) { return desk.Hung{}, false },
+		offer:   func(bool) {},
 	}
 	at := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	run := func(d time.Duration) {
@@ -85,6 +87,8 @@ func TestAHostQuitOnPurposeTakesTheAppOnceTheWindowCloses(t *testing.T) {
 		probe:  func() (string, bool) { return "", false },
 		start:  func() (string, error) { t.Fatal("started a host quit on purpose"); return "", nil },
 		window: w, notify: func(attention.Notice) {}, quitApp: func() { quit++ },
+		hung:  func() (desk.Hung, bool) { return desk.Hung{}, false },
+		offer: func(bool) {},
 	}
 	at := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	if k.step(at) || k.step(at.Add(time.Minute)) || quit != 0 {
@@ -113,4 +117,143 @@ func TestTheAppsLogHoldsNoSecret(t *testing.T) {
 		log.Printf("tray: %s", s.Line)
 	}
 	redacttest.Leaked(t, out.String())
+}
+
+// hungRig is a keeper over a host that holds on but does not answer, with
+// every part a fake: nothing real is probed, ended or started.
+type hungRig struct {
+	k         *hostKeeper
+	w         *fakeHostWindow
+	answers   bool
+	notices   []attention.Notice
+	offers    []bool
+	ended     []desk.Hung
+	starts    int
+	yes       bool
+	asked     []string
+	at        time.Time
+	duringAsk func()
+}
+
+func newHungRig(t *testing.T) *hungRig {
+	r := &hungRig{w: &fakeHostWindow{open: true}, at: time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)}
+	r.k = &hostKeeper{
+		keep:    &desk.Keeper{Dir: t.TempDir(), Down: keepDown, Every: keepEvery, Most: keepMost, Steady: keepSteady},
+		probe:   func() (string, bool) { return "http://127.0.0.1:5/#t=x", r.answers },
+		start:   func() (string, error) { r.starts++; return "", errors.New("Flockdeck did not start") },
+		window:  r.w,
+		notify:  func(n attention.Notice) { r.notices = append(r.notices, n) },
+		quitApp: func() { t.Fatal("quit the app") },
+		hung:    func() (desk.Hung, bool) { return desk.Hung{PID: 4242, Live: 3}, true },
+		end:     func(h desk.Hung) error { r.ended = append(r.ended, h); return nil },
+		offer:   func(on bool) { r.offers = append(r.offers, on) },
+		confirm: func(q string) bool {
+			r.asked = append(r.asked, q)
+			if r.duringAsk != nil {
+				r.duringAsk()
+			}
+			return r.yes
+		},
+	}
+	return r
+}
+
+func (r *hungRig) run(d time.Duration) {
+	for end := r.at.Add(d); r.at.Before(end); r.at = r.at.Add(2 * time.Second) {
+		r.k.step(r.at)
+	}
+}
+
+func (r *hungRig) noticed(title string) int {
+	n := 0
+	for _, x := range r.notices {
+		if x.Title == title {
+			n++
+		}
+	}
+	return n
+}
+
+// A host silent for two minutes is offered for a restart, said once with
+// what a restart stops, and never ended by itself however long it stays.
+func TestAHungHostIsOfferedAndNeverEndedByItself(t *testing.T) {
+	r := newHungRig(t)
+	r.run(hungAfter - 4*time.Second)
+	if len(r.offers) != 0 {
+		t.Fatal("offered before two minutes")
+	}
+	r.run(time.Hour)
+	if len(r.offers) != 1 || !r.offers[0] || r.noticed(hungTitle) != 1 {
+		t.Fatalf("offers %v, notices %+v", r.offers, r.notices)
+	}
+	for _, n := range r.notices {
+		if n.Title == hungTitle && (!strings.Contains(n.Body, "3 sessions will stop and resume") || !strings.Contains(n.Body, attention.RestartLabel)) {
+			t.Errorf("the notice says %q", n.Body)
+		}
+	}
+	if len(r.ended) != 0 || len(r.asked) != 0 {
+		t.Fatalf("ended %v, asked %v without the person", r.ended, r.asked)
+	}
+	r.answers = true
+	r.run(4 * time.Second)
+	if r.offers[len(r.offers)-1] {
+		t.Fatal("the offer stayed once the host answered")
+	}
+	r.k.restart()
+	if len(r.asked) != 0 {
+		t.Fatal("asked to restart a host that answers")
+	}
+}
+
+// Chosen, the restart asks first, saying what stops; a no ends nothing, a
+// yes ends the hung host and starts a new one, whose page the window shows.
+func TestARestartAsksThenEndsAndStarts(t *testing.T) {
+	r := newHungRig(t)
+	r.run(hungAfter + 4*time.Second)
+	r.k.restart()
+	if len(r.asked) != 1 || !strings.Contains(r.asked[0], "3 sessions will stop and resume") || len(r.ended) != 0 {
+		t.Fatalf("asked %q, ended %v", r.asked, r.ended)
+	}
+	r.yes = true
+	starts := r.starts
+	r.k.start = func() (string, error) { r.starts++; r.answers = true; return "http://127.0.0.1:7/#t=new", nil }
+	r.k.restart()
+	if len(r.ended) != 1 || r.ended[0] != (desk.Hung{PID: 4242, Live: 3}) || r.starts != starts+1 {
+		t.Fatalf("ended %v, started %d", r.ended, r.starts-starts)
+	}
+	if last := r.w.urls[len(r.w.urls)-1]; last != desk.AppURL("http://127.0.0.1:7/#t=new") || r.offers[len(r.offers)-1] {
+		t.Fatalf("window on %s, offers %v", last, r.offers)
+	}
+}
+
+// A host that answers again while the question is open is not ended.
+func TestAHostThatAnswersWhileAskedIsNotEnded(t *testing.T) {
+	r := newHungRig(t)
+	r.run(hungAfter + 4*time.Second)
+	r.yes = true
+	r.duringAsk = func() { r.answers = true; r.run(2 * time.Second) }
+	r.k.restart()
+	if len(r.ended) != 0 {
+		t.Fatalf("ended %v", r.ended)
+	}
+}
+
+// One that could not be ended is said, and stays offered.
+func TestAHostThatCouldNotBeEndedIsSaid(t *testing.T) {
+	r := newHungRig(t)
+	r.run(hungAfter + 4*time.Second)
+	r.yes = true
+	r.k.end = func(desk.Hung) error { return errors.New("Flockdeck (process 4242) did not end") }
+	r.k.restart()
+	if r.noticed(hungTitle) != 2 || !r.offers[len(r.offers)-1] {
+		t.Fatalf("notices %+v, offers %v", r.notices, r.offers)
+	}
+}
+
+func TestWhatARestartStopsIsSaid(t *testing.T) {
+	for live, want := range map[int]string{0: "No session is running.", 1: "1 session will stop and resume.", 4: "4 sessions will stop and resume."} {
+		if got := stopping(live); got != want {
+			t.Errorf("%d: %q", live, got)
+		}
+	}
 }

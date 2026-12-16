@@ -49,11 +49,13 @@ const uniqueID = "ai.flockdeck.app"
 // appShell is what the app is made of, wired together: it does what the tray,
 // notifications and macOS menu ask (attention.Actions), and answers the page.
 type appShell struct {
-	app      *application.App
-	win      *appWindow
-	link     *hostLink
-	desk     *attention.Desk
-	updater  *relaunch.Updater
+	app     *application.App
+	win     *appWindow
+	link    *hostLink
+	desk    *attention.Desk
+	updater *relaunch.Updater
+	// keeper keeps the host, nil with no state directory.
+	keeper   *hostKeeper
 	notifier systemNotifier
 	prefs    keptFile[attention.Prefs]
 	// quitting is set once the app is on its way out.
@@ -136,6 +138,9 @@ func main() {
 	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.quit})
 	s.link.updater = s.updater
 	s.desk.SetPrefs(s.prefs.load())
+	if dir != "" {
+		s.keeper = newHostKeeper(dir, win, s.notifier.Notify, s.desk.SetHung, s.confirm, s.quit)
+	}
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
 		// It may come on the GUI thread, which opening the window waits on.
 		if n, ok := clicked(r); ok {
@@ -167,7 +172,7 @@ func main() {
 		}
 		if dir != "" {
 			go s.link.run(context.Background())
-			go s.keepHost(dir)
+			go s.keepHost()
 			go s.followUpdate()
 		}
 	})
@@ -185,12 +190,28 @@ func main() {
 func logTo(w io.Writer) { log.SetOutput(redact.Writer(w)) }
 
 // keepHost keeps the host running and the window on its page (hostKeeper).
-func (s *appShell) keepHost(dir string) {
-	k := newHostKeeper(dir, s.win, s.notifier.Notify, s.quit)
+func (s *appShell) keepHost() {
 	for now := range time.Tick(2 * time.Second) {
-		if k.step(now) {
+		if s.keeper.step(now) {
 			return
 		}
+	}
+}
+
+// confirm asks question in a dialog with Restart and Cancel, and reports
+// whether Restart was chosen. Closing the dialog cancels.
+func (s *appShell) confirm(question string) bool {
+	answer := make(chan bool, 2)
+	d := s.app.Dialog.Question().SetTitle("Restart Flockdeck?").SetMessage(question)
+	d.AddButton("Restart").OnClick(func() { answer <- true })
+	no := d.AddButton("Cancel").OnClick(func() { answer <- false })
+	d.SetDefaultButton(no).SetCancelButton(no)
+	d.Show()
+	select {
+	case ok := <-answer:
+		return ok
+	case <-time.After(10 * time.Minute):
+		return false
 	}
 }
 
@@ -245,6 +266,14 @@ func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }
 func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
+
+// RestartHost asks, then ends the host that stopped answering and starts it
+// again. The tray calls it on the GUI thread, which the dialog needs free.
+func (s *appShell) RestartHost() {
+	if s.keeper != nil {
+		go s.keeper.restart()
+	}
+}
 
 // Quit asks the page's Quit question, which says what quitting stops, when
 // the host is there to quit; without one, only the app is left to quit.
