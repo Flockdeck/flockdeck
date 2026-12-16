@@ -8,6 +8,71 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.37 (15 December 2026)
+
+Conflicts:
+
+- Conflicts name each side by its branch or commit, not yours and
+  theirs; a rebase says which side is the new base.
+- An unshelve with conflicts says where they are, offers Resolve and
+  keeps the shelf.
+- On the phone, a conflicted file says so and where to resolve it.
+- A shelf or stash conflict names "your files" and "the shelf" or
+  "the stash".
+- A stopped merge's card drops resolved files and offers Commit merge;
+  Ask *helper* to resolve them shows after Abort merge.
+- The phone's Sessions shows a merge or rebase stopped on conflicts.
+
+Sessions:
+
+- A session whose Claude has exited can be removed from the list, alone
+  or with End finished...
+- Pick several sessions in the list, then End, Remove from list or Move
+  them in one step; picks hidden by a filter, search or fold are dropped.
+- "May be stuck" is its own group after Waiting, and project headings
+  count it; the Show filter has it while any session may be stuck.
+- A session's tab says "may be stuck" or "exited".
+- Team shows the helper-limit line only on sessions that start helpers.
+- The Team tool window can show every open project's team.
+
+Local models:
+
+- A port held by another program is reported as in use.
+- Ollama stopping mid-download says so; a download that ends
+  without finishing is not counted as done.
+- A session's own model is checked and loaded; a busy server refuses a
+  second model, and a missing one points to ollama pull.
+- Move back moves only sessions between turns.
+- A model download says how long it has left, and KV cache type has
+  a hint.
+- Download model is off until Ollama is installed, and Flockdeck looks
+  for Ollama again with no restart.
+
+Fixes:
+
+- A helper approved after its manager ended is not started.
+- A helper's final answer survives the machine stopping as it ends.
+- A helper whose folder was deleted is reported with why.
+- Worktrees are made one at a time, so two managers asking for one
+  branch leave no unrecognised worktree.
+- A session cut off mid-turn by a restart says so; a helper cut off or
+  interrupted is reported to its manager.
+- A model download goes on after a restart.
+- A window that connects to a newer version offers Reload.
+- Two devices at once: a queued prompt is not replaced unseen (protocol
+  minor 20), a second merge says the branch is already merged, and a
+  second discard says the worktree is already gone.
+- Secrets are removed from the journal, the audit log and the doctor's
+  report too, and the Windows data folder is kept private.
+
+Performance:
+
+- The conflict forecast keeps each worktree's snapshot and rebuilds
+  only those that changed: 24 git commands instead of 82 for a refresh
+  with nothing changed, with 5 worktrees of 100,000 files.
+- First loads stay the size of v1.0.36's, compressed: phone 47,685
+  bytes (48,196), desktop 131,946 (131,944), entry 32,648 (32,696).
+
 ## v1.0.36 (15 December 2026)
 
 Views:
