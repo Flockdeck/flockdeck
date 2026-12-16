@@ -333,6 +333,8 @@ func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
 	d.Connected()
 	if got := labels(f.menu()); !slices.Contains(got, "Pair a device") || !slices.Contains(got, "Start at sign-in [true]") || slices.Contains(got, notRunning) {
 		t.Errorf("after the host came back: %v", got)
+	}
+}
 
 // With Names on, a notification names the session and what it needs; off,
 // as by default, it says only that something needs you.
