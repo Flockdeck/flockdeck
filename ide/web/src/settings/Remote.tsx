@@ -9,6 +9,7 @@ import { Banner, Button, Input, Switch, ErrorText, Status } from "../controls/in
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
@@ -62,6 +63,10 @@ function PairHere({ origin }: { origin: string }) {
   );
 }
 
+/** What the relay field says at the machine, with the default when the host names it. */
+export const relayHint = (fallback: string | undefined) =>
+  `The server that connects your devices to this desktop. Change it only for a relay you host yourself: every device then pairs again.${fallback ? ` The default is ${fallback}.` : ""}`;
+
 /** What the Remote page says under Pair a device: how a phone pairs, and where the remote page is. */
 export const pairHereText = (origin: string) =>
   `Shows a one-time code to scan with your phone's camera, which pairs it with this desktop.${origin ? ` Paired devices open Flockdeck at ${origin}.` : ""}`;
@@ -113,6 +118,8 @@ export function Remote() {
     );
   }
   const readOnly = app.readOnly || busy;
+  // An older host does not say which relay is the default.
+  const fallback = hostHas(app, "defaultRelay") ? state.defaultRelay : undefined;
   // A code is sent only when turning on; the host uses it if it has to register.
   const set = (enabled: boolean, to?: string) =>
     run(() => app.transport.call("remote.set", { enabled, relay: to, ...(enabled ? { join: join.trim() || undefined, invite: invite.trim() || undefined } : {}) }));
@@ -203,11 +210,17 @@ export function Remote() {
       <h3>Relay</h3>
       <Input
         label="Relay"
-        hint={state.local ? "The server that connects your devices to this desktop. Change it only for a relay you host yourself: every device then pairs again." : `Only ${app.machine} itself can change it.`}
+        hint={state.local ? relayHint(fallback) : `Only ${app.machine} itself can change it.`}
         value={relay}
         onInput={setRelay}
         disabled={readOnly || !state.local}
       />
+      {/* It fills the field, and Change relay asks as for any other. */}
+      {state.local && fallback && relay.trim() !== fallback && (
+        <Button variant="link" disabled={readOnly} onClick={() => setRelay(fallback)}>
+          Use the default relay
+        </Button>
+      )}
       {state.local && relay.trim() !== state.relay && (
         <div class="settings-actions">
           <Button onClick={() => setAsking("relay")}>Change relay...</Button>

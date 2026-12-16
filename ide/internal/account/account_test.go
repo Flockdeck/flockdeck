@@ -51,6 +51,16 @@ func TestTheRemotePageIsAQRCodeWhileOn(t *testing.T) {
 		t.Fatal("a code while off:", st.ClientQR)
 	}
 }
+
+// The state names the default relay, chosen or not, so Settings can say it
+// and go back to it.
+func TestTheStateNamesTheDefaultRelay(t *testing.T) {
+	o := Options{Tunnel: &fake{}, DefaultRelay: "https://default", Local: func(context.Context) bool { return true }}
+	if st := state(context.Background(), o); st.DefaultRelay != "https://default" || st.Relay != "https://one" {
+		t.Fatalf("relay %q, default %q", st.Relay, st.DefaultRelay)
+	}
+}
+
 func (f *fake) Enable(_ context.Context, o trust.EnableOptions) (string, error) {
 	f.enabled, f.join = o.Relay, o.Join+"/"+o.Invite
 	if f.asksEmail && f.verify == nil {
