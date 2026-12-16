@@ -22,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 const (
@@ -315,6 +316,7 @@ func (s *Store) saveLocked() error {
 
 // saveAgain is the retry of a failed save.
 func (s *Store) saveAgain() {
+	defer guard.Recover("saving the device list again")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.retry = nil
