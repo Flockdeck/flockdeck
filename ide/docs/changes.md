@@ -24,6 +24,9 @@ Notifications:
 
 - A browser window says when a session may be stuck.
 - With no other provider, the out-of-usage notice says to add one.
+- Notices name the project when several are open.
+- A browser's stuck notification is taken back when the session works.
+- "Show session names in notifications", off by default.
 
 ## v1.0.37 (15 December 2026)
 
