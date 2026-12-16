@@ -167,7 +167,8 @@ export function Remote() {
           </div>
         </div>
       )}
-      <JoinCodeRow state={state} />
+      {/* Before remote access is on here, a code is entered, not made: one row, not two alike. */}
+      {!code.enter && <JoinCodeRow state={state} />}
       {code.enter && (
         <>
           <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
