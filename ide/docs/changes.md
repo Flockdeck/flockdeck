@@ -34,6 +34,12 @@ Sessions:
 - Claude Code installed with npm or Homebrew is found with no restart.
 - New session says what a team is.
 
+Phone:
+
+- Pairing keeps the safety code shown, says to save the passkey, and
+  gives the Home Screen advice before the keys are made.
+- Make Owner straight after Verify does not ask for the code again.
+
 Accessibility:
 
 - The focus stays in place after Allow or Deny, and after the last
