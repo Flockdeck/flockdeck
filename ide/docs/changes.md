@@ -31,6 +31,8 @@ Notifications:
 Sessions:
 
 - New session offers Create a git repository in a plain folder.
+- Claude Code installed with npm or Homebrew is found with no restart.
+- New session says what a team is.
 
 Accessibility:
 
