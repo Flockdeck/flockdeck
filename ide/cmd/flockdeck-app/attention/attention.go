@@ -61,6 +61,10 @@ type Prefs struct {
 	// Helpers shows one when a helper finishes, whatever Finished says: a
 	// helper's turn ending is its work done.
 	Helpers bool `json:"helpers"`
+	// Names has a notification name the session and what it needs, such as
+	// "Docs is waiting", in place of the fixed text. Off by default: a
+	// notification can show on a locked screen.
+	Names bool `json:"names"`
 }
 
 // DefaultPrefs apply until the window has sent its own.
@@ -201,7 +205,7 @@ func (d *Desk) Sessions(all []proto.Session) {
 			d.waiting = append(d.waiting, s)
 		}
 		if !first && d.notable(old[s.ID], oldStuck[s.ID], s) {
-			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
+			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: d.bodyLocked(s)})
 		}
 	}
 	now := d.now()
@@ -279,6 +283,23 @@ func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
 	if added && !d.window.Focused() {
 		d.notifier.Notify(Notice{Title: noticeTitle, Body: emailBody})
 	}
+}
+
+// bodyLocked is what a notification of s says: the fixed text, or with
+// Names on, the session's name and what it needs, never what it was asked
+// or what it wrote.
+func (d *Desk) bodyLocked(s proto.Session) string {
+	switch {
+	case !d.prefs.Names:
+		return waitingBody
+	case s.StuckLong:
+		return s.Name + " may be stuck"
+	case s.State == proto.StateWaiting:
+		return s.Name + " is waiting"
+	case s.State == proto.StateLimited:
+		return s.Name + " is out of Claude usage"
+	}
+	return s.Name + " has finished"
 }
 
 // needsYou is whether a session waits for the person: one that waits, one

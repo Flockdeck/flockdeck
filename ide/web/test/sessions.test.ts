@@ -344,6 +344,9 @@ test("notices follow this client's settings, and the browser's says nothing abou
   assert.equal(browserNotifier(Fake as unknown as typeof Notification).show(), true);
   assert.deepEqual([made[0]![0], made[0]![1]!.body], [title, body]);
   assert.deepEqual([title, body], ["Flockdeck", "Something needs you"]);
+  // With Show session names on, the text the window gives.
+  assert.equal(browserNotifier(Fake as unknown as typeof Notification).show(undefined, "Docs is waiting"), true);
+  assert.ok(made[1]![1]!.body === "Docs is waiting");
   assert.equal(browserNotifier(undefined).show(), false);
 
   const host = new FakeHost();

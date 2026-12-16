@@ -130,7 +130,7 @@ export const pages: {
     label: "Notifications",
     page: NotificationSettings,
     keptBy: "device",
-    settings: ["Notice in this window when a session is waiting", "Also when a session finishes its turn", "When a helper finishes", "Browser notification", "System notification", "Push to devices", "Push to this device"],
+    settings: ["Notice in this window when a session is waiting", "Also when a session finishes its turn", "When a helper finishes", "Browser notification", "System notification", "Show session names in notifications", "Push to devices", "Push to this device"],
     aliases: { "Push to devices": ["phone", "mobile"], "System notification": ["alerts", "sound", "do not disturb"] },
   },
   {

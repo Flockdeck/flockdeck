@@ -857,7 +857,7 @@ export class Controller {
     const away = !visible || globalThis.document?.visibilityState === "hidden";
     // One system notification for a burst: the text is the same each time.
     if (notify.browser && away && !this.notifier.byApp) {
-      if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) {
+      if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id), notify.names ? text : undefined)) {
         this.#lastAlert = now;
         this.#alerted = new Map([[s.id, s.state]]);
       } else if (this.#alerted.size) this.#alerted.set(s.id, s.state);

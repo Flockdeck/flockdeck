@@ -333,5 +333,50 @@ func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
 	d.Connected()
 	if got := labels(f.menu()); !slices.Contains(got, "Pair a device") || !slices.Contains(got, "Start at sign-in [true]") || slices.Contains(got, notRunning) {
 		t.Errorf("after the host came back: %v", got)
+
+// With Names on, a notification names the session and what it needs; off,
+// as by default, it says only that something needs you.
+func TestNamesAreShownOnlyWhenAskedFor(t *testing.T) {
+	d, f := newDesk()
+	d.SetPrefs(Prefs{Notify: true, Finished: true, Names: true})
+	d.Sessions([]proto.Session{session("a", proto.StateWorking), session("b", proto.StateWorking), session("c", proto.StateWorking), session("d", proto.StateWorking)})
+	stuck := session("d", proto.StateWorking)
+	stuck.StuckLong = true
+	cases := []struct {
+		list []proto.Session
+		want string
+	}{
+		{[]proto.Session{session("a", proto.StateWaiting)}, "session a is waiting"},
+		{[]proto.Session{session("b", proto.StateLimited)}, "session b is out of Claude usage"},
+		{[]proto.Session{session("c", proto.StateFinished)}, "session c has finished"},
+		{[]proto.Session{stuck}, "session d may be stuck"},
+	}
+	working := func(but proto.Session) []proto.Session {
+		var out []proto.Session
+		for _, id := range []string{"a", "b", "c", "d"} {
+			if id == but.ID {
+				out = append(out, but)
+			} else {
+				out = append(out, session(id, proto.StateWorking))
+			}
+		}
+		return out
+	}
+	for i, c := range cases {
+		d.Sessions(working(proto.Session{}))
+		f.notices = nil
+		d.told = time.Time{}
+		d.Sessions(working(c.list[0]))
+		if len(f.notices) != 1 || f.notices[0].Body != c.want {
+			t.Errorf("case %d: notices %+v, want %q", i, f.notices, c.want)
+		}
+	}
+	d.Sessions(working(proto.Session{}))
+	d.SetPrefs(Prefs{Notify: true})
+	f.notices = nil
+	d.told = time.Time{}
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting)})
+	if len(f.notices) != 1 || f.notices[0].Body != "Something needs you" {
+		t.Errorf("with names off: %+v", f.notices)
 	}
 }

@@ -77,3 +77,30 @@ test("with several projects open, a notice names the session's project", { timeo
   await until(() => app.state.toast !== undefined);
   assert.equal(app.state.toast!.text, "Docs in api asked a question");
 });
+
+test("a system notification names the session only once Show session names is on", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const a = host.addSession(p.id, "Docs", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  // System notifications are kept apart by a few seconds: the clock jumps past that.
+  const real = Date.now.bind(Date);
+  let skew = 0;
+  t.mock.method(Date, "now", () => real() + skew);
+  const said: (string | undefined)[] = [];
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: (_click, text) => (said.push(text), true) };
+  app.setNotify({ browser: true, inApp: false });
+  await until(() => (app.state.sessions?.length ?? 0) === 1);
+  assert.equal(app.state.notify.names, false, "off unless asked for");
+  host.setSession(a.id, { state: "waiting", waitingFor: "question" });
+  await until(() => said.length === 1);
+  assert.equal(said[0], undefined, "the fixed text");
+  host.setSession(a.id, { state: "working" });
+  await until(() => app.state.sessions![0]!.state === "working");
+  app.setNotify({ names: true });
+  skew += 10_000;
+  host.setSession(a.id, { state: "waiting", waitingFor: "question" });
+  await until(() => said.length === 2);
+  assert.equal(said[1], "Docs asked a question");
+});
