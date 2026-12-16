@@ -20,7 +20,8 @@ func TestThePagesMessagesAreRead(t *testing.T) {
 		"flockdeck:notifyTest":   {kind: notifyTestMessage},
 		`flockdeck:notify:{"notify":false,"finished":true,"helpers":false}`: {kind: notifyMessage, prefs: attention.Prefs{Finished: true}},
 		// A setting the page does not send keeps its default.
-		`flockdeck:notify:{"notify":true,"finished":false}`: {kind: notifyMessage, prefs: attention.Prefs{Notify: true, Helpers: true}},
+		`flockdeck:notify:{"notify":true,"finished":false}`:                             {kind: notifyMessage, prefs: attention.Prefs{Notify: true, Helpers: true}},
+		`flockdeck:notify:{"notify":true,"finished":false,"helpers":true,"names":true}`: {kind: notifyMessage, prefs: attention.Prefs{Notify: true, Helpers: true, Names: true}},
 	} {
 		got, ok := readMessage(message)
 		if !ok || got.kind != want.kind || got.prefs != want.prefs {

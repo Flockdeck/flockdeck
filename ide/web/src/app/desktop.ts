@@ -7,8 +7,8 @@ import { bindingOf, shortcutList, type Bindings, type Shortcut } from "../settin
 export { desktopMessages, desktopPost, type Post };
 
 /** What the app's notifications follow, from the window's Notifications settings. */
-export const notifyMessage = (s: { browser: boolean; finished: boolean; helpers: boolean }) =>
-  desktopMessages.notify + JSON.stringify({ notify: s.browser, finished: s.finished, helpers: s.helpers });
+export const notifyMessage = (s: { browser: boolean; finished: boolean; helpers: boolean; names: boolean }) =>
+  desktopMessages.notify + JSON.stringify({ notify: s.browser, finished: s.finished, helpers: s.helpers, names: s.names });
 
 /** A command from the tray, a notification or the macOS menu. */
 export type DesktopCommand =

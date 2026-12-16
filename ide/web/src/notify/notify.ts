@@ -12,17 +12,19 @@ export interface NotifySettings {
   finished: boolean;
   /** When a helper finishes, whatever finished says: its branch is there to review. */
   helpers: boolean;
+  /** A system notification names the session and what it needs, in place of the fixed text. Off: it can show on a locked screen. */
+  names: boolean;
 }
 
 const key = "flockdeck.notify";
 
 /** What each of the window's own switches is until it is changed. */
-export const notifyByDefault = { inApp: true, finished: false, helpers: true } as const;
+export const notifyByDefault = { inApp: true, finished: false, helpers: true, names: false } as const;
 
 /** The settings kept. The desktop app's notifications are on until turned off; a browser's wait to be asked for. */
 export function readSettings(storage: Storage, desktop = desktopPost() !== undefined): NotifySettings {
   const v = (parseJSON(storage.getItem(key)) ?? {}) as Partial<NotifySettings>;
-  return { inApp: v.inApp ?? notifyByDefault.inApp, browser: v.browser ?? desktop, finished: v.finished ?? notifyByDefault.finished, helpers: v.helpers ?? notifyByDefault.helpers };
+  return { inApp: v.inApp ?? notifyByDefault.inApp, browser: v.browser ?? desktop, finished: v.finished ?? notifyByDefault.finished, helpers: v.helpers ?? notifyByDefault.helpers, names: v.names ?? notifyByDefault.names };
 }
 
 export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));
@@ -32,8 +34,8 @@ export type Permission = "granted" | "denied" | "default" | "unsupported";
 export interface Notifier {
   permission(): Permission;
   ask(): Promise<Permission>;
-  /** Shows the fixed text. Reports false where the browser will not. */
-  show(onClick?: () => void): boolean;
+  /** Shows text, else the fixed text. Reports false where the browser will not. */
+  show(onClick?: () => void, text?: string): boolean;
   /** Takes back the notification shown, once what it was about is dealt with. */
   clear?(): void;
   /**
@@ -72,11 +74,11 @@ export function browserNotifier(api: typeof Notification | undefined = globalThi
     },
     permission: () => api?.permission ?? "unsupported",
     ask: async () => (api ? api.requestPermission() : "unsupported"),
-    show(onClick) {
+    show(onClick, text = body) {
       if (api?.permission !== "granted") return false;
       try {
         // One at a time: a later one replaces it.
-        const n = (shown = new api(title, { body, icon, tag: "flockdeck-waiting" }));
+        const n = (shown = new api(title, { body: text, icon, tag: "flockdeck-waiting" }));
         n.onclick = () => {
           globalThis.focus?.();
           onClick?.();
