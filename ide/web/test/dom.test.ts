@@ -571,6 +571,25 @@ test("a phone waiting to be verified keeps its safety code up, for the Verify di
   assert.match(verifyThereText("build-01"), /choose Verify/, "it names the button the machine shows");
 });
 
+test("a scanned link speaks of the Home Screen before the keys are made, not after", async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [], pending: async () => [] },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${"A".repeat(64)}`;
+  const named = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(fragment) }));
+  t.after(() => named.unmount());
+  await until(() => named.root.querySelector("h1")?.textContent === "Pair this device");
+  assert.ok(named.root.textContent!.includes(homeScreenText), "the name step, before Pair, says it");
+  const code = ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"];
+  const pairing: Pairing = { state: { step: "code", machine: "build-01", code, sameName: false }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const shown = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => shown.unmount());
+  assert.ok(!shown.root.textContent!.includes(homeScreenText), "once the keys exist it is too late to say it");
+});
+
 test("while the keys are made the phone says why to save the passkey the browser asks for", async (t) => {
   const pairing: Pairing = { state: { step: "creating" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
   const view = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));

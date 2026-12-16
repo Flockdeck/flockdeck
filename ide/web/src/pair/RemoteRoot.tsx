@@ -396,6 +396,8 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
         </Button>
         <Button onClick={p.onCancel}>Cancel</Button>
       </div>
+      {/* Before Pair, as the keys are kept where they are made. */}
+      <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
   );
@@ -431,7 +433,6 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         <CodeStep
           machine={state.machine}
           code={<SafetyCode code={state.code} />}
-          footer={<HomeScreenHint />}
           sameName={state.sameName}
           onMatches={() => void p.pairing.matches()}
           onDoesNotMatch={() => void p.pairing.doesNotMatch()}
