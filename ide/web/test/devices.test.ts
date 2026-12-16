@@ -8,7 +8,7 @@ import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
-import { addedByEmail, compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { addedByEmail, compareThenOwner, grantReady, pairsAgainByEmail, timeLeft } from "../src/devices/model.ts";
 import { DevicesButton } from "../src/devices/DevicesButton.tsx";
 import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
@@ -287,6 +287,35 @@ test("the notice of a device added by email offers Remove, which asks to revoke 
   await settled(() => button(view.root, "Remove...").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
   assert.match(view.root.querySelector(".dialog")!.textContent!, /can come back only by pairing again/);
+});
+
+test("revoking a device paired by email says it can pair again that way, and turns email pairing off from the dialog", async (t) => {
+  const host = new FakeHost();
+  host.pairDevice("Laptop");
+  host.devices[0]!.pending = false;
+  host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  const dialog = () => view.root.querySelector(".dialog")?.textContent ?? "";
+  const revoke = async (name: string) => {
+    const row = [...view.root.querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td")?.textContent?.startsWith(name));
+    await settled(() => button(row as HTMLElement, "Revoke...").click());
+    await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "${name}"?`);
+  };
+  await until(() => !!view.root.textContent?.includes("Pixel"));
+
+  await revoke("Laptop");
+  assert.ok(!dialog().includes(pairsAgainByEmail), "not for a device paired by link");
+  await settled(() => button(view.root.querySelector(".dialog")!, "Cancel").click());
+
+  await revoke("Pixel");
+  assert.ok(dialog().includes(pairsAgainByEmail));
+  await settled(() => button(view.root.querySelector(".dialog")!, "Turn off email pairing").click());
+  await until(() => !host.emailPairing && !dialog().includes(pairsAgainByEmail));
+  assert.equal(view.root.querySelector(".dialog h2")?.textContent, `Revoke "Pixel"?`, "the revoke is still asked");
 });
 
 test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {

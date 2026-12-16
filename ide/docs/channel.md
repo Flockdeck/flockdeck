@@ -655,11 +655,11 @@ In one hold of the lock that admission (6.2), grants (6.4) and verify take:
 
 Then:
 
-6. Lists every other device added, verified or raised in role since the revoked one's `firstSeen`, whoever did it, and offers to remove each. An Owner device has a shell, and what it does there is recorded as `shell`, so `addedBy` alone would miss it. Each one chosen is removed as above.
+6. Lists every other device added, verified or raised in role since the revoked one's `firstSeen`, whoever did it, and offers to remove each. An Owner device has a shell, and what it does there is recorded as `shell`, so `addedBy` alone would miss it. Each one chosen is removed as above. When a device paired by email is revoked while pairing by email is on, the dialog says it can pair again that way as Watch, and offers to turn pairing by email off.
 7. Removes the relay routes (8.4) and any stored push subscription of every removed device.
 8. Writes one audit line per device.
 
-The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart.
+The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart until it is saved. The host tries again every 5 seconds, says through the disk notice when the disk is full or read-only, and makes a last try as it stops, so the revoke lasts once any of these saves works. The same holds for every change to the list.
 
 Revoking does not end sessions or processes the device started, and does not undo what it did; the command says so. A revoked Owner may also have left other ways in, such as an SSH key, a scheduled job or a changed program, which the device list does not show.
 

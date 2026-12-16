@@ -363,6 +363,7 @@ func (m *Manager) save() {
 // flush writes sessions.json now if a change is waiting. Writes are one at a
 // time, so the last one written holds the newest sessions.
 func (m *Manager) flush() {
+	defer guard.Recover("saving the session list")
 	m.writing.Lock()
 	defer m.writing.Unlock()
 	m.mu.Lock()
