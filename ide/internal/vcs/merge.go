@@ -105,11 +105,18 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 	if err := gitx.UnsafeWriteConfig(ctx, into); err != nil {
 		return s, gitFailed(err)
 	}
-	count, err := line(ctx, from, "rev-list", "--count", s.IntoCommit+".."+s.Commit, "--")
+	// The commits each side has that the other lacks: the branch's are what
+	// a merge takes, and with none of into's it can fast-forward.
+	counts, err := line(ctx, from, "rev-list", "--left-right", "--count", s.IntoCommit+"..."+s.Commit, "--")
 	if err != nil {
 		return s, err
 	}
-	s.Commits, _ = strconv.Atoi(count)
+	behind, ahead, ok := strings.Cut(counts, "\t")
+	if !ok {
+		return s, coded(proto.CodeGit, "git did not count the branch's commits: "+counts)
+	}
+	s.Commits, _ = strconv.Atoi(ahead)
+	intoOnly, _ := strconv.Atoi(behind)
 	switch {
 	case s.Branch == "" || s.Into == "":
 		s.Blocked = "A detached HEAD cannot be merged."
@@ -168,12 +175,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		if s.Conflicts, s.Regions, err = predicted(ctx, into, target.common, s.IntoCommit, s.Commit); err != nil {
 			return s, err
 		}
-		// reads no working tree: both are commits.
-		_, err = gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
-		if err := unanswered(err); err != nil {
-			return s, err
-		}
-		s.FastForward = err == nil
+		s.FastForward = intoOnly == 0
 	}
 	return s, nil
 }
