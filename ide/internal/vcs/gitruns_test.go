@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -196,7 +197,7 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 // is kept until its files change.
 func warm(t *testing.T, dir string) {
 	t.Helper()
-	if err := writesFiles(ctx, dir); err != nil {
+	if _, err := writesFiles(ctx, dir); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -218,17 +219,131 @@ func TestAWriteChecksWithOneGitRun(t *testing.T) {
 	}
 }
 
+// A switch checks the files it writes from the repository's top, which it
+// found from the prefix it asked for as it started. It used to ask again.
+func TestASwitchAsksForThePrefixOnce(t *testing.T) {
+	work, _ := repos(t)
+	warm(t, work)
+	git(t, work, "branch", "other")
+	runs := gittest.Runs(t, func() {
+		if err := Switch(ctx, work, "other", false); err != nil {
+			t.Error(err)
+		}
+	})
+	asked := 0
+	for _, r := range runs {
+		if strings.Contains(r, "--show-prefix") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("a switch asked for the prefix %d times:\n%s", asked, strings.Join(runs, "\n"))
+	}
+}
+
 // The configuration is kept by what its files say, not for a time, so a
 // setting added just after a check is refused by the next.
 func TestASettingAddedBetweenChecksIsRefusedAtOnce(t *testing.T) {
 	work, _ := repos(t)
 	warm(t, work)
 	git(t, work, "config", "merge.x.driver", "cat")
-	if err := writesFiles(ctx, work); err == nil || !strings.Contains(err.Error(), "merge.x.driver") {
+	if _, err := writesFiles(ctx, work); err == nil || !strings.Contains(err.Error(), "merge.x.driver") {
 		t.Fatalf("a write after the setting was added: %v", err)
 	}
 	git(t, work, "config", "--unset", "merge.x.driver")
-	if err := writesFiles(ctx, work); err != nil {
+	if _, err := writesFiles(ctx, work); err != nil {
 		t.Errorf("a write after the setting was taken away: %v", err)
+	}
+}
+
+// The worktree list reads each tree's HEAD, and the forecast that follows it
+// in the same request takes the commits from there. It used to ask git for
+// the project folder's twice more and for each branch's once.
+func TestTheForecastTakesTheHeadsFromTheList(t *testing.T) {
+	main, _ := branched(t)
+	k := newKept()
+	t.Cleanup(func() {
+		for c, r := range k.repos {
+			k.drop(c, r)
+		}
+	})
+	trees, read, err := worktreesKeyed(ctx, main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, _, err := k.forecast(ctx, main, trees, read); err != nil {
+			t.Error(err)
+		}
+	})
+	if slices.Contains(runs, "git rev-parse HEAD") {
+		t.Errorf("the forecast asked git for a HEAD the list had read:\n%s", strings.Join(runs, "\n"))
+	}
+}
+
+// The merge order lands a branch on the project's commit to see what that
+// breaks for another branch touching the same files. With no such branch it
+// made the merge and its commit anyway, on every worktree list.
+func TestTheMergeOrderLandsABranchOnlyForAnother(t *testing.T) {
+	main, _ := branched(t)
+	trees, err := Worktrees(ctx, main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := gittest.Runs(t, func() {
+		if _, _, err := Forecast(ctx, main, trees); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, r := range runs {
+		if strings.Contains(r, "merge forecast") {
+			t.Errorf("one branch was landed for none:\n%s", strings.Join(runs, "\n"))
+		}
+	}
+}
+
+// A landing in the merge order is the same commit while the two it merges
+// stay the same, and the kept store still holds it, so the next worktree
+// list takes it from there. It merged and committed each again every time.
+func TestTheNextForecastTakesTheLandingsItMade(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "shared.txt", "one\ntwo\n")
+	commitAll(t, work, "base")
+	for _, name := range []string{"alpha", "beta"} {
+		p, err := NewWorktree(ctx, work, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, p, "shared.txt", name+"\ntwo\n")
+		commitAll(t, p, name)
+	}
+	k := newKept()
+	t.Cleanup(func() {
+		for c, r := range k.repos {
+			k.drop(c, r)
+		}
+	})
+	forecast := func() ([]proto.MergeOrder, []string) {
+		t.Helper()
+		trees, read, err := worktreesKeyed(ctx, work, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var order []proto.MergeOrder
+		runs := gittest.Runs(t, func() { _, order, err = k.forecast(ctx, work, trees, read) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return order, runs
+	}
+	first, _ := forecast()
+	again, runs := forecast()
+	for _, r := range runs {
+		if strings.Contains(r, "merge forecast") {
+			t.Errorf("a landing was made again:\n%s", strings.Join(runs, "\n"))
+		}
+	}
+	if len(again) != 2 || len(again[0].Breaks) != 1 || len(again[1].Breaks) != 1 || fmt.Sprint(again) != fmt.Sprint(first) {
+		t.Errorf("the order was %+v, then %+v", first, again)
 	}
 }

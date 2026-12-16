@@ -181,7 +181,7 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 		if slices.Contains(sides, gitlink+":"+stage) {
 			return takeSubmodule(ctx, dir, path, stage)
 		}
-		if err := writesFiles(ctx, dir); err != nil {
+		if _, err := writesFiles(ctx, dir); err != nil {
 			return err
 		}
 		if err := plainTarget(dir, path); err != nil {

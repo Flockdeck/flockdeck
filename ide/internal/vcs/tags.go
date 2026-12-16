@@ -60,7 +60,7 @@ func localTag(ctx context.Context, dir, name string) error {
 // which goes to git in a file.
 func CreateTag(ctx context.Context, dir string, p proto.TagCreateParams) error {
 	// An annotated tag may be signed, by a program the repository could name.
-	if err := writesFiles(ctx, dir); err != nil {
+	if _, err := writesFiles(ctx, dir); err != nil {
 		return err
 	}
 	if err := checkRefName(ctx, dir, "refs/tags/", p.Name, "that is not a tag name"); err != nil {

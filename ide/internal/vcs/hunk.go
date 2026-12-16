@@ -166,7 +166,7 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 		side, args = Staged, []string{"apply", "--cached", "--reverse"}
 	case proto.HunkRevert:
 		// Only this one writes the file, and with it any smudge filter.
-		if err := writesFiles(ctx, dir); err != nil {
+		if _, err := writesFiles(ctx, dir); err != nil {
 			return err
 		}
 		args = []string{"apply", "--reverse"}
