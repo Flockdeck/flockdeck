@@ -196,7 +196,7 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 // is kept until its files change.
 func warm(t *testing.T, dir string) {
 	t.Helper()
-	if err := writesFiles(ctx, dir); err != nil {
+	if _, err := writesFiles(ctx, dir); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -218,17 +218,39 @@ func TestAWriteChecksWithOneGitRun(t *testing.T) {
 	}
 }
 
+// A switch checks the files it writes from the repository's top, which it
+// found from the prefix it asked for as it started. It used to ask again.
+func TestASwitchAsksForThePrefixOnce(t *testing.T) {
+	work, _ := repos(t)
+	warm(t, work)
+	git(t, work, "branch", "other")
+	runs := gittest.Runs(t, func() {
+		if err := Switch(ctx, work, "other", false); err != nil {
+			t.Error(err)
+		}
+	})
+	asked := 0
+	for _, r := range runs {
+		if strings.Contains(r, "--show-prefix") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("a switch asked for the prefix %d times:\n%s", asked, strings.Join(runs, "\n"))
+	}
+}
+
 // The configuration is kept by what its files say, not for a time, so a
 // setting added just after a check is refused by the next.
 func TestASettingAddedBetweenChecksIsRefusedAtOnce(t *testing.T) {
 	work, _ := repos(t)
 	warm(t, work)
 	git(t, work, "config", "merge.x.driver", "cat")
-	if err := writesFiles(ctx, work); err == nil || !strings.Contains(err.Error(), "merge.x.driver") {
+	if _, err := writesFiles(ctx, work); err == nil || !strings.Contains(err.Error(), "merge.x.driver") {
 		t.Fatalf("a write after the setting was added: %v", err)
 	}
 	git(t, work, "config", "--unset", "merge.x.driver")
-	if err := writesFiles(ctx, work); err != nil {
+	if _, err := writesFiles(ctx, work); err != nil {
 		t.Errorf("a write after the setting was taken away: %v", err)
 	}
 }

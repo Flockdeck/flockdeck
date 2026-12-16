@@ -363,7 +363,8 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 	if mode != proto.ResetSoft && mode != proto.ResetMixed && mode != proto.ResetHard {
 		return coded(proto.CodeInvalid, "a reset is soft, mixed or hard")
 	}
-	if _, err := startsOperation(ctx, dir); err != nil {
+	prefix, err := startsOperation(ctx, dir)
+	if err != nil {
 		return err
 	}
 	id, err := resetTarget(ctx, dir, commit, expectedHead)
@@ -371,7 +372,7 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 		return err
 	}
 	if mode == proto.ResetHard {
-		if err := resetTargets(ctx, dir, id); err != nil {
+		if err := resetTargets(ctx, dir, prefix, id); err != nil {
 			return err
 		}
 	}
@@ -381,30 +382,28 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 
 // resetTargets checks with plainTarget each file a hard reset to the commit
 // id writes or deletes: those the working tree has other than the commit has.
-func resetTargets(ctx context.Context, dir, id string) error {
-	return listedTargets(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+// prefix is the checkout's (see repo).
+func resetTargets(ctx context.Context, dir, prefix, id string) error {
+	return listedTargets(ctx, dir, prefix, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
 }
 
 // switchTargets checks with plainTarget each file that checking out the
 // commit target writes or deletes: those HEAD has other than it has, or all of
 // target's before the first commit. Changes in the working tree are carried
-// across, and git refuses to write over them.
-func switchTargets(ctx context.Context, dir, target string) error {
+// across, and git refuses to write over them. prefix is the checkout's.
+func switchTargets(ctx context.Context, dir, prefix, target string) error {
 	if _, err := line(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
-		return listedTargets(ctx, dir, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
+		return listedTargets(ctx, dir, prefix, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
 	}
 	// reads no working tree: between commits.
-	return listedTargets(ctx, dir, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
+	return listedTargets(ctx, dir, prefix, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
 }
 
 // listedTargets checks with plainTarget each path git lists, NUL-separated,
 // when run with args: from the repository's top, as git names them, since a
-// checkout changes the whole repository.
-func listedTargets(ctx context.Context, dir string, args ...string) error {
-	prefix, err := repo(ctx, dir)
-	if err != nil {
-		return err
-	}
+// checkout changes the whole repository. prefix is dir's from its top, which
+// the command that called it has already asked git for.
+func listedTargets(ctx context.Context, dir, prefix string, args ...string) error {
 	out, err := gitx.ReadOnly(ctx, dir, args...)
 	if err != nil {
 		return gitFailed(err)
