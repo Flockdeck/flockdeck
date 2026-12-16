@@ -8,6 +8,65 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.38 (16 December 2026)
+
+Desktop app:
+
+- A Flockdeck that stopped and cannot be started again is said in a
+  notification, and the app waits up to 5 minutes between tries.
+- The tray says when Flockdeck is not running.
+- After 2 minutes without an answer, the tray offers Restart Flockdeck…,
+  asked first.
+- A copy run from the temporary folder leaves start at sign-in alone.
+- The app's log has tokens removed.
+
+Notifications:
+
+- A browser window says when a session may be stuck.
+- With no other provider, the out-of-usage notice says to add one.
+- Notices name the project when several are open.
+- A browser's stuck notification is taken back when the session works.
+- "Show session names in notifications", off by default.
+
+Sessions:
+
+- New session offers Create a git repository in a plain folder.
+- Claude Code installed with npm or Homebrew is found with no restart.
+- New session says what a team is.
+
+Phone:
+
+- Pairing keeps the safety code shown, says to save the passkey, and
+  gives the Home Screen advice before the keys are made.
+- Make Owner straight after Verify does not ask for the code again.
+
+Accessibility:
+
+- The focus stays in place after Allow or Deny, and after the last
+  conflict is taken.
+- A screen reader hears each conflict take once.
+- The focus goes to a new session's terminal after Start.
+- A picked diff line keeps its sign.
+- Error banners read only their title and words; a request's outcome is
+  read once.
+
+Fixes:
+
+- A full or read-only disk is said once in a banner, "Flockdeck cannot
+  save", and saving resumes once there is room.
+- The log no longer runs lines together on a full disk.
+- A clock set forward or back no longer deletes uploads, stalls git
+  status and menus, or misattributes a history version.
+
+Security:
+
+- A terminal link's hover shows the address it opens.
+- Hidden and direction-changing characters in names show as codes.
+- Enable with another relay, origin or join code is refused inside
+  Claude Code and Flockdeck's terminals; a rename checks the role again.
+- Device list changes the disk refused are saved again; a revoke of a
+  device paired by email offers Turn off email pairing.
+
 ## v1.0.37 (15 December 2026)
 
 Conflicts:

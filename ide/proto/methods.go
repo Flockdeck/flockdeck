@@ -350,7 +350,7 @@ var Enums = []any{
 	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]DoctorStatus{DoctorOK, DoctorWarn, DoctorFail},
-	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
+	[]NoticeKind{NoticeOffline, NoticeUpdateReady, NoticeDiskFull},
 	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
 	[]FolderState{FolderAdded, FolderRemoved, FolderChanged, FolderUnchecked},
 	[]Operation{OperationMerge, OperationCherryPick, OperationRevert, OperationRebase, OperationBisect},

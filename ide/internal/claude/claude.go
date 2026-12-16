@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
@@ -103,6 +104,9 @@ type Options struct {
 	// Limits is told when a turn on Anthropic ends on a limit, or ends well.
 	// It may be nil.
 	Limits Limits
+	// Disk is told of writes of sessions.json the disk refused, and of the
+	// one that works after them. It may be nil.
+	Disk *diskroom.Watch
 }
 
 // Limits keeps whether the Anthropic sign-in has run out. Its methods are
@@ -250,6 +254,11 @@ type Manager struct {
 	saveTimer *time.Timer
 	saveEvery time.Duration
 	writing   sync.Mutex
+	// saveFile writes sessions.json. A failed write is tried again after
+	// retryEvery, and only the first of a run of failures is logged.
+	saveFile   func(path string, v any) error
+	retryEvery time.Duration
+	saveFailed bool
 
 	goos  string
 	hold  time.Duration
@@ -284,7 +293,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, processes: procTrees{}}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -338,6 +347,10 @@ func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessi
 // written, and one write takes them all.
 const saveEvery = 300 * time.Millisecond
 
+// retrySave is how long after a write of sessions.json failed it is tried
+// again, when no change has asked for one sooner.
+const retrySave = 5 * time.Second
+
 // save has what outlives the host written soon, outside m.mu. Stop writes
 // what is still to be written. The caller holds m.mu.
 func (m *Manager) save() {
@@ -350,6 +363,7 @@ func (m *Manager) save() {
 // flush writes sessions.json now if a change is waiting. Writes are one at a
 // time, so the last one written holds the newest sessions.
 func (m *Manager) flush() {
+	defer guard.Recover("saving the session list")
 	m.writing.Lock()
 	defer m.writing.Unlock()
 	m.mu.Lock()
@@ -364,9 +378,25 @@ func (m *Manager) flush() {
 	m.dirty = false
 	list := m.snapshot()
 	m.mu.Unlock()
-	if err := statefile.Save(m.savedPath(), list); err != nil {
+	err := m.saveFile(m.savedPath(), list)
+	if err == nil {
+		m.saveFailed = false
+		m.o.Disk.Wrote()
+		return
+	}
+	// The sessions are still to be written: a full disk, say, has room again
+	// later, and the host goes on without a restart. Losing the change instead
+	// kept the old list on disk until some other change came along.
+	if !m.o.Disk.Refused("the session list", err) && !m.saveFailed {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
 	}
+	m.saveFailed = true
+	m.mu.Lock()
+	m.dirty = true
+	if m.saveTimer == nil {
+		m.saveTimer = time.AfterFunc(m.retryEvery, m.flush)
+	}
+	m.mu.Unlock()
 }
 
 // snapshot is what sessions.json keeps of the sessions. The caller holds

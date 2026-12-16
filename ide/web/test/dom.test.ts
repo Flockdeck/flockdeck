@@ -12,7 +12,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -560,6 +560,44 @@ test("before its first connection a remote phone names the machine it is opening
   assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
 });
 
+test("a phone waiting to be verified keeps its safety code up, for the Verify dialog on the machine", async (t) => {
+  const code = ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"];
+  const pairing: Pairing = { state: { step: "waiting", machine: "build-01", code }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const view = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => view.unmount());
+  const words = view.root.textContent!;
+  assert.ok(words.includes(verifyThereText("build-01")));
+  assert.ok(code.every((c) => words.includes(c)), "each group of the code is shown");
+  assert.match(verifyThereText("build-01"), /choose Verify/, "it names the button the machine shows");
+});
+
+test("a scanned link speaks of the Home Screen before the keys are made, not after", async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const remote = {
+    secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+    vault: { machines: async () => [], pending: async () => [] },
+    tunnels: () => Promise.reject(new Error("offline")),
+  } as unknown as Remote;
+  const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${"A".repeat(64)}`;
+  const named = await mount(h(RemoteRoot, { remote, incoming: incomingLinks(fragment) }));
+  t.after(() => named.unmount());
+  await until(() => named.root.querySelector("h1")?.textContent === "Pair this device");
+  assert.ok(named.root.textContent!.includes(homeScreenText), "the name step, before Pair, says it");
+  const code = ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"];
+  const pairing: Pairing = { state: { step: "code", machine: "build-01", code, sameName: false }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const shown = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => shown.unmount());
+  assert.ok(!shown.root.textContent!.includes(homeScreenText), "once the keys exist it is too late to say it");
+});
+
+test("while the keys are made the phone says why to save the passkey the browser asks for", async (t) => {
+  const pairing: Pairing = { state: { step: "creating" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const view = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => view.unmount());
+  assert.ok(view.root.textContent!.includes(passkeyText));
+  assert.match(passkeyText, /Save it/, "it says what to do with the prompt");
+});
+
 test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {
   const pairing: Pairing = { state: { step: "done", id: "m1", machine: "build-01" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
   const opened: string[] = [];
@@ -977,4 +1015,27 @@ test("a session that fails to start on a fault of the host says to try again and
   await settled(() => button(view.root, "Start session").click());
   await until(() => /The session did not start/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Something went wrong on .+\. Try again\. If it happens again, the Flockdeck log, under Settings, Help and logs, has error ab12cd34/);
+});
+
+test("a session that did not start is said in an alert that holds its words, not its buttons or the output they show", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const { HostError } = await import("../src/net/transport.ts");
+  const transport = createClient(host.connect);
+  const call = transport.call.bind(transport);
+  transport.call = ((m: never, p: never) => (m === "sessions.start" ? Promise.reject(new HostError("claude", "claude exited", "line one of the output")) : call(m, p))) as typeof transport.call;
+  const app = deskController(transport, memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId && typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !isOff(button(view.root, "Start session")));
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => /Claude did not start/.test(view.root.textContent!));
+  await settled(() => button(view.root, "Show output").click());
+  assert.match(view.root.textContent!, /line one of the output/);
+  const alert = view.root.querySelector('[role="alert"]')!;
+  assert.match(alert.textContent!, /^Claude did not start/);
+  assert.equal(alert.querySelectorAll("button, a").length, 0, "its buttons are outside it");
+  assert.doesNotMatch(alert.textContent!, /line one of the output/, "the output shown is not read out as an alert");
 });

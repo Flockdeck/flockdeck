@@ -21,6 +21,11 @@ var ErrLinkInTerminal = errors.New("pairing links are not shown in Flockdeck's t
 // desktop on the account.
 var ErrCodeInTerminal = errors.New("join codes are not shown in Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or make one in Settings")
 
+// ErrEnableInTerminal refuses there an enable that names a relay, a client
+// origin or a join code. Each can let in devices whose code nobody here
+// compared: the relay, or the account the code is for, adds them by email.
+var ErrEnableInTerminal = errors.New("remote access is not pointed at a relay, a client origin or another account from Flockdeck's terminals. Run this in a terminal outside Flockdeck or over SSH, or turn it on in Settings")
+
 // ControlPath is where the running host serves the remote commands.
 const ControlPath = "/api/remote/"
 
@@ -90,7 +95,7 @@ type Request struct {
 	Origin      string     `json:"clientOrigin,omitempty"`
 	Join        string     `json:"join,omitempty"`
 	Invite      string     `json:"invite,omitempty"`
-	PID         int        `json:"pid,omitempty"` // of the command, for pair and email-pairing on
+	PID         int        `json:"pid,omitempty"` // of the command, for pair, join-code, email-pairing on and enable
 	Fingerprint string     `json:"fingerprint,omitempty"`
 	Yes         bool       `json:"yes,omitempty"`
 	ID          string     `json:"id,omitempty"`
@@ -200,6 +205,10 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		if c.Remote == nil {
 			return r, ErrNoHost
 		}
+		if (q.Relay != "" || q.Origin != "" || q.Join != "") && c.inTerminal(q.PID) {
+			s.audit.Repeated(Entry{DeviceID: Shell, Action: ActionRefused, Target: ActionEnable, Outcome: "ide_terminal"})
+			return r, ErrEnableInTerminal
+		}
 		note, err := c.Remote.Enable(ctx, EnableOptions{Relay: q.Relay, ClientOrigin: q.Origin, Join: q.Join, Invite: q.Invite})
 		if err != nil {
 			return r, err
@@ -223,7 +232,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		if c.Remote == nil {
 			return r, ErrNoHost
 		}
-		if q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID)) {
+		if c.inTerminal(q.PID) {
 			s.audit.Repeated(Entry{DeviceID: Shell, Action: ActionRefused, Target: ActionPairLink, Outcome: "ide_terminal"})
 			return r, ErrLinkInTerminal
 		}
@@ -266,7 +275,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		var err error
 		switch q.EmailPairing {
 		case "on":
-			if q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID)) {
+			if c.inTerminal(q.PID) {
 				s.audit.Repeated(Entry{DeviceID: Shell, Action: ActionRefused, Target: ActionEmailPairing, Outcome: "ide_terminal"})
 				return r, ErrEmailOnInTerminal
 			}
@@ -299,12 +308,18 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		if c.Desktops == nil {
 			return r, ErrNoHost
 		}
-		if op == "join-code" && (q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID))) {
+		if op == "join-code" && c.inTerminal(q.PID) {
 			return r, ErrCodeInTerminal
 		}
 		return c.desktops(Local(ctx), op, q)
 	}
 	return r, errors.New("no such command")
+}
+
+// inTerminal reports whether a command whose process is pid runs in one of
+// the IDE's terminals, or did not say which process it is.
+func (c *Control) inTerminal(pid int) bool {
+	return pid <= 0 || c.InTerminal != nil && c.InTerminal(pid)
 }
 
 // Handler serves Do to the commands. They present the token of host.json; a

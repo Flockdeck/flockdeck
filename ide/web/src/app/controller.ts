@@ -209,6 +209,8 @@ export interface State {
   gitError: string | undefined;
   /** Why the host is not on the relay; undefined while it is. */
   relayDown: "unreachable" | "refused" | undefined;
+  /** What the disk holding the host's state refused; undefined while it takes writes. */
+  diskFull: string | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
   /** On a phone, the desktop window was chosen over the phone layout. */
@@ -280,7 +282,7 @@ export class Controller {
       reviewCheckout: "",
       dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claude: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, whatsNew: undefined, stateNotices: [], notices: [], selectInFiles: undefined, todoScope: "project",
       requests: [], requestsRead: false, answers: {}, notify: readSettings(storage), screenReader: storage.getItem(screenReaderKey) === "on",
-      cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
+      cursor: undefined, usage: undefined, providers: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, diskFull: undefined, quit: false, fullIde: false, ...noCommit(),
     });
     const store = this.store;
     // Each notice shown is kept for the Notifications dialog.
@@ -325,6 +327,7 @@ export class Controller {
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
+        else if (n.kind === "diskFull") this.store.set({ diskFull: n.message || undefined });
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
@@ -542,7 +545,8 @@ export class Controller {
     if (conn.status !== "connected") return;
     this.#machine = conn.hello.machine;
     // The host says again if it is still offline.
-    this.store.set({ everConnected: true, relayDown: undefined, quit: false });
+    // A host that still has no room says so again within seconds.
+    this.store.set({ everConnected: true, relayDown: undefined, diskFull: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
     this.#updatedUnder(conn.hello.version);
@@ -781,6 +785,8 @@ export class Controller {
     const finished = ended && (s.parentId ? notify.helpers : notify.finished);
     // A session that ran out waits for the person, as a waiting one does.
     const limited = s.state === "limited" && old?.state !== "limited";
+    // Marked by the host after ten quiet minutes: only the person can restart it, as the desktop app and a push tell.
+    const stuck = !!s.stuckLong && !old?.stuckLong;
     // A helper back at work: its turn's end was its lead's to read, and a
     // notice that it finished is wrong now.
     if (s.state !== "idle" && s.state !== "finished") this.#notFinished(s.id);
@@ -796,9 +802,10 @@ export class Controller {
           if (now && (now.state === "idle" || now.state === "finished")) this.#tell(now, "finished");
         }, this.helperSettleMs),
       );
-    } else if (waiting || finished || limited) {
-      this.#tell(s, waiting ? "waiting" : limited ? "limited" : "finished");
-    } else if (this.#alerted.get(s.id) !== undefined && this.#alerted.get(s.id) !== s.state) {
+    } else if (waiting || finished || limited || stuck) {
+      this.#tell(s, waiting ? "waiting" : limited ? "limited" : stuck ? "stuck" : "finished");
+    } else if (this.#alerted.get(s.id) !== undefined && (this.#alerted.get(s.id) !== s.state || (old?.stuckLong && !s.stuckLong))) {
+      // Answered, moved on, or no longer stuck: the system's notification for it is taken back.
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
@@ -824,19 +831,23 @@ export class Controller {
   }
 
   /** Tells of session s that it waits, ran out or finished: a notice, or a screen reader when it is on screen, and the system's notification when away. */
-  #tell(s: Session, kind: "waiting" | "limited" | "finished"): void {
+  #tell(s: Session, kind: Burst["kind"]): void {
     const { notify } = this.state;
     const waiting = kind === "waiting";
     const limited = kind === "limited";
     const visible = this.visibleSessions().includes(s.id);
     // Reviewing a branch reads its merge, which needs an Owner.
-    const review = !waiting && !limited && !this.watchOnly && this.ownBranch(s);
-    const text = waiting ? waitingText(s) : limited ? limitedText(s) : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+    const review = kind === "finished" && !this.watchOnly && this.ownBranch(s);
+    // With several projects open, the session is named with its project's: "Docs in api".
+    const projects = this.state.projects ?? [];
+    const where = projects.length > 1 && projects.find((p) => p.id === s.projectId)?.name;
+    const t = where ? { ...s, name: `${s.name} in ${where}` } : s;
+    const text = waiting ? waitingText(t) : limited ? limitedText(t, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
       // Joins the notice on screen if it is one of the same kind from moments ago.
       const last = this.#burst && this.state.toast?.burst === this.#burst.ids ? this.#burst : undefined;
-      const b = (this.#burst = joinBurst(last, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
+      const b = (this.#burst = joinBurst(last, kind, s, now));
       const many = b.ids.length > 1;
       this.store.set({
         toast: { title: "Flockdeck", text: many ? burstText(b) : text, sessionId: many ? b.ids[0] : s.id, waiting, burst: b.ids, ...(review && !many && { review }) },
@@ -844,13 +855,13 @@ export class Controller {
     } else if (visible) {
       // On screen it needs no notice, but a screen reader may be reading
       // another part of the window: it is told, those of a burst in one.
-      const b = (this.#spoken = joinBurst(this.#spoken, waiting ? "waiting" : limited ? "limited" : "finished", s, now));
+      const b = (this.#spoken = joinBurst(this.#spoken, kind, s, now));
       announce(b.ids.length > 1 ? burstText(b) : text);
     }
     const away = !visible || globalThis.document?.visibilityState === "hidden";
     // One system notification for a burst: the text is the same each time.
     if (notify.browser && away && !this.notifier.byApp) {
-      if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id))) {
+      if (mayAlert(this.#lastAlert, now) && this.notifier.show(() => this.showSession(s.id), notify.names ? text : undefined)) {
         this.#lastAlert = now;
         this.#alerted = new Map([[s.id, s.state]]);
       } else if (this.#alerted.size) this.#alerted.set(s.id, s.state);

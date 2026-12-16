@@ -809,3 +809,64 @@ test("a finished helper's tab says its answer went back and offers Review its br
   const busyTab = await tab(busy);
   assert.ok(!busyTab.textContent!.includes("Finished."));
 });
+
+test("after Allow in Needs you, the focus goes on to the next card's Allow, not to the page", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const a = host.addSession(p.id, "Builder", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const b = host.addSession(p.id, "Docs", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  permission(host, "r1", a.id);
+  permission(host, "r2", b.id);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.requests.length === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(NeedsYou, {})));
+  t.after(() => view.unmount());
+  const allowOf = (name: string) => {
+    const card = [...view.root.querySelectorAll(".card")].find((c) => c.querySelector("b")?.textContent === name);
+    return [...(card?.querySelectorAll<HTMLButtonElement>(".req-actions button") ?? [])].find((x) => x.textContent === "Allow");
+  };
+  await until(() => !!allowOf("Builder") && !!allowOf("Docs"));
+  const first = [...view.root.querySelectorAll(".card b")][0]!.textContent!;
+  const other = first === "Builder" ? "Docs" : "Builder";
+  const next = allowOf(other)!;
+  allowOf(first)!.focus();
+  await settled(() => allowOf(first)!.click());
+  await until(() => !allowOf(first));
+  await until(() => window.document.activeElement !== window.document.body);
+  const focused = () => window.document.activeElement as unknown as HTMLElement | null;
+  assert.ok(focused() === next, `the focus is on ${focused()?.outerHTML.slice(0, 80)}`);
+  // The answered session stops waiting, and its card goes: the focus stays.
+  host.setSession(first === "Builder" ? a.id : b.id, { state: "working" });
+  await until(() => view.root.querySelectorAll(".card").length === 1);
+  assert.ok(focused() === next);
+});
+
+test("after Start, the focus goes to the new session's terminal once it is there, unless it was put elsewhere", { timeout: 20000 }, async (t) => {
+  const { focusTerminalOf } = await import("../src/sessions/new/NewSession.tsx");
+  const doc = window.document as unknown as Document;
+  const focused = () => doc.activeElement as HTMLElement | null;
+  const start = doc.createElement("button");
+  doc.body.append(start);
+  t.after(() => start.remove());
+  start.focus();
+  focusTerminalOf("t9");
+  // The form goes, and the terminal's code loads a moment later.
+  await new Promise((r) => setTimeout(r, 50));
+  start.remove();
+  const term = doc.createElement("div");
+  term.dataset.terminal = "t9";
+  term.innerHTML = '<textarea class="xterm-helper-textarea"></textarea>';
+  doc.body.append(term);
+  t.after(() => term.remove());
+  await until(() => focused() === term.querySelector("textarea"));
+
+  // Someone who has moved on keeps their place.
+  const elsewhere = doc.createElement("input");
+  doc.body.append(elsewhere);
+  t.after(() => elsewhere.remove());
+  focusTerminalOf("t9");
+  elsewhere.focus();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(focused() === elsewhere);
+});

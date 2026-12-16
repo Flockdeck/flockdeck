@@ -25,6 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/doctor"
 	"github.com/jmwri/flockdeck/ide/internal/endsession"
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -258,13 +259,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		hostLog = nil
 	} else {
 		defer hostLog.Close()
-		logOut = io.MultiWriter(stderr, hostLog)
+		logOut = hostLog.Beside(stderr)
 	}
 	logger := log.New(logOut, "flockdeck: ", log.LstdFlags)
 	guard.SetLog(logger)
-	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
+	// What the state directory's disk refuses, full or read-only, is said
+	// once to the log and to every window, and again when it takes writes.
+	room := diskroom.New(dir, logger)
+	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger, Disk: room})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, Token: kept.Token, OnForbidden: devices.Forbidden})
+	room.Tell(func(n proto.HostNotice) { host.Broadcast("host.notice", n) })
 	served(host)
 	files.Protect(dir)
 	projects, err := files.OpenProjects(dir)
@@ -272,7 +277,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	prefs := settings.Register(host, projects)
-	local, err := openHistory(dir, prefs, logger)
+	local, err := openHistory(dir, prefs, logger, room)
 	if err != nil {
 		return fail(err)
 	}
@@ -388,7 +393,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Limits:    limits,
 		StateDir:  dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
-		Log: logger, Status: book, History: local,
+		Log: logger, Status: book, History: local, Disk: room,
 		// A setting that cannot be read asks, as it does by default.
 		Memory: memguard.New(memguard.System{}, func() bool { s, err := prefs.Get(); return err != nil || s.MemoryAsk }),
 		Broadcast: func(event string, data any) {
@@ -559,7 +564,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
-	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token()}); err != nil {
+	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token(), PID: os.Getpid()}); err != nil {
 		srv.Close()
 		<-done
 		return fail(err)
@@ -680,13 +685,13 @@ func listenLoopback(addr string) (net.Listener, error) {
 
 // openHistory opens the local history kept in the state folder, bounded by
 // the limits in the settings as they are at each prune.
-func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*history.Book, error) {
+func openHistory(dir string, prefs *settings.Store, logger *log.Logger, room *diskroom.Watch) (*history.Book, error) {
 	store, err := history.OpenDisk(filepath.Join(dir, "history"))
 	if err != nil {
 		return nil, err
 	}
 	return history.Open(history.Options{
-		Store: store, Source: history.Checkouts{}, Now: time.Now, Log: logger,
+		Store: store, Source: history.Checkouts{}, Now: time.Now, Log: logger, Disk: room,
 		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Seen:    filepath.Join(dir, "history", "past-age.json"),
 		Limits: func() history.Limits {

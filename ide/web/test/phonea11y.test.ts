@@ -48,7 +48,7 @@ test("on the phone a tab that is pressed keeps the focus, so the tab bar can be 
   await settled(() => tab("Start").click());
   await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Start");
   await new Promise((r) => setTimeout(r, 50));
-  assert.equal(active(), tab("Start"));
+  assert.ok(active() === tab("Start"));
 });
 
 test("on the phone a card that arrives on the open session is read out", { timeout: 20000 }, async (t) => {

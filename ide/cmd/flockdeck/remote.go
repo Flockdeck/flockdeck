@@ -132,9 +132,12 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	fail := func(err error) int { return sayError(stderr, err) }
 
 	seenSet := op == "notices" && *seen
-	originSet := op == "enable" && *origin != ""
+	// An enable that names a relay, a client origin or a join code can let in
+	// devices whose code nobody here compared.
+	join := os.Getenv("FLOCKDECK_REMOTE_JOIN")
+	pointed := op == "enable" && (*relay != "" || *origin != "" || join != "")
 	emailOn := op == "email-pairing" && len(rest) == 1 && strings.EqualFold(rest[0], "on")
-	if err := refuseHere(op, seenSet || originSet || emailOn, emailOn); err != nil {
+	if err := refuseHere(op, seenSet, pointed, emailOn); err != nil {
 		return fail(err)
 	}
 	terminal := isTerminal(stdin)
@@ -150,8 +153,8 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	c := &remoteCmd{in: bufio.NewReader(stdin), terminal: terminal, qr: showsQR(stdout), out: stdout, do: do}
 	q := trust.Request{}
 	if op == "enable" {
-		q = trust.Request{Relay: *relay, Origin: *origin,
-			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}
+		q = trust.Request{Relay: *relay, Origin: *origin, PID: os.Getpid(),
+			Join: join, Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}
 	}
 	if err := c.run(ctx, op, rest, q, seenSet); err != nil {
 		return fail(err)
@@ -162,11 +165,16 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 // refuseHere keeps the commands that grant access out of Claude Code and the
 // pairing link out of IDE terminals. This stops accidents. It is not a security
 // boundary (ide/docs/channel.md, section 6.5). grants is set for a flag that
-// makes an otherwise harmless command grant something. opens is set for one
-// that lets devices in without a code compared, which IDE terminals are kept
-// from as the pairing link is.
-func refuseHere(op string, grants, opens bool) error {
-	if op == "pair" || op == "verify" || op == "role" || op == "remove" || op == "delete-account" || grants {
+// makes an otherwise harmless command grant something. pointed (an enable that
+// names a relay, a client origin or a join code) and emailOn grant too, and
+// let devices in without a code compared, which IDE terminals are kept from as
+// the pairing link is. The host refuses those again, by process.
+func refuseHere(op string, grants, pointed, emailOn bool) error {
+	switch op {
+	case "pair", "verify", "role", "remove", "delete-account", "join-code":
+		grants = true
+	}
+	if grants || pointed || emailOn {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {
 				return fmt.Errorf("remote %s does not run inside Claude Code (%s is set), so that a session cannot grant access. Run it in a terminal of your own", op, name)
@@ -177,8 +185,10 @@ func refuseHere(op string, grants, opens bool) error {
 		switch {
 		case op == "pair":
 			return trust.ErrLinkInTerminal
-		case opens:
+		case emailOn:
 			return trust.ErrEmailOnInTerminal
+		case pointed:
+			return trust.ErrEnableInTerminal
 		}
 	}
 	return nil

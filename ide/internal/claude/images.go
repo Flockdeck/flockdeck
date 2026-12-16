@@ -2,6 +2,8 @@ package claude
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"path/filepath"
 	"slices"
@@ -54,7 +56,7 @@ func (m *Manager) imagePath(p proto.AttachImageParams) (checkout, path string, e
 	if checkout, err = m.uploadCheckout(p); err != nil {
 		return "", "", err
 	}
-	m.sweep(context.Background(), checkout, time.Now())
+	m.sweep(context.Background(), checkout, m.clock())
 	path, err = attach.Path(checkout, p.Name, p.Size)
 	return checkout, path, err
 }
@@ -67,7 +69,7 @@ func (m *Manager) isAttachment(projectID, target, path string) bool {
 }
 
 func (m *Manager) sweep(ctx context.Context, checkout string, now time.Time) {
-	if err := attach.Sweep(ctx, checkout, now, vcs.TrackedUnder); err != nil && ctx.Err() == nil {
+	if err := attach.Sweep(ctx, checkout, now, vcs.TrackedUnder, m.uploadsSeen(checkout)); err != nil && ctx.Err() == nil {
 		m.o.Log.Printf("claude: removing an old upload: %v", err)
 	}
 }
@@ -79,11 +81,11 @@ func (m *Manager) sweep(ctx context.Context, checkout string, now time.Time) {
 // before they went in checkouts, one folder per project; those go as they
 // reach the same age, and the folders once empty.
 func (m *Manager) SweepUploads(ctx context.Context) {
-	now := time.Now()
+	now := m.clock()
 	old := filepath.Join(m.o.StateDir, "attachments")
 	projects, _ := filepath.Glob(filepath.Join(old, "p-*"))
 	for _, dir := range append(projects, old) {
-		if err := attach.SweepFolder(dir, now); err != nil {
+		if err := attach.SweepFolder(dir, now, m.uploadsSeen(dir)); err != nil {
 			m.o.Log.Printf("claude: removing an old upload: %v", err)
 		}
 	}
@@ -93,6 +95,13 @@ func (m *Manager) SweepUploads(ctx context.Context) {
 		}
 		m.sweep(ctx, checkout, now)
 	}
+}
+
+// uploadsSeen is the file in the state directory that keeps which uploads in
+// dir earlier sweeps found old, one for each folder of uploads.
+func (m *Manager) uploadsSeen(dir string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(dir)))
+	return filepath.Join(m.o.StateDir, "uploads-seen", hex.EncodeToString(sum[:8])+".json")
 }
 
 // checkouts lists the checkouts of the sessions, each once.

@@ -92,7 +92,7 @@
   gap: var(--s-4);
   padding: var(--s-4) var(--s-8);
 }
-/* Each card's live region; the card inside is laid out as the page's child. */
+/* Each card, with the line that says its outcome; laid out as the page's children. */
 .req-live {
   display: contents;
 }

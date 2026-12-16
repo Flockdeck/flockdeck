@@ -7,8 +7,8 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { Grant } from "../src/devices/Grant.tsx";
-import { addedByEmail, compareThenOwner, grantReady, timeLeft } from "../src/devices/model.ts";
+import { comparedText, Grant } from "../src/devices/Grant.tsx";
+import { addedByEmail, compareThenOwner, grantReady, pairsAgainByEmail, timeLeft } from "../src/devices/model.ts";
 import { DevicesButton } from "../src/devices/DevicesButton.tsx";
 import { DevicesPage } from "../src/devices/Devices.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
@@ -105,9 +105,19 @@ test("when a device opens the pairing link, the dialog moves on to its safety co
   await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Verify").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Make "Pixel" an Owner?', 5000);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.pending, undefined, "it is verified");
+  // The phone has opened the machine by now, so the code it showed is gone: it is not asked for again.
+  const dialog = view.root.querySelector<HTMLElement>(".dialog")!;
+  assert.ok(dialog.textContent!.includes(comparedText));
+  assert.ok(![...dialog.querySelectorAll("label")].some((l) => l.textContent === "The codes match"), "no second comparison");
+  assert.equal(button(dialog, "Grant access").getAttribute("aria-disabled"), null, "Grant access is ready");
   await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Cancel").click());
   assert.ok(view.root.querySelector(".dialog") === null);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.role, "watch");
+  // Make Owner later, from the list, compares the codes again.
+  await settled(() => button(view.root, "Make Owner...").click());
+  const later = view.root.querySelector<HTMLElement>(".dialog")!;
+  assert.ok([...later.querySelectorAll("label")].some((l) => l.textContent === "The codes match"));
+  assert.ok(!later.textContent!.includes(comparedText));
 });
 
 test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
@@ -287,6 +297,35 @@ test("the notice of a device added by email offers Remove, which asks to revoke 
   await settled(() => button(view.root, "Remove...").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "Pixel"?`);
   assert.match(view.root.querySelector(".dialog")!.textContent!, /can come back only by pairing again/);
+});
+
+test("revoking a device paired by email says it can pair again that way, and turns email pairing off from the dialog", async (t) => {
+  const host = new FakeHost();
+  host.pairDevice("Laptop");
+  host.devices[0]!.pending = false;
+  host.emailDevice("Pixel");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  const dialog = () => view.root.querySelector(".dialog")?.textContent ?? "";
+  const revoke = async (name: string) => {
+    const row = [...view.root.querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td")?.textContent?.startsWith(name));
+    await settled(() => button(row as HTMLElement, "Revoke...").click());
+    await until(() => view.root.querySelector(".dialog h2")?.textContent === `Revoke "${name}"?`);
+  };
+  await until(() => !!view.root.textContent?.includes("Pixel"));
+
+  await revoke("Laptop");
+  assert.ok(!dialog().includes(pairsAgainByEmail), "not for a device paired by link");
+  await settled(() => button(view.root.querySelector(".dialog")!, "Cancel").click());
+
+  await revoke("Pixel");
+  assert.ok(dialog().includes(pairsAgainByEmail));
+  await settled(() => button(view.root.querySelector(".dialog")!, "Turn off email pairing").click());
+  await until(() => !host.emailPairing && !dialog().includes(pairsAgainByEmail));
+  assert.equal(view.root.querySelector(".dialog h2")?.textContent, `Revoke "Pixel"?`, "the revoke is still asked");
 });
 
 test("with remote access off, Devices says so with the way to Remote and account, and Pair a device says why it waits", { timeout: 20000 }, async (t) => {

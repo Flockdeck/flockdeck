@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"io"
 	"log"
 	"os"
 	"runtime"
@@ -23,8 +24,11 @@ import (
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // icon is the Flockdeck mark at 256 px. A build without ide/build/winres has no
@@ -47,11 +51,13 @@ const uniqueID = "ai.flockdeck.app"
 // appShell is what the app is made of, wired together: it does what the tray,
 // notifications and macOS menu ask (attention.Actions), and answers the page.
 type appShell struct {
-	app      *application.App
-	win      *appWindow
-	link     *hostLink
-	desk     *attention.Desk
-	updater  *relaunch.Updater
+	app     *application.App
+	win     *appWindow
+	link    *hostLink
+	desk    *attention.Desk
+	updater *relaunch.Updater
+	// keeper keeps the host, nil with no state directory.
+	keeper   *hostKeeper
 	notifier systemNotifier
 	prefs    keptFile[attention.Prefs]
 	// quitting is set once the app is on its way out.
@@ -65,6 +71,7 @@ func (s *appShell) quit() {
 }
 
 func main() {
+	logTo(os.Stderr)
 	start := readArgs(os.Args[1:])
 	hidden := start.background
 	// The path it started from is where an update puts the new version: the
@@ -115,7 +122,7 @@ func main() {
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 				// Sign-in starting it again while it runs shows nothing.
 				if !slices.Contains(d.Args, background) {
-					go win.Open()
+					guard.Go("opening the window", win.Open)
 				}
 			},
 		},
@@ -133,10 +140,13 @@ func main() {
 	s.updater = relaunch.New(version, start.updated, win, s.desk, selfRestart{self: self, quit: s.quit})
 	s.link.updater = s.updater
 	s.desk.SetPrefs(s.prefs.load())
+	if dir != "" {
+		s.keeper = newHostKeeper(dir, win, s.notifier.Notify, s.desk.SetHung, s.confirm, s.quit)
+	}
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
 		// It may come on the GUI thread, which opening the window waits on.
 		if n, ok := clicked(r); ok {
-			go s.desk.Clicked(n)
+			guard.Go("opening what a notification names", func() { s.desk.Clicked(n) })
 		}
 	})
 	if runtime.GOOS == "darwin" {
@@ -144,7 +154,7 @@ func main() {
 		// The dock icon, clicked with the window closed, opens it.
 		s.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 			if !win.IsOpen() {
-				go win.Open()
+				guard.Go("opening the window", win.Open)
 			}
 		})
 	}
@@ -154,18 +164,19 @@ func main() {
 		badge.start()
 		// A window made before the app ran was placed before the screens
 		// were known.
-		go win.fit()
+		guard.Go("placing the window", win.fit)
 		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {
+				defer guard.Recover("asking to show notifications")
 				if _, err := notes.RequestNotificationAuthorization(); err != nil {
 					log.Printf("notifications: %v", err)
 				}
 			}()
 		}
 		if dir != "" {
-			go s.link.run(context.Background())
-			go s.keepHost(dir)
-			go s.followUpdate()
+			guard.Go("following Flockdeck", func() { s.link.run(context.Background()) })
+			guard.Go("keeping Flockdeck running", s.keepHost)
+			guard.Go("following updates", s.followUpdate)
 		}
 	})
 	if !hidden {
@@ -176,26 +187,34 @@ func main() {
 	}
 }
 
-// keepHost points the window at the host's page as the host changes. A host
-// that was stopped and started again has a new address, which the page cannot
-// find for itself. One that failed to start, or that has gone away (a crash,
-// say), is started again, unless it was quit from the window's menu or
-// Settings: then, once the window is closed, the app quits too.
-func (s *appShell) keepHost(dir string) {
-	keep := &desk.Keeper{Dir: dir, Down: 10 * time.Second, Every: 15 * time.Second}
-	for range time.Tick(2 * time.Second) {
-		next, ok := desk.URL(dir)
-		if keep.Restart(time.Now(), ok) {
-			var err error
-			next, err = openHost(dir, 10*time.Second)
-			ok = err == nil
-		}
-		if ok {
-			s.win.SetURL(desk.AppURL(next))
-		} else if desk.Quit(dir) && !s.win.IsOpen() {
-			s.quit()
+// logTo sends the app's log to w, redacted: a desktop session may keep an
+// app's stderr in a file (~/.xsession-errors), and the host's address and
+// token go through the app.
+func logTo(w io.Writer) { log.SetOutput(redact.Writer(w)) }
+
+// keepHost keeps the host running and the window on its page (hostKeeper).
+func (s *appShell) keepHost() {
+	for now := range time.Tick(2 * time.Second) {
+		if s.keeper.step(now) {
 			return
 		}
+	}
+}
+
+// confirm asks question in a dialog with Restart and Cancel, and reports
+// whether Restart was chosen. Closing the dialog cancels.
+func (s *appShell) confirm(question string) bool {
+	answer := make(chan bool, 2)
+	d := s.app.Dialog.Question().SetTitle("Restart Flockdeck?").SetMessage(question)
+	d.AddButton("Restart").OnClick(func() { answer <- true })
+	no := d.AddButton("Cancel").OnClick(func() { answer <- false })
+	d.SetDefaultButton(no).SetCancelButton(no)
+	d.Show()
+	select {
+	case ok := <-answer:
+		return ok
+	case <-time.After(10 * time.Minute):
+		return false
 	}
 }
 
@@ -250,6 +269,14 @@ func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }
 func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
+
+// RestartHost asks, then ends the host that stopped answering and starts it
+// again. The tray calls it on the GUI thread, which the dialog needs free.
+func (s *appShell) RestartHost() {
+	if s.keeper != nil {
+		guard.Go("restarting Flockdeck", s.keeper.restart)
+	}
+}
 
 // Quit asks the page's Quit question, which says what quitting stops, when
 // the host is there to quit; without one, only the app is left to quit.

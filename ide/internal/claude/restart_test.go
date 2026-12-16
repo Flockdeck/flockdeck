@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -795,5 +796,21 @@ func TestASessionLeftStoppedSaysWhyPlainly(t *testing.T) {
 	want := "Flockdeck did not start this session again: starting the terminal: Flockdeck is not allowed to read /work/app. Check its permissions, then try again."
 	if got := notStarted(reason(err)); got != want {
 		t.Errorf("notice =\n  %q\nwant\n  %q", got, want)
+	}
+}
+
+// A window whose host has stopped answering counts the sessions a restart
+// would stop and resume from sessions.json (state.LiveSessions). It reads
+// what this package writes: a running session counts, an ended one not.
+func TestTheLiveSessionsAWindowCountsAreTheRunningOnes(t *testing.T) {
+	f := newFixture(t)
+	f.start(t, proto.SessionStartParams{Name: "running"})
+	ended := f.start(t, proto.SessionStartParams{Name: "ended"})
+	if err := f.End(ended.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.written()
+	if n, err := state.LiveSessions(f.o.StateDir); n != 1 || err != nil {
+		t.Fatalf("LiveSessions = %d, %v", n, err)
 	}
 }

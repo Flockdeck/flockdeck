@@ -2,6 +2,8 @@
 // asked for together are made once, and a view reads once for a burst of
 // events.
 
+import { steady } from "./steady.ts";
+
 /** Within this, after a read an event asked for, more events read once. */
 export const followGap = 250;
 
@@ -45,7 +47,7 @@ export interface Coalesced {
  * Reads for events: the first of a burst reads at once, and those that come
  * while it is under way, or within gap ms of it, read once more after.
  */
-export function coalesce(run: () => Promise<unknown>, gap: number, now = () => Date.now()): Coalesced {
+export function coalesce(run: () => Promise<unknown>, gap: number, now = steady): Coalesced {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = -Infinity;
   let busy = false;

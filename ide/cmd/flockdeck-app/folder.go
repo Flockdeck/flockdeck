@@ -3,6 +3,7 @@ package main
 import (
 	"net/url"
 
+	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -14,6 +15,7 @@ const chooseFolder = "flockdeck:chooseFolder"
 // the answer. It runs off the message loop.
 func chooseFolderFor(app *application.App, w application.Window) {
 	go func() {
+		defer guard.Recover("choosing a project folder")
 		path, err := app.Dialog.OpenFile().
 			CanChooseFiles(false).
 			CanChooseDirectories(true).

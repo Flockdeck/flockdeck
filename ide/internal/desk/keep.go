@@ -35,12 +35,15 @@ func Quit(dir string) bool {
 
 // Keeper decides when the window starts the host again: once it has not
 // answered for Down, and then at most once every Every, unless it was quit on
-// purpose.
+// purpose. Each start that does not bring it back doubles the wait, up to
+// Most, so a host that fails as it starts is not started every few seconds
+// for ever; a host that stays up for Steady starts the count afresh.
 type Keeper struct {
-	Dir         string
-	Down, Every time.Duration
+	Dir                       string
+	Down, Every, Most, Steady time.Duration
 
-	downSince, tried time.Time
+	downSince, upSince, tried time.Time
+	wait                      time.Duration
 }
 
 // Restart is told whether the host answers now, and reports whether to start
@@ -48,14 +51,35 @@ type Keeper struct {
 func (k *Keeper) Restart(now time.Time, up bool) bool {
 	if up {
 		k.downSince = time.Time{}
+		if k.upSince.IsZero() {
+			k.upSince = now
+		}
+		if now.Sub(k.upSince) >= k.Steady {
+			k.wait = 0
+		}
 		return false
 	}
+	k.upSince = time.Time{}
 	if k.downSince.IsZero() {
 		k.downSince = now
 	}
-	if now.Sub(k.downSince) < k.Down || !k.tried.IsZero() && now.Sub(k.tried) < k.Every || Quit(k.Dir) {
+	if now.Sub(k.downSince) < k.Down || !k.tried.IsZero() && now.Sub(k.tried) < k.wait || Quit(k.Dir) {
 		return false
+	}
+	// A start since which the host has not stayed up for Steady did not
+	// bring it back.
+	if k.wait == 0 {
+		k.wait = k.Every
+	} else {
+		k.wait = min(2*k.wait, max(k.Most, k.Every))
 	}
 	k.tried = now
 	return true
 }
+
+// Quit reports whether the host was quit on purpose.
+func (k *Keeper) Quit() bool { return Quit(k.Dir) }
+
+// Waiting is how long after this start the next may come, while the host
+// stays away.
+func (k *Keeper) Waiting() time.Duration { return k.wait }

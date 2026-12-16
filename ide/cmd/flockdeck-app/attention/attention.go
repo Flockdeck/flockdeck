@@ -47,6 +47,9 @@ type Actions interface {
 	// RestartToUpdate restarts the app into the version an update put in
 	// place.
 	RestartToUpdate()
+	// RestartHost asks the person, saying what is running, then ends the
+	// host that stopped answering and starts it again.
+	RestartHost()
 	Quit()
 }
 
@@ -61,6 +64,10 @@ type Prefs struct {
 	// Helpers shows one when a helper finishes, whatever Finished says: a
 	// helper's turn ending is its work done.
 	Helpers bool `json:"helpers"`
+	// Names has a notification name the session and what it needs, such as
+	// "Docs is waiting", in place of the fixed text. Off by default: a
+	// notification can show on a locked screen.
+	Names bool `json:"names"`
 }
 
 // DefaultPrefs apply until the window has sent its own.
@@ -154,6 +161,12 @@ type Desk struct {
 	startAtSignIn *bool
 	// restart says the app is to restart into an update's version.
 	restart bool
+	// down says the host went away and has not come back: what needs it is
+	// not offered, and the menu says so.
+	down bool
+	// hung says the host holds on but has stopped answering: the menu
+	// offers to restart it.
+	hung bool
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
@@ -198,7 +211,7 @@ func (d *Desk) Sessions(all []proto.Session) {
 			d.waiting = append(d.waiting, s)
 		}
 		if !first && d.notable(old[s.ID], oldStuck[s.ID], s) {
-			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: waitingBody})
+			notices = append(notices, Notice{SessionID: s.ID, Title: noticeTitle, Body: d.bodyLocked(s)})
 		}
 	}
 	now := d.now()
@@ -278,6 +291,23 @@ func (d *Desk) DeviceNotices(all []proto.DeviceNotice) {
 	}
 }
 
+// bodyLocked is what a notification of s says: the fixed text, or with
+// Names on, the session's name and what it needs, never what it was asked
+// or what it wrote.
+func (d *Desk) bodyLocked(s proto.Session) string {
+	switch {
+	case !d.prefs.Names:
+		return waitingBody
+	case s.StuckLong:
+		return s.Name + " may be stuck"
+	case s.State == proto.StateWaiting:
+		return s.Name + " is waiting"
+	case s.State == proto.StateLimited:
+		return s.Name + " is out of Claude usage"
+	}
+	return s.Name + " has finished"
+}
+
 // needsYou is whether a session waits for the person: one that waits, one
 // that ran out of Claude usage and asks whether to go on locally or wait, and
 // one marked as maybe stuck for ten minutes, which only they can end.
@@ -312,9 +342,43 @@ func (d *Desk) Disconnected() {
 	d.states, d.stuck = nil, nil
 	d.notices = nil
 	d.waiting = nil
+	d.down = true
 	d.mu.Unlock()
 	d.redraw()
 }
+
+// Connected is told the app has the host again.
+func (d *Desk) Connected() {
+	d.mu.Lock()
+	was := d.down
+	d.down = false
+	d.mu.Unlock()
+	if was {
+		d.redraw()
+	}
+}
+
+// SetHung is told whether the host has stopped answering while it still
+// runs, which only the person may have ended.
+func (d *Desk) SetHung(on bool) {
+	d.mu.Lock()
+	same := d.hung == on
+	d.hung = on
+	d.mu.Unlock()
+	if !same {
+		d.redraw()
+	}
+}
+
+// notRunning is the menu's line, and the tooltip, while the host is away;
+// notAnswering while it runs but has stopped answering.
+const (
+	notRunning   = "Flockdeck is not running: starting it again"
+	notAnswering = "Flockdeck is not answering"
+	// RestartLabel is the menu item that restarts a host that is not
+	// answering.
+	RestartLabel = "Restart Flockdeck…"
+)
 
 // SetPrefs applies the window's Notifications settings.
 func (d *Desk) SetPrefs(p Prefs) {
@@ -363,6 +427,12 @@ func (d *Desk) redraw() {
 	d.mu.Lock()
 	n := len(d.waiting)
 	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
+	switch {
+	case d.hung:
+		m.Tooltip = notAnswering
+	case d.down:
+		m.Tooltip = notRunning
+	}
 	d.mu.Unlock()
 	d.badge.SetCount(n)
 	d.tray.Show(m)
@@ -395,6 +465,17 @@ func (d *Desk) items() []Item {
 			id := s.ID
 			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
 		}
+	}
+	if d.down || d.hung {
+		// Pairing and the sign-in setting are the host's: chosen now, they
+		// would do nothing.
+		items = append(items, Item{Kind: Separator})
+		if d.hung {
+			items = append(items, Item{Kind: Heading, Label: notAnswering}, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
+		} else {
+			items = append(items, Item{Kind: Heading, Label: notRunning})
+		}
+		return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
 	}
 	items = append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Pair a device", Choose: a.Pair})
 	if d.startAtSignIn != nil {

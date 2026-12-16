@@ -3,6 +3,10 @@
 // and a path of the project in the editor.
 import type { IBufferRange, ILinkHandler, Terminal } from "@xterm/xterm";
 import { openLink } from "../app/links.ts";
+import { visible } from "../app/text.ts";
+
+/** Whether a link a program marks is one to open: a web address, never javascript:, data: or file:. */
+export const opensAt = (uri: string) => /^https?:\/\//i.test(uri);
 
 export interface Found {
   /** Columns from 0, end not included. */
@@ -94,11 +98,13 @@ export function watchLinks(term: Terminal, clicks: LinkClicks, open = openTab): 
       done(links.length ? links : undefined);
     },
   });
+  // A program marks a link with any text it likes, which may read as another
+  // address than the one it opens: the hint says where it goes.
   const handler: ILinkHandler = {
     activate: (e, uri) => {
-      if (opens(e, clicks) && /^https?:\/\//.test(uri)) open(uri);
+      if (opens(e, clicks) && opensAt(uri)) open(uri);
     },
-    hover: (e) => ((e.target as HTMLElement).title = hint),
+    hover: (e, uri) => ((e.target as HTMLElement).title = opensAt(uri) ? `${hint}: ${visible(uri)}` : "Not a web address, so it does not open"),
     leave: (e) => ((e.target as HTMLElement).title = ""),
   };
   return { dispose: () => provider.dispose(), handler };

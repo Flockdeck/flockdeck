@@ -48,6 +48,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: sh .github/scripts/changes.sh
+      # The desktop window's build needs GTK and WebKit. Installing them takes
+      # about 25 seconds, most of it waiting on the network and dpkg, so it
+      # runs behind the steps up to the one that needs it. It is done long
+      # before the web tests that assert times run.
+      - name: Start installing GTK and WebKit
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          (sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev; echo $? >"$RUNNER_TEMP/apt.status") >"$RUNNER_TEMP/apt.log" 2>&1 &
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.changes.outputs.code == 'true'
         with:
@@ -108,7 +116,9 @@ jobs:
       - name: Desktop window and release archives
         if: steps.changes.outputs.code == 'true'
         run: |
-          sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+          while [ ! -f "$RUNNER_TEMP/apt.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/apt.log"
+          test "$(cat "$RUNNER_TEMP/apt.status")" = 0
           go run ./ide/build/pack -version v0.0.0 -os linux -arch amd64 -out dist
       - name: Desktop app
         if: steps.changes.outputs.app == 'true'
@@ -117,6 +127,13 @@ jobs:
           go vet ./...
           go test -timeout 20m ./...
           sh ../../../.github/scripts/app-smoke.sh
+      # Each run restores the cache the last one saved and adds to it, so it
+      # grew past 900 MB, which took 12 to 23 seconds to restore. Go sets an
+      # entry's time when it uses one whose time is over an hour old, so an
+      # entry older than 90 minutes is one this run did not use.
+      - name: Drop what this run did not use from the Go cache
+        if: github.event_name == 'push' && steps.changes.outputs.code == 'true'
+        run: find "${{ steps.go.outputs.build }}" -type f -mmin +90 -delete
       - name: Save the Go cache
         if: github.event_name == 'push' && steps.changes.outputs.code == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

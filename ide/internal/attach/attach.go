@@ -34,6 +34,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/expiry"
 )
 
 // Folder is where a checkout's uploads are, relative to it.
@@ -381,35 +382,53 @@ type Tracked func(ctx context.Context, dir, path string) ([]string, error)
 // now. A folder the repository tracks is not Flockdeck's and stays. Claude
 // keeps an image in its transcript once it has read it, so a resumed
 // conversation does not need the file.
-func Sweep(ctx context.Context, checkout string, now time.Time, tracked Tracked) error {
+//
+// A clock set a month forward made every upload a month old at once, an
+// image in a prompt still queued too. So one goes only once an earlier sweep,
+// expiry.Confirm before, found it as old (see package expiry). What each sweep
+// found is kept in seenFile, outside the checkout.
+func Sweep(ctx context.Context, checkout string, now time.Time, tracked Tracked, seenFile string) error {
 	up, err := openFolder(checkout, false)
 	if err != nil {
 		return nil // no uploads, or no folder of Flockdeck's to hold them
 	}
 	defer up.Close()
 	old := expired(up, now)
-	if len(old) == 0 {
-		return nil
-	}
-	list, err := tracked(ctx, checkout, Folder)
-	if err != nil {
-		return err
-	}
-	for _, f := range list {
-		below, ok := strings.CutPrefix(f, Folder+"/")
-		if !ok {
-			continue
+	if len(old) > 0 {
+		list, err := tracked(ctx, checkout, Folder)
+		if err != nil {
+			return err
 		}
-		dir, _, _ := strings.Cut(below, "/")
-		old = slices.DeleteFunc(old, func(name string) bool { return strings.EqualFold(name, dir) })
+		for _, f := range list {
+			below, ok := strings.CutPrefix(f, Folder+"/")
+			if !ok {
+				continue
+			}
+			dir, _, _ := strings.Cut(below, "/")
+			old = slices.DeleteFunc(old, func(name string) bool { return strings.EqualFold(name, dir) })
+		}
 	}
-	return removeAll(up, old)
+	return removeDue(up, old, now, seenFile)
+}
+
+// removeDue deletes those of old that an earlier sweep, expiry.Confirm
+// before, found as old too, and keeps what this one found in seenFile.
+func removeDue(up *os.Root, old []string, now time.Time, seenFile string) error {
+	seen := expiry.At(expiry.Load(seenFile), now)
+	old = slices.DeleteFunc(old, func(name string) bool { return !seen.Due(name) })
+	err := removeAll(up, old)
+	found := seen.Found(old...)
+	if len(found) > 0 {
+		err = errors.Join(err, os.MkdirAll(filepath.Dir(seenFile), 0o700))
+	}
+	return errors.Join(err, expiry.Save(seenFile, found))
 }
 
 // SweepFolder deletes the uploads in dir, a folder of uploads outside any
-// checkout, last changed more than KeepFor before now, and then dir itself if
-// that left it empty.
-func SweepFolder(dir string, now time.Time) error {
+// checkout, last changed more than KeepFor before now and found so a sweep
+// expiry.Confirm before too (see Sweep), and then dir itself if that left it
+// empty.
+func SweepFolder(dir string, now time.Time, seenFile string) error {
 	up, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -417,7 +436,7 @@ func SweepFolder(dir string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	err = removeAll(up, expired(up, now))
+	err = removeDue(up, expired(up, now), now, seenFile)
 	up.Close()
 	if left, readErr := os.ReadDir(dir); readErr == nil && len(left) == 0 {
 		err = errors.Join(err, os.Remove(dir))

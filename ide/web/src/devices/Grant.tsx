@@ -16,14 +16,22 @@ import { RemoteContext } from "./Remote.tsx";
 import { copy, Loading } from "../app/bits.tsx";
 import { ReadFailed } from "../app/ReadFailed.tsx";
 
-export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
+/** compared: the codes were compared a moment ago, as the device was verified. */
+export type GrantAsk = { kind: "owner" | "verify"; device: Device; compared?: boolean } | { kind: "link" };
+
+/**
+ * What Make Owner says straight after Verify. The phone has opened the
+ * machine by then, and no longer shows its code to compare again.
+ */
+export const comparedText = "You compared its safety code when you verified it.";
 
 /** onVerified, when given, follows a device verified, in place of onClose. */
 export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: () => void; onVerified?: () => void }) {
   const app = useApp();
   const remote = useContext(RemoteContext);
   const device = ask.kind === "link" ? undefined : ask.device;
-  const [ticked, setTicked] = useState(false);
+  const compared = ask.kind === "owner" && ask.compared === true;
+  const [ticked, setTicked] = useState(compared);
   const [proof, setProof] = useState<GrantProof>();
   const step = useAction<"passkey" | "grant" | "refuse">();
   const { busy, setError } = step;
@@ -156,7 +164,8 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
       )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
       {ask.kind === "verify" && <p>It will be able to watch.</p>}
-      {device && (
+      {compared && <p>{comparedText}</p>}
+      {device && !compared && (
         <>
           <p>That device must show this safety code:</p>
           {target ? <SafetyCode code={target.code} /> : <Loading text="Loading..." />}

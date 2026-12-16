@@ -1524,10 +1524,16 @@ button.status-item.is-offscreen {
   color: inherit;
   cursor: pointer;
 }
-.diff-pick:hover,
-.diff-pick.is-on {
-  outline: 1px solid var(--bl);
+/* Picked keeps its sign, + or −, and is told from a hover by the outline's
+   weight and style, not by colour. */
+.diff-pick:hover {
+  outline: 1px dashed var(--bl);
   outline-offset: -1px;
+}
+.diff-pick.is-on {
+  outline: 2px solid var(--bl);
+  outline-offset: -2px;
+  font-weight: 700;
 }
 
 /* The dock's Debug view */

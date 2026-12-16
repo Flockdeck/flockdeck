@@ -3,9 +3,10 @@ package trust
 import (
 	"context"
 	"errors"
-	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/secure"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -89,11 +90,42 @@ func TestForbiddenIsAudited(t *testing.T) {
 
 func TestRenameUnknownDevice(t *testing.T) {
 	f := setup(t)
-	if err := f.s.Rename("nope", "x"); err == nil {
+	if err := f.s.Rename("nope", "x", Shell); err == nil {
 		t.Fatal("renamed a device that is not there")
 	}
 	if err := f.s.SetPush("nope", &PushSub{Endpoint: "https://push.example/a"}); err == nil {
 		t.Fatal("subscribed a device that is not there")
+	}
+}
+
+// A rename reads the caller's role again: one from a device made Watch, or
+// revoked, since its call began is refused.
+func TestRenameIsForTheShellAndOwners(t *testing.T) {
+	f := setup(t)
+	_, owner := f.device("Owner", proto.RoleOwner)
+	_, watch := f.device("Watch", proto.RoleWatch)
+	for _, by := range []string{watch, "", "stranger"} {
+		if err := f.s.Rename(watch, "Mine now", by); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("by %q: %v", by, err)
+		}
+	}
+	if err := f.s.Rename(watch, "Phone", owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(owner, proto.RoleWatch, Shell, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.Rename(watch, "Mine now", owner); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("by an Owner made Watch: %v", err)
+	}
+	if err := f.s.Rename(watch, "Tablet", Shell); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := f.s.List()
+	for _, d := range list {
+		if d.ID == watch && d.Name != "Tablet" {
+			t.Errorf("named %q, want Tablet", d.Name)
+		}
 	}
 }
 

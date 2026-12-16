@@ -36,7 +36,9 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   assert.equal(missing.title, "Claude Code isn't installed on box");
   assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
   // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
-  assert.match(missing.text, /If it is still not found, restart Flockdeck so that it reads the new PATH\.$/);
+  // The host looks where the installers put it at each check: no restart.
+  assert.match(missing.text, /then choose Check again\.$/);
+  assert.doesNotMatch(missing.text, /restart/i);
   const out = claudeBlocker({ installed: true, version: "2.1.300", signedIn: false }, "box")!;
   assert.equal(out.title, "Claude Code isn't signed in on box");
   assert.match(out.text, /Sign in here, or run claude auth login in a terminal on box\./);
@@ -274,4 +276,32 @@ test("in a repository with nothing committed, a new session works in the project
   host.head = "1111111";
   await app.refreshStatus();
   await until(() => phone.root.textContent!.includes("New worktree") && deskView.root.textContent!.includes("New worktree"));
+});
+
+test("New session in a folder that is not a repository offers to make it one, and then gives sessions worktrees", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.notGit = true;
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => app.state.status === "nogit" && view.root.textContent!.includes(notGitText));
+  await settled(() => button(view.root, "Create a git repository").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.init"));
+  await until(() => app.state.status !== "nogit");
+  assert.ok(!view.root.textContent!.includes(notGitText), "the note goes once it is one");
+});
+
+test("New session says in a line what a team is, beside Start a team instead", { timeout: 20000 }, async (t) => {
+  const { teamLine } = await import("../src/sessions/new/NewSession.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !!button(view.root, "Start a team instead"));
+  assert.ok(view.root.textContent!.includes(teamLine));
+  assert.match(teamLine, /helpers, each on a branch of its own/);
 });

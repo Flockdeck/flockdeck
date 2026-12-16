@@ -3,7 +3,8 @@
 // it: one such failure grew a test process past 20 GB. Tests compare nodes
 // with assert.ok(a === b, message). This reads every test file and finds
 // those asserts with a node the DOM's own lookups return as an argument. It
-// knows the DOM's lookups and the tests' button(), not other helpers.
+// knows the DOM's lookups and the tests' button(), not other helpers: for
+// those, scripts/guard.mjs has assert refuse a node when the test runs.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -12,7 +13,7 @@ import assert from "node:assert/strict";
 const call = /\bassert\.(?:equal|notEqual|strictEqual|notStrictEqual|deepEqual|notDeepEqual|deepStrictEqual|notDeepStrictEqual)\(/g;
 // An argument whose last step gives a node, or a list of them.
 const nodeProp = /\.(?:activeElement|firstElementChild|lastElementChild|parentElement|nextElementSibling|previousElementSibling|body|documentElement)$/;
-const nodeCall = /(?:\.|\b)(?:querySelector|querySelectorAll|getElementById|closest|button|elementFromPoint)$/;
+const nodeCall = /(?:\.|\b)(?:querySelector|querySelectorAll|getElementById|getElementsByClassName|getElementsByTagName|closest|button|elementFromPoint|createElement|cloneNode|item)$/;
 
 /** From the "(" at open, the index of its ")", skipping strings and templates. */
 function closing(code: string, open: number): number {
@@ -88,10 +89,12 @@ test("the guard finds a node compared by equal, and lets a node's text and a boo
     "assert.strictEqual(view.root.querySelector('b, i')!, y);",
     "assert.deepEqual([...root.querySelectorAll('li')], []);",
     "assert.equal(button(root, \"Save (all)\"), b);",
+    "assert.notEqual(null, el.closest('[aria-live]'));",
+    "assert.equal(root.getElementsByTagName('li').item(0), y);",
     "assert.equal(view.root.querySelector('b')!.textContent, 'x');",
     "assert.ok(document.activeElement === x);",
     "assert.equal(document.activeElement === x, true);",
     "assert.equal(f(document.activeElement), 1);",
   ].join("\n");
-  assert.deepEqual(nodeAsserts("t.ts", code), ["t.ts:1", "t.ts:2", "t.ts:3", "t.ts:4"]);
+  assert.deepEqual(nodeAsserts("t.ts", code), ["t.ts:1", "t.ts:2", "t.ts:3", "t.ts:4", "t.ts:5", "t.ts:6"]);
 });

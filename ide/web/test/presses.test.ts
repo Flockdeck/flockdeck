@@ -15,11 +15,15 @@ import { deskController } from "./deskapp.ts";
 import { slowLink } from "./latency.ts";
 import { button, mount, settled, until } from "./dom.ts";
 
-/** A desk window on a host with one project, over a link of 1 s each way: 2 s an answer. */
+/**
+ * A desk window on a host with one project, over a link of 100 ms each way.
+ * The second press comes while the first one's answer is on its way, which it
+ * is on any link slower than the window's next draw.
+ */
 async function slowDesk(t: { after(f: () => unknown): void }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
-  const link = slowLink(host.connect, 1000);
+  const link = slowLink(host.connect, 100);
   const transport = createClient(link.connect, { backoff: [0.1] });
   const app = deskController(transport, memoryStorage());
   t.after(() => (app.dispose(), transport.close()));
@@ -89,7 +93,7 @@ test("Team on a slow link says it is loading, not that there are no helpers, unt
   const { TeamTab, noHelpersText } = await import("../src/team/TeamTab.tsx");
   const host = new FakeHost();
   host.addProject("orchard", "/work/orchard");
-  const link = slowLink(host.connect, 1000);
+  const link = slowLink(host.connect, 100);
   const transport = createClient(link.connect, { backoff: [0.1] });
   const app = deskController(transport, memoryStorage());
   t.after(() => (app.dispose(), transport.close()));

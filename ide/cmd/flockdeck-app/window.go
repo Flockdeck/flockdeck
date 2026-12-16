@@ -8,6 +8,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // appWindow is the app's one window onto the host's page. Closing it frees
@@ -98,7 +100,7 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 		}
 		if a.closed != nil {
 			// Notifying waits on the GUI thread, which this is.
-			go a.closed()
+			guard.Go("telling the window closed", a.closed)
 		}
 	})
 	a.mu.Lock()

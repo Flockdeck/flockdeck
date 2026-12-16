@@ -39,12 +39,19 @@ export function NotificationSettings() {
           <Switch label={byApp ? "System notification" : "Browser notification"} checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
           {permission === "denied" && <p class="muted">{blockedText}</p>}
           {permission === "unsupported" && <p class="muted">{cannot}</p>}
+          <Switch
+            label="Show session names in notifications"
+            byDefault={notifyByDefault.names}
+            checked={notify.names}
+            onChange={(names) => app.setNotify({ names })}
+            hint={`Such as "Docs is waiting". Off, a notification says only that something needs you, as one on a locked screen should. Pushes to phones always say only that.`}
+          />
           {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
           <Status text={said} />
           <p class="muted">
             {byApp
-              ? "A notification says only that something needs you. Clicking it opens the session. It shows while the window is not in front, and with the window closed."
-              : "A notification says only that something needs you. It reaches this browser only while Flockdeck is open in it."}
+              ? "Clicking a notification opens the session. It shows while the window is not in front, and with the window closed."
+              : "A notification reaches this browser only while Flockdeck is open in it."}
           </p>
         </>
       )}

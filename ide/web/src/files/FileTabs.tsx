@@ -27,7 +27,7 @@ import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn } from "../testing/tests.ts";
 import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -56,7 +56,7 @@ function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
         <Fragment key={`${s.line}:${s.col}`}>
           {" › "}
           <button type="button" class="crumb" onClick={() => app.open({ kind: "file", path: p.path, checkout: p.checkout, line: s.line, col: s.col })}>
-            {s.name}
+            {visible(s.name)}
           </button>
         </Fragment>
       ))}
@@ -348,11 +348,18 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
     );
   } else if (buffer.status === "error") {
     body = (
-      <Banner tone="error" title="Cannot open the file">
+      <Banner
+        tone="error"
+        title="Cannot open the file"
+        actions={
+          <>
+            <Button small onClick={reload}>
+              Try again
+            </Button>
+          </>
+        }
+      >
         <span>{buffer.error}</span>
-        <Button small onClick={reload}>
-          Try again
-        </Button>
       </Banner>
     );
   } else if (buffer.merging) {
@@ -360,49 +367,56 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   } else {
     body = (
       <>
-        {buffer.disk && <Changed tabKey={key} buffer={buffer} tab={tab} />}
-        {buffer.saveError && (
-          <Banner tone="error" title="Not saved">
-            <span>{buffer.saveError}</span>
-            <Button small onClick={() => void app.save(key)}>
-              Try again
-            </Button>
-          </Banner>
-        )}
-        <CodeEditor
-          key={key}
-          id={key}
-          path={tab.path}
-          text={buffer.text}
-          revision={buffer.revision}
-          readOnly={app.readOnly}
-          bookmarks={bookmarks}
-          onBookmarks={(lines) => app.desk.nav.moveBookmarks(tab, lines)}
-          breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints ?? []).map((b) => b.line)}
-          onBreakpoints={(lines) => void app.desk.debug.setLines(tab.path, lines)}
-          breakpointLooks={breakpointLooks(debugging.breakpoints ?? [], debugging.unplaced)}
-          onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
-          templates={templates}
-          tests={!app.watchOnly && !app.readOnly && !scratch ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
-          stopped={debugging.stopped}
-          line={tab.line}
-          col={tab.col}
-          onJumped={() => app.landed(tab)}
-          diagnostics={problems}
-          changed={changed}
-          coverage={coverage}
-          intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
-          fileItems={({ start, end }) => [
-            ...fileItems(app, tab.checkout, tab.path, { lines: { start, end, unsaved: isDirty(buffer) } }),
-            ...(scratch ? [] : [{ label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) }]),
-          ]}
-          annotate={annotate}
-          onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
-          onChange={(text) => app.buffers.edit(key, text)}
-          onCursor={(line, col, selected) => {
-            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col, ...(selected && { selected }) } });
-          }}
-        />
+          {buffer.disk && <Changed tabKey={key} buffer={buffer} tab={tab} />}
+          {buffer.saveError && (
+            <Banner
+              tone="error"
+              title="Not saved"
+              actions={
+                <>
+                <Button small onClick={() => void app.save(key)}>
+                  Try again
+                </Button>
+                </>
+              }
+            >
+              <span>{buffer.saveError}</span>
+            </Banner>
+          )}
+          <CodeEditor
+            key={key}
+            id={key}
+            path={tab.path}
+            text={buffer.text}
+            revision={buffer.revision}
+            readOnly={app.readOnly}
+            bookmarks={bookmarks}
+            onBookmarks={(lines) => app.desk.nav.moveBookmarks(tab, lines)}
+            breakpoints={app.watchOnly || scratch ? undefined : (debugging.breakpoints ?? []).map((b) => b.line)}
+            onBreakpoints={(lines) => void app.desk.debug.setLines(tab.path, lines)}
+            breakpointLooks={breakpointLooks(debugging.breakpoints ?? [], debugging.unplaced)}
+            onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
+            templates={templates}
+            tests={!app.watchOnly && !app.readOnly && !scratch ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
+            stopped={debugging.stopped}
+            line={tab.line}
+            col={tab.col}
+            onJumped={() => app.landed(tab)}
+            diagnostics={problems}
+            changed={changed}
+            coverage={coverage}
+            intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
+            fileItems={({ start, end }) => [
+              ...fileItems(app, tab.checkout, tab.path, { lines: { start, end, unsaved: isDirty(buffer) } }),
+              ...(scratch ? [] : [{ label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) }]),
+            ]}
+            annotate={annotate}
+            onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
+            onChange={(text) => app.buffers.edit(key, text)}
+            onCursor={(line, col, selected) => {
+              if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col, ...(selected && { selected }) } });
+            }}
+          />
       </>
     );
   }

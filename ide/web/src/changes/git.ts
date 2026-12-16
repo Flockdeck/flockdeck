@@ -1,4 +1,5 @@
 // The checkout's git status, and the git actions run on it.
+import { steady } from "../app/steady.ts";
 import type { Change, PullMode, StatusResult } from "../../../proto/ts/proto.ts";
 import type { HostError, Transport } from "../net/transport.ts";
 import type { State } from "../app/controller.ts";
@@ -134,7 +135,7 @@ export class Git {
 
   refreshStatusSoon(): void {
     if (this.#statusTimer !== undefined) return;
-    const wait = Math.max(statusDelay, this.#lastRead + statusGap - Date.now());
+    const wait = Math.max(statusDelay, this.#lastRead + statusGap - steady());
     this.#statusTimer = setTimeout(() => void this.refreshStatus(), wait);
   }
 
@@ -150,7 +151,7 @@ export class Git {
   async refreshStatus(): Promise<void> {
     clearTimeout(this.#statusTimer);
     this.#statusTimer = undefined;
-    this.#lastRead = Date.now();
+    this.#lastRead = steady();
     const { store, transport } = this.#w;
     const { projectId, checkout } = this.#at();
     if (!projectId) return;

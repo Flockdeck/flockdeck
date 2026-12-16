@@ -34,19 +34,67 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   // Nothing of the user's would be lost by closing it.
   if (gone && !isDirty(p.buffer)) {
     return (
-      <Banner tone="error" title="Deleted on disk">
+      <Banner
+        tone="error"
+        title="Deleted on disk"
+        actions={
+          <>
+            <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
+              Restore it
+            </Button>
+            <Button small onClick={close}>
+              Close
+            </Button>
+          </>
+        }
+      >
         <span>The file was deleted. Your editor still has its last text.</span>
-        <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
-          Restore it
-        </Button>
-        <Button small onClick={close}>
-          Close
-        </Button>
       </Banner>
     );
   }
   return (
-    <Banner tone="error" title={movedTo !== undefined ? "Moved on disk" : gone ? "Deleted on disk" : "Changed on disk"}>
+    <Banner
+      tone="error"
+      title={movedTo !== undefined ? "Moved on disk" : gone ? "Deleted on disk" : "Changed on disk"}
+      actions={
+        <>
+          {!gone && !why && !p.comparing && (
+            <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
+              Compare
+            </Button>
+          )}
+          {movedTo !== undefined && (
+            <Button small onClick={() => void app.followMove(p.tabKey)}>
+              Follow it there
+            </Button>
+          )}
+          {!gone && !why && (
+            <Button small disabledReason={disabledReason} onClick={() => void merge()}>
+              Merge
+            </Button>
+          )}
+          {why && (
+            <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
+              Copy my text
+            </Button>
+          )}
+          <Button
+            small
+            disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
+            onClick={() => void app.buffers.keepMine(p.tabKey)}
+          >
+            Keep yours
+          </Button>
+          <Button
+            small
+            // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
+            onClick={() => (gone ? close() : useDisk())}
+          >
+            {gone ? "Discard my text" : "Use disk version"}
+          </Button>
+        </>
+      }
+    >
       <span>
         {p.comparing
           ? "Left: on disk. Right: your unsaved text."
@@ -57,40 +105,6 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
               : "The file changed while you had unsaved edits."}
         {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
       </span>
-      {!gone && !why && !p.comparing && (
-        <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
-          Compare
-        </Button>
-      )}
-      {movedTo !== undefined && (
-        <Button small onClick={() => void app.followMove(p.tabKey)}>
-          Follow it there
-        </Button>
-      )}
-      {!gone && !why && (
-        <Button small disabledReason={disabledReason} onClick={() => void merge()}>
-          Merge
-        </Button>
-      )}
-      {why && (
-        <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
-          Copy my text
-        </Button>
-      )}
-      <Button
-        small
-        disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
-        onClick={() => void app.buffers.keepMine(p.tabKey)}
-      >
-        Keep yours
-      </Button>
-      <Button
-        small
-        // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
-        onClick={() => (gone ? close() : useDisk())}
-      >
-        {gone ? "Discard my text" : "Use disk version"}
-      </Button>
     </Banner>
   );
 }

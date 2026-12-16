@@ -1,10 +1,12 @@
 package claude
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -17,10 +19,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
@@ -31,6 +36,9 @@ import (
 var git = gittest.Run
 
 func TestMain(m *testing.M) {
+	// No test runs npm or finds this machine's own Homebrew claude.
+	npmPrefix = func() string { return "" }
+	brewDirs = nil
 	code := testiso.Main(m)
 	gittest.RemoveTemplates()
 	os.Exit(code)
@@ -808,6 +816,58 @@ func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
 	}
 }
 
+// A save the disk had no room for is written again once there is room, with
+// no other change to ask for it and no restart, and the run of failures is
+// said once.
+func TestASaveTheDiskRefusedIsWrittenOnceThereIsRoom(t *testing.T) {
+	f := newFixture(t)
+	f.saveEvery, f.retryEvery = time.Hour, 20*time.Millisecond
+	// One log, as the host has: the manager's and the watch's lines go to it.
+	var logs bytes.Buffer
+	f.o.Log = log.New(&logs, "", 0)
+	f.o.Disk = diskroom.New(f.o.StateDir, f.o.Log)
+	var mu sync.Mutex
+	var told []proto.HostNotice
+	f.o.Disk.Tell(func(n proto.HostNotice) { mu.Lock(); told = append(told, n); mu.Unlock() })
+	room, tries := false, 0
+	f.saveFile = func(path string, v any) error {
+		mu.Lock()
+		defer mu.Unlock()
+		tries++
+		if !room {
+			return &fs.PathError{Op: "write", Path: path, Err: api.ErrDiskFull}
+		}
+		return statefile.Save(path, v)
+	}
+	s := f.start(t, proto.SessionStartParams{})
+	if _, err := f.Pin(s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	f.flush()
+	waitFor(t, "four tries", func() bool { mu.Lock(); defer mu.Unlock(); return tries >= 4 })
+	mu.Lock()
+	room = true
+	mu.Unlock()
+	waitFor(t, "the save", func() bool { _, err := os.Stat(f.savedPath()); return err == nil })
+
+	m, err := New(Options{StateDir: f.o.StateDir, Log: log.New(io.Discard, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.List(); len(got) != 1 || !got[0].Pinned {
+		t.Errorf("once there was room: %+v", got)
+	}
+	if n := strings.Count(logs.String(), "\n"); n != 2 || !strings.Contains(logs.String(), "is full") {
+		t.Errorf("logged %d lines, want the full disk and room again:\n%s", n, logs.String())
+	}
+	waitFor(t, "room again told", func() bool { mu.Lock(); defer mu.Unlock(); return len(told) >= 2 })
+	mu.Lock()
+	defer mu.Unlock()
+	if told[0].Kind != proto.NoticeDiskFull || told[0].Message == "" || told[len(told)-1].Message != "" {
+		t.Errorf("told %+v, want the full disk and then room again", told)
+	}
+}
+
 // The files a session touched only grow, so session.changed carries them
 // only when there are more.
 func TestTheFilesTouchedGoOutOnlyWhenTheyGrow(t *testing.T) {
@@ -1254,5 +1314,53 @@ func TestTheStatusSaysWhenClaudeIsTooOld(t *testing.T) {
 		if st.Needs != tc.needs {
 			t.Errorf("version %q: needs %q, want %q", tc.version, st.Needs, tc.needs)
 		}
+	}
+}
+
+// Installed with npm, or with Homebrew on a Mac, after the host started,
+// claude is in a folder the host's PATH does not have: it is looked for
+// there at each check, so it is found with no restart.
+func TestClaudeIsFoundWhereNpmAndHomebrewPutIt(t *testing.T) {
+	home, appData, prefix, brew := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", appData)
+	t.Setenv("PATH", t.TempDir())
+	was, wasBrew := npmPrefix, brewDirs
+	t.Cleanup(func() { npmPrefix, brewDirs = was, wasBrew })
+	npmPrefix = func() string { return prefix }
+	brewDirs = []string{brew}
+
+	local := filepath.Join(home, ".local", "bin")
+	for _, c := range []struct {
+		goos string
+		want []string
+	}{
+		{"windows", []string{local, filepath.Join(appData, "npm"), prefix}},
+		{"linux", []string{local, filepath.Join(prefix, "bin")}},
+		{"darwin", []string{local, filepath.Join(prefix, "bin"), brew}},
+	} {
+		if got := installDirs(c.goos); !slices.Equal(got, c.want) {
+			t.Errorf("%s: looked in %q, want %q", c.goos, got, c.want)
+		}
+	}
+
+	if _, err := findProgram(""); err == nil {
+		t.Fatal("found a claude with none installed")
+	}
+	// npm's global folder: claude.cmd on Windows, claude in the prefix's bin elsewhere.
+	dir, file := filepath.Join(prefix, "bin"), "claude"
+	if runtime.GOOS == "windows" {
+		dir, file = filepath.Join(appData, "npm"), "claude.cmd"
+	}
+	want := filepath.Join(dir, file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findProgram(""); err != nil || !strings.EqualFold(got, want) {
+		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
 	}
 }

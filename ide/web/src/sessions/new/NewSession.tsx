@@ -15,11 +15,35 @@ import { startOrAsk } from "../memory.ts";
 import { branchError, canBranch, noCommitText, checkoutName, effortHint, efforts, imageTypes, nextSessionBranch, notGitText, optionsLine, setupURL, termSize } from "../model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
+import { MakeRepo } from "../../changes/MakeRepo.tsx";
+
+/** What Start a team instead gives. */
+export const teamLine = "A team splits up a task: its lead session starts helpers, each on a branch of its own, with your approval.";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
 import { LimitWarning } from "../../limits/LimitWarning.tsx";
 import { errorText } from "../../app/errors.ts";
+
+/**
+ * Start closes the form with the focus on its button: the focus goes on to
+ * the new session's terminal, where its conversation is typed, once its
+ * code has loaded. Not if the focus has been put somewhere meanwhile.
+ */
+export function focusTerminalOf(termId: string, wait = 5000): void {
+  const stop = performance.now() + wait;
+  // Start, or the prompt Ctrl+Enter was pressed in, until the form has gone.
+  const from = document.activeElement;
+  const look = () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== from) return;
+    const term = [...document.querySelectorAll<HTMLElement>("[data-terminal]")].find((e) => e.dataset.terminal === termId);
+    const input = term?.querySelector<HTMLElement>("textarea.xterm-helper-textarea");
+    if (input) return input.focus();
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -106,6 +130,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         await app.loadSessions();
         app.close("newSession");
         app.open({ kind: "session", sessionId: s.id });
+        if (s.termId) focusTerminalOf(s.termId);
       };
       try {
         if (await startOrAsk(app, go)) setStarting(false);
@@ -134,24 +159,31 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {!failure && <ClaudeBlockerBanner provider={provider.localName ?? ""} />}
       {!failure && <LimitWarning onAnthropic={!provider.local} canChoose={provider.providers.length > 1} addWhere="Settings" />}
       {failure && (
-        <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
+        <Banner
+          tone="error"
+          title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}
+          actions={
+            <>
+              {failure.detail && (
+                <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
+                  {showOutput ? "Hide output" : "Show output"}
+                </Button>
+              )}
+              {showOutput && <pre class="output">{failure.detail}</pre>}
+              {failure.code === "claude" && (
+                <a class="link" href={setupURL} target="_blank" rel="noreferrer">
+                  How to install and sign in
+                </a>
+              )}
+              {failure.code === "claude" && (
+                <Button small variant="link" onClick={() => void app.signIn()}>
+                  Sign in from here
+                </Button>
+              )}
+            </>
+          }
+        >
           <span>{errorText(failure, app.machine)}</span>
-          {failure.detail && (
-            <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
-              {showOutput ? "Hide output" : "Show output"}
-            </Button>
-          )}
-          {showOutput && <pre class="output">{failure.detail}</pre>}
-          {failure.code === "claude" && (
-            <a class="link" href={setupURL} target="_blank" rel="noreferrer">
-              How to install and sign in
-            </a>
-          )}
-          {failure.code === "claude" && (
-            <Button small variant="link" onClick={() => void app.signIn()}>
-              Sign in from here
-            </Button>
-          )}
         </Banner>
       )}
       {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText}</p>}
@@ -173,7 +205,13 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
       )}
       {/* A folder that is not a repository has no branches to give a session. */}
-      {status === "nogit" && !choice.repo && !p.checkout && <p class="muted hint">{notGitText}</p>}
+      {/* The way on, here, where a first session is started: without it, the next session edits the same files. */}
+      {status === "nogit" && !choice.repo && !p.checkout && (
+        <div class="hint">
+          <p class="muted">{notGitText}</p>
+          <MakeRepo />
+        </div>
+      )}
       {worktree && <RepoSelect choice={choice} />}
       {worktree && <SetPicks choice={choice} set={set} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
@@ -248,6 +286,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </Button>
         {why && <span class="muted">{why}</span>}
       </div>
+      {/* Where a new user first sees Start a team: what it is, in a line. */}
+      <p class="muted hint">{teamLine}</p>
     </form>
   );
 }

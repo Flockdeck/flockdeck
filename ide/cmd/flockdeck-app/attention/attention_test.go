@@ -3,6 +3,7 @@ package attention
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -311,5 +312,101 @@ func TestANoticeIsTakenBackOnceDealtWith(t *testing.T) {
 	d.Sessions([]proto.Session{session("a", proto.StateWorking)})
 	if f.withdrawn != 1 {
 		t.Fatalf("taken back again: %d", f.withdrawn)
+	}
+}
+
+// With the host away the menu says so and offers nothing that needs it:
+// pairing and the sign-in setting would do nothing. Back, they return.
+func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
+	d, f := newDesk()
+	d.SetStartAtSignIn(true)
+	d.Disconnected()
+	got := labels(f.menu())
+	for _, l := range got {
+		if l == "Pair a device" || strings.HasPrefix(l, "Start at sign-in") {
+			t.Errorf("offered %q with the host away: %v", l, got)
+		}
+	}
+	if !slices.Contains(got, notRunning) || f.menu().Tooltip != notRunning || got[len(got)-1] != "Quit Flockdeck" {
+		t.Errorf("menu %v, tooltip %q", got, f.menu().Tooltip)
+	}
+	d.Connected()
+	if got := labels(f.menu()); !slices.Contains(got, "Pair a device") || !slices.Contains(got, "Start at sign-in [true]") || slices.Contains(got, notRunning) {
+		t.Errorf("after the host came back: %v", got)
+	}
+}
+
+// A host that runs but has stopped answering is offered for a restart, by
+// the person only; once it answers again the offer goes.
+func TestAHostThatStoppedAnsweringIsOfferedForARestart(t *testing.T) {
+	d, f := newDesk()
+	d.Disconnected()
+	d.SetHung(true)
+	got := labels(f.menu())
+	if !slices.Contains(got, RestartLabel) || slices.Contains(got, notRunning) || f.menu().Tooltip != notAnswering {
+		t.Fatalf("menu %v, tooltip %q", got, f.menu().Tooltip)
+	}
+	if f.hostRestarts != 0 {
+		t.Fatal("restarted without being asked")
+	}
+	for _, it := range f.menu().Items {
+		if it.Label == RestartLabel {
+			it.Choose()
+		}
+	}
+	if f.hostRestarts != 1 {
+		t.Fatalf("choosing it restarted %d times", f.hostRestarts)
+	}
+	d.SetHung(false)
+	d.Connected()
+	if got := labels(f.menu()); slices.Contains(got, RestartLabel) {
+		t.Fatalf("still offered once it answers: %v", got)
+	}
+}
+
+// With Names on, a notification names the session and what it needs; off,
+// as by default, it says only that something needs you.
+func TestNamesAreShownOnlyWhenAskedFor(t *testing.T) {
+	d, f := newDesk()
+	d.SetPrefs(Prefs{Notify: true, Finished: true, Names: true})
+	d.Sessions([]proto.Session{session("a", proto.StateWorking), session("b", proto.StateWorking), session("c", proto.StateWorking), session("d", proto.StateWorking)})
+	stuck := session("d", proto.StateWorking)
+	stuck.StuckLong = true
+	cases := []struct {
+		list []proto.Session
+		want string
+	}{
+		{[]proto.Session{session("a", proto.StateWaiting)}, "session a is waiting"},
+		{[]proto.Session{session("b", proto.StateLimited)}, "session b is out of Claude usage"},
+		{[]proto.Session{session("c", proto.StateFinished)}, "session c has finished"},
+		{[]proto.Session{stuck}, "session d may be stuck"},
+	}
+	working := func(but proto.Session) []proto.Session {
+		var out []proto.Session
+		for _, id := range []string{"a", "b", "c", "d"} {
+			if id == but.ID {
+				out = append(out, but)
+			} else {
+				out = append(out, session(id, proto.StateWorking))
+			}
+		}
+		return out
+	}
+	for i, c := range cases {
+		d.Sessions(working(proto.Session{}))
+		f.notices = nil
+		d.told = time.Time{}
+		d.Sessions(working(c.list[0]))
+		if len(f.notices) != 1 || f.notices[0].Body != c.want {
+			t.Errorf("case %d: notices %+v, want %q", i, f.notices, c.want)
+		}
+	}
+	d.Sessions(working(proto.Session{}))
+	d.SetPrefs(Prefs{Notify: true})
+	f.notices = nil
+	d.told = time.Time{}
+	d.Sessions([]proto.Session{session("a", proto.StateWaiting)})
+	if len(f.notices) != 1 || f.notices[0].Body != "Something needs you" {
+		t.Errorf("with names off: %+v", f.notices)
 	}
 }

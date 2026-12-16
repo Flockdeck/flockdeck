@@ -42,6 +42,7 @@ import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
 import { WhatsNewNotice } from "../../whatsnew/Notice.tsx";
 import { StateNotices } from "../../app/StateNotices.tsx";
+import { DiskFull } from "../../app/DiskFull.tsx";
 
 interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
@@ -336,6 +337,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     <Frame nav={nav} badge={everConnected && open ? <ProviderBadge id={open.provider} /> : undefined} title={everConnected ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? (screen?.kind === "conversation" ? visible(screen.title) : undefined) ?? rootTitle()) : app.machine} offline={lost.current} waiting={waiting}>
       <ViewOnly />
       {over && <Unreachable over />}
+      <DiskFull />
       <StateNotices />
       <Announce text={back} />
       <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
