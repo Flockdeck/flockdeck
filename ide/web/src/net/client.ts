@@ -1,5 +1,6 @@
 // The protocol client: requests, events, byte streams with flow control, and
 // reconnection. It is given the socket, so it does not care what carries it.
+import { steady } from "../app/steady.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxControl, MaxData, Minor, StreamWindow,
   type Events, type HelloResult, type Methods, type Patch,
@@ -202,7 +203,9 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   const draining = new Set<Link>();
   let nextId = 1;
   let attempt = 0;
+  // lastSeen is shown; heardAt and readyAt measure, by a clock not set back.
   let lastSeen: Date | undefined;
+  let heardAt = -Infinity;
   let readyAt: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
@@ -311,7 +314,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   };
 
   const ended = () => {
-    if (readyAt !== undefined && !Array.isArray(backoff)) backoff.ended(Date.now() - readyAt);
+    if (readyAt !== undefined && !Array.isArray(backoff)) backoff.ended(steady() - readyAt);
     readyAt = undefined;
   };
 
@@ -339,7 +342,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     current = link;
     successor = undefined;
     attempt = 0;
-    readyAt = Date.now();
+    readyAt = heardAt = steady();
     lastSeen = new Date();
     if (old) {
       draining.add(old);
@@ -391,7 +394,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
             if (wantsEvents(hello)) want(link);
             if (link === successor) return take(link, hello);
             attempt = 0;
-            readyAt = Date.now();
+            readyAt = heardAt = steady();
             lastSeen = new Date();
             setState({ status: "connected", hello });
           },
@@ -408,6 +411,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
         const frame = decodeFrame(bytes);
         if (!frame) return;
         lastSeen = new Date();
+        heardAt = steady();
         if (frame.type === FrameControl) control(link, frame.payload);
         else streamFor(link, frame.stream).receive(frame);
       },
@@ -539,7 +543,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     },
     retryNow() {
       if (state.status === "disconnected" || state.status === "unauthorized") return open();
-      const quiet = Date.now() - (lastSeen?.getTime() ?? 0) >= (options.quietSeconds ?? 15) * 1000;
+      const quiet = steady() - heardAt >= (options.quietSeconds ?? 15) * 1000;
       if (state.status === "connected" && current && !current.dead && !successor && quiet) probe(current);
     },
     close() {
