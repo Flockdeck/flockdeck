@@ -36,6 +36,9 @@ import (
 var git = gittest.Run
 
 func TestMain(m *testing.M) {
+	// No test runs npm or finds this machine's own Homebrew claude.
+	npmPrefix = func() string { return "" }
+	brewDirs = nil
 	code := testiso.Main(m)
 	gittest.RemoveTemplates()
 	os.Exit(code)
@@ -1311,5 +1314,53 @@ func TestTheStatusSaysWhenClaudeIsTooOld(t *testing.T) {
 		if st.Needs != tc.needs {
 			t.Errorf("version %q: needs %q, want %q", tc.version, st.Needs, tc.needs)
 		}
+	}
+}
+
+// Installed with npm, or with Homebrew on a Mac, after the host started,
+// claude is in a folder the host's PATH does not have: it is looked for
+// there at each check, so it is found with no restart.
+func TestClaudeIsFoundWhereNpmAndHomebrewPutIt(t *testing.T) {
+	home, appData, prefix, brew := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", appData)
+	t.Setenv("PATH", t.TempDir())
+	was, wasBrew := npmPrefix, brewDirs
+	t.Cleanup(func() { npmPrefix, brewDirs = was, wasBrew })
+	npmPrefix = func() string { return prefix }
+	brewDirs = []string{brew}
+
+	local := filepath.Join(home, ".local", "bin")
+	for _, c := range []struct {
+		goos string
+		want []string
+	}{
+		{"windows", []string{local, filepath.Join(appData, "npm"), prefix}},
+		{"linux", []string{local, filepath.Join(prefix, "bin")}},
+		{"darwin", []string{local, filepath.Join(prefix, "bin"), brew}},
+	} {
+		if got := installDirs(c.goos); !slices.Equal(got, c.want) {
+			t.Errorf("%s: looked in %q, want %q", c.goos, got, c.want)
+		}
+	}
+
+	if _, err := findProgram(""); err == nil {
+		t.Fatal("found a claude with none installed")
+	}
+	// npm's global folder: claude.cmd on Windows, claude in the prefix's bin elsewhere.
+	dir, file := filepath.Join(prefix, "bin"), "claude"
+	if runtime.GOOS == "windows" {
+		dir, file = filepath.Join(appData, "npm"), "claude.cmd"
+	}
+	want := filepath.Join(dir, file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := findProgram(""); err != nil || !strings.EqualFold(got, want) {
+		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
 	}
 }

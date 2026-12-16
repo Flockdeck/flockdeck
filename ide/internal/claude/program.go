@@ -69,9 +69,9 @@ func readVersion(ctx context.Context, exe string) (string, error) {
 }
 
 // NotFoundFix is what to do when the host cannot find Claude Code. The
-// installer's own folder is looked in, so only an install elsewhere needs
-// the restart.
-var NotFoundFix = fmt.Sprintf("Install Claude Code from %s. If Flockdeck still does not find it, restart Flockdeck so that it reads the new PATH.", SetupURL)
+// folders its installers put it in are looked in at each check, so an
+// install after the host started needs no restart.
+var NotFoundFix = fmt.Sprintf("Install Claude Code from %s, then check again.", SetupURL)
 
 // numberOf is the version number `claude --version` printed, without the
 // " (Claude Code)" after it.
@@ -84,8 +84,8 @@ func numberOf(version string) string {
 const UpdateFix = "Run claude update in a terminal, then try again."
 
 // findProgram is the program name names, found on PATH. For claude, the
-// default, the native installer's folder ~/.local/bin is looked in too: a
-// host started before the install does not have it on its PATH.
+// default, the folders its installers use are looked in too, at each call:
+// a host started before the install does not have them on its PATH.
 func findProgram(name string) (string, error) {
 	if name == "" {
 		name = "claude"
@@ -94,19 +94,60 @@ func findProgram(name string) (string, error) {
 	if err == nil || name != "claude" {
 		return exe, err
 	}
-	home, herr := os.UserHomeDir()
-	if herr != nil {
-		return "", err
-	}
-	file := "claude"
-	if runtime.GOOS == "windows" {
-		file += ".exe"
-	}
-	if found, lerr := exec.LookPath(filepath.Join(home, ".local", "bin", file)); lerr == nil {
-		return found, nil
+	for _, dir := range installDirs(runtime.GOOS) {
+		// On Windows, LookPath tries PATHEXT's endings: npm's claude.cmd, the installer's claude.exe.
+		if found, lerr := exec.LookPath(filepath.Join(dir, "claude")); lerr == nil {
+			return found, nil
+		}
 	}
 	return "", err
 }
+
+// brewDirs are Homebrew's folders on macOS: Apple silicon's, then Intel's.
+var brewDirs = []string{"/opt/homebrew/bin", "/usr/local/bin"}
+
+// installDirs are where Claude Code's installers put claude: the native
+// installer's ~/.local/bin, npm's global folder, and on macOS Homebrew's.
+func installDirs(goos string) []string {
+	var dirs []string
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+	if appData := os.Getenv("APPDATA"); goos == "windows" && appData != "" {
+		dirs = append(dirs, filepath.Join(appData, "npm"))
+	}
+	if prefix := npmPrefix(); prefix != "" {
+		// npm puts programs in the prefix itself on Windows, in its bin elsewhere.
+		if goos != "windows" {
+			prefix = filepath.Join(prefix, "bin")
+		}
+		dirs = append(dirs, prefix)
+	}
+	if goos == "darwin" {
+		dirs = append(dirs, brewDirs...)
+	}
+	return dirs
+}
+
+// npmPrefix is npm's global prefix, or "" without npm. Read once: it runs
+// npm. Tests replace it.
+var npmPrefix = sync.OnceValue(func() string {
+	npm, err := exec.LookPath("npm")
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, npm, "prefix", "-g")
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
+	sysproc.NoWindow(cmd)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+})
 
 // program finds claude and refuses one too old to report its state.
 func (m *Manager) program(ctx context.Context) (string, error) {
