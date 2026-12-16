@@ -275,3 +275,18 @@ test("in a repository with nothing committed, a new session works in the project
   await app.refreshStatus();
   await until(() => phone.root.textContent!.includes("New worktree") && deskView.root.textContent!.includes("New worktree"));
 });
+
+test("New session in a folder that is not a repository offers to make it one, and then gives sessions worktrees", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.notGit = true;
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => app.state.status === "nogit" && view.root.textContent!.includes(notGitText));
+  await settled(() => button(view.root, "Create a git repository").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.init"));
+  await until(() => app.state.status !== "nogit");
+  assert.ok(!view.root.textContent!.includes(notGitText), "the note goes once it is one");
+});
