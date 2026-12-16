@@ -10,9 +10,8 @@ export const sameNameText = (machine: string) =>
 
 export function CodeStep(p: {
   machine: string;
-  /** The safety code as shown, and what follows the buttons. */
+  /** The safety code as shown. */
   code: ComponentChildren;
-  footer?: ComponentChildren;
   sameName: boolean;
   onMatches: () => void;
   onDoesNotMatch: () => void;
@@ -47,7 +46,6 @@ export function CodeStep(p: {
           It does not match
         </Button>
       </div>
-      {p.footer}
     </>
   );
 }

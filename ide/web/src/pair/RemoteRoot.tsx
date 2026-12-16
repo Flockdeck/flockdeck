@@ -396,6 +396,8 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
         </Button>
         <Button onClick={p.onCancel}>Cancel</Button>
       </div>
+      {/* Before Pair, as the keys are kept where they are made. */}
+      <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
   );
@@ -424,14 +426,13 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   const back = <Button onClick={p.onLeave}>Back</Button>;
   switch (state.step) {
     case "creating":
-      return page("Creating keys...", <Button onClick={p.onLeave}>Cancel</Button>);
+      return page("Creating keys...", <p>{passkeyText}</p>, <Button onClick={p.onLeave}>Cancel</Button>);
     case "code":
       return page(
         `Pair with ${state.machine}`,
         <CodeStep
           machine={state.machine}
           code={<SafetyCode code={state.code} />}
-          footer={<HomeScreenHint />}
           sameName={state.sameName}
           onMatches={() => void p.pairing.matches()}
           onDoesNotMatch={() => void p.pairing.doesNotMatch()}
@@ -440,9 +441,8 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
     case "waiting":
       return page(
         `Waiting to be verified on ${state.machine}`,
-        <p>
-          On {state.machine}, verify it under {"Settings > Devices"}, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
-        </p>,
+        <p>{verifyThereText(state.machine)}</p>,
+        <SafetyCode code={state.code} />,
         <div class="remote-actions">
           <Button onClick={p.onLeave}>Cancel</Button>
           <Button onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
@@ -485,6 +485,19 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page("Update this page to continue", <Button onClick={() => location.reload()}>Reload</Button>);
   }
 }
+
+/**
+ * What the phone says once its code matched. The Pair a device dialog on the
+ * machine has moved on to Verify by itself, and asks for the code shown here.
+ */
+export const verifyThereText = (machine: string) =>
+  `On ${machine}, check that it shows this safety code, then choose Verify. If the dialog there was closed, choose Verify beside this device under Settings > Devices, or run flockdeck remote verify.`;
+
+/**
+ * Said while the keys are made, as the browser asks for the passkey then. One
+ * cannot be added later, and without it this device cannot grant access.
+ */
+export const passkeyText = "Your browser may ask to save a passkey for Flockdeck. Save it: this device uses it to confirm it is you before it grants access to another device.";
 
 /** A pairing link cut short, opened or pasted. */
 export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";

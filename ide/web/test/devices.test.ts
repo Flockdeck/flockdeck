@@ -7,7 +7,7 @@ import { h } from "preact";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { Grant } from "../src/devices/Grant.tsx";
+import { comparedText, Grant } from "../src/devices/Grant.tsx";
 import { addedByEmail, compareThenOwner, grantReady, pairsAgainByEmail, timeLeft } from "../src/devices/model.ts";
 import { DevicesButton } from "../src/devices/DevicesButton.tsx";
 import { DevicesPage } from "../src/devices/Devices.tsx";
@@ -105,9 +105,19 @@ test("when a device opens the pairing link, the dialog moves on to its safety co
   await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Verify").click());
   await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Make "Pixel" an Owner?', 5000);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.pending, undefined, "it is verified");
+  // The phone has opened the machine by now, so the code it showed is gone: it is not asked for again.
+  const dialog = view.root.querySelector<HTMLElement>(".dialog")!;
+  assert.ok(dialog.textContent!.includes(comparedText));
+  assert.ok(![...dialog.querySelectorAll("label")].some((l) => l.textContent === "The codes match"), "no second comparison");
+  assert.equal(button(dialog, "Grant access").getAttribute("aria-disabled"), null, "Grant access is ready");
   await settled(() => button(view.root.querySelector<HTMLElement>(".dialog")!, "Cancel").click());
   assert.ok(view.root.querySelector(".dialog") === null);
   assert.equal(host.devices.find((d) => d.name === "Pixel")!.role, "watch");
+  // Make Owner later, from the list, compares the codes again.
+  await settled(() => button(view.root, "Make Owner...").click());
+  const later = view.root.querySelector<HTMLElement>(".dialog")!;
+  assert.ok([...later.querySelectorAll("label")].some((l) => l.textContent === "The codes match"));
+  assert.ok(!later.textContent!.includes(comparedText));
 });
 
 test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
