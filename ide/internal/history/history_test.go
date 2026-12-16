@@ -162,6 +162,20 @@ func TestAWriterClaimsAVersionJustSeenWithNone(t *testing.T) {
 	}
 }
 
+// A version seen with no writer, then the clock put back an hour: the time
+// since it was seen is not known, so a writer of the same content does not
+// claim it.
+func TestAClockPutBackClaimsNoVersion(t *testing.T) {
+	f := newFixture(t)
+	f.src.Put(dir, "a.go", []byte("edited"))
+	f.Changed(dir, []string{"a.go"})
+	f.now = f.now.Add(-time.Hour)
+	f.Record(dir, "a.go", session)
+	if got := f.File(dir, "a.go"); len(got) != 1 || got[0].By != nobody {
+		t.Errorf("claimed across the clock going back: %+v", got)
+	}
+}
+
 func TestChangesWhileGitRunsAreGits(t *testing.T) {
 	f := newFixture(t)
 	f.src.Put(dir, "a.go", []byte("mine, not committed"))

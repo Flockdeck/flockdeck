@@ -6,6 +6,7 @@
 // second long press on the selection opens this menu. Safari on an iPhone or
 // iPad sends no contextmenu for a long press, so one held still is made into
 // one here, unless the browser sends its own first.
+import { steady } from "./steady.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits.tsx";
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
@@ -108,14 +109,14 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
       if (e.key === "F10" && el.closest(".xterm")) return;
       e.preventDefault();
       e.stopPropagation();
-      keyed = Date.now();
+      keyed = steady();
       // Inside a menu the key does nothing.
       if (el.closest("[role=menu]")) return;
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true }));
     };
     const onPointer = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
-      touched = Date.now();
+      touched = steady();
       liftPending = false;
       letGo();
       const target = e.target;
@@ -125,7 +126,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
         y: e.clientY,
         timer: setTimeout(() => {
           hold = undefined;
-          held = Date.now();
+          held = steady();
           liftPending = true;
           if (target instanceof Element && target.isConnected) target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, ...at }));
         }, holdMs),
@@ -147,19 +148,19 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
       letGo();
       if (!e.isTrusted) return;
       // The browser's own long press after the page made one.
-      if (Date.now() - held < 1000) {
+      if (steady() - held < 1000) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
       }
       // The browser's own event for a key already handled above.
-      if (Date.now() - keyed < 1000 && e.button !== 2) {
+      if (steady() - keyed < 1000 && e.button !== 2) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
     };
     const onLast = (e: MouseEvent) => {
-      const touch = (e as PointerEvent).pointerType === "touch" || Date.now() - touched < 1500;
+      const touch = (e as PointerEvent).pointerType === "touch" || steady() - touched < 1500;
       if (touch && selectsWord(e.target)) return;
       if (e.defaultPrevented) return;
       e.preventDefault();

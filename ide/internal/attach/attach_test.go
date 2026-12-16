@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/internal/expiry"
 )
 
 const png = "\x89PNG\r\n\x1a\n0000"
@@ -336,7 +337,15 @@ func TestSweepRemovesOldUploads(t *testing.T) {
 	mkdir(t, mine)
 	age(t, old, filepath.Dir(old), theirs, filepath.Dir(theirs), mine)
 	repo := tracking(".flockdeck/checks.json", Folder+"/"+filepath.Base(filepath.Dir(theirs))+"/image-theirs.png")
-	if err := Sweep(context.Background(), checkout, time.Now(), repo); err != nil {
+	seen := filepath.Join(t.TempDir(), "seen", "uploads.json")
+	now := time.Now()
+	if err := Sweep(context.Background(), checkout, now, repo, seen); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("an old upload went at the first sweep to find it old")
+	}
+	if err := Sweep(context.Background(), checkout, now.Add(expiry.Confirm), repo, seen); err != nil {
 		t.Fatal(err)
 	}
 	for p, kept := range map[string]bool{filepath.Dir(old): false, filepath.Dir(recent): true, filepath.Dir(theirs): true, mine: true} {
@@ -344,7 +353,10 @@ func TestSweepRemovesOldUploads(t *testing.T) {
 			t.Errorf("%s kept %v, want %v", p, err == nil, kept)
 		}
 	}
-	if err := Sweep(context.Background(), t.TempDir(), time.Now(), repo); err != nil {
+	if _, err := os.Stat(seen); err == nil {
+		t.Error("the sightings of uploads now deleted were kept")
+	}
+	if err := Sweep(context.Background(), t.TempDir(), time.Now(), repo, seen); err != nil {
 		t.Errorf("a checkout with no uploads: %v", err)
 	}
 }
@@ -355,7 +367,7 @@ func TestSweepKeepsEverythingWhenGitFails(t *testing.T) {
 	old := save(t, checkout, "old.png")
 	age(t, old, filepath.Dir(old))
 	failing := func(context.Context, string, string) ([]string, error) { return nil, errors.New("git failed") }
-	if err := Sweep(context.Background(), checkout, time.Now(), failing); err == nil {
+	if err := Sweep(context.Background(), checkout, time.Now(), failing, filepath.Join(t.TempDir(), "seen.json")); err == nil {
 		t.Error("no error")
 	}
 	if _, err := os.Stat(old); err != nil {
@@ -373,8 +385,12 @@ func TestSweepFolderRemovesItOnceEmpty(t *testing.T) {
 		writeFile(t, filepath.Join(d, "image-a.png"), png)
 	}
 	age(t, filepath.Join(old, "image-a.png"), old)
-	if err := SweepFolder(dir, time.Now()); err != nil {
-		t.Fatal(err)
+	seen := filepath.Join(t.TempDir(), "seen.json")
+	now := time.Now()
+	for _, at := range []time.Time{now, now.Add(expiry.Confirm)} {
+		if err := SweepFolder(dir, at, seen); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := os.Stat(old); err == nil {
 		t.Error("an old upload was kept")
@@ -382,14 +398,36 @@ func TestSweepFolderRemovesItOnceEmpty(t *testing.T) {
 	if _, err := os.Stat(recent); err != nil {
 		t.Errorf("a recent upload went: %v", err)
 	}
-	if err := SweepFolder(dir, time.Now().Add(KeepFor+time.Hour)); err != nil {
-		t.Fatal(err)
+	later := now.Add(KeepFor + time.Hour)
+	for _, at := range []time.Time{later, later.Add(expiry.Confirm)} {
+		if err := SweepFolder(dir, at, seen); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("the empty folder was kept")
 	}
-	if err := SweepFolder(dir, time.Now()); err != nil {
+	if err := SweepFolder(dir, time.Now(), seen); err != nil {
 		t.Errorf("a folder that is gone: %v", err)
+	}
+}
+
+// A clock set a month forward makes a new upload look old. It is kept: only a
+// second sweep expiry.Confirm after the first may take it, and a clock put
+// right before then starts the wait again.
+func TestAClockSetForwardDeletesNoUpload(t *testing.T) {
+	checkout := t.TempDir()
+	fresh := save(t, checkout, "queued.png")
+	seen := filepath.Join(t.TempDir(), "seen.json")
+	now := time.Now()
+	ahead := now.Add(KeepFor + 24*time.Hour)
+	for _, at := range []time.Time{ahead, ahead.Add(time.Minute), now.Add(time.Hour), ahead.Add(time.Hour)} {
+		if err := Sweep(context.Background(), checkout, at, tracking(), seen); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(fresh); err != nil {
+			t.Fatalf("at %v: the upload went", at.Sub(now))
+		}
 	}
 }
 

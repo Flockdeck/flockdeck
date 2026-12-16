@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/internal/expiry"
+
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/attach"
@@ -257,7 +259,7 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 			}
 		}
 	}
-	sweepAtStart(t, f)
+	sweepAtStart(t, f, time.Now())
 	for path, kept := range paths {
 		_, err := os.Stat(filepath.Dir(path))
 		if kept != (err == nil) {
@@ -271,7 +273,7 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(old, "p-p", "0000000000000004", "image-new.png"), month, month); err != nil {
 		t.Fatal(err)
 	}
-	sweepAtStart(t, f)
+	sweepAtStart(t, f, time.Now())
 	if _, err := os.Stat(old); err == nil {
 		t.Error("the old uploads folder in the state directory was kept")
 	}
@@ -299,18 +301,27 @@ func TestNewLeavesOldUploadsForLater(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("New swept the upload: %v", err)
 	}
-	m.SweepUploads(context.Background())
+	now := time.Now()
+	for _, at := range []time.Time{now, now.Add(expiry.Confirm)} {
+		m.clock = func() time.Time { return at }
+		m.SweepUploads(context.Background())
+	}
 	if _, err := os.Stat(path); err == nil {
 		t.Error("SweepUploads kept the old upload")
 	}
 }
 
-func sweepAtStart(t *testing.T, f *fixture) {
+// sweepAtStart starts a host at at, and again expiry.Confirm later: an old
+// upload goes at the second sweep to find it old.
+func sweepAtStart(t *testing.T, f *fixture, at time.Time) {
 	t.Helper()
 	f.written()
-	m, err := New(f.o)
-	if err != nil {
-		t.Fatal(err)
+	for _, now := range []time.Time{at, at.Add(expiry.Confirm)} {
+		m, err := New(f.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.clock = func() time.Time { return now }
+		m.SweepUploads(context.Background())
 	}
-	m.SweepUploads(context.Background())
 }

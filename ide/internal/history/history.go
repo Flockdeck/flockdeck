@@ -409,8 +409,10 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 	b.lock()
 	defer b.mu.Unlock()
 	if last, i := b.latest(dir, rel); i >= 0 && last.Hash == hash && !restored {
-		// A writer claims a version seen a moment ago with none.
-		if last.By.Kind == proto.AuthorUnknown && by.Kind != proto.AuthorUnknown && now.Sub(last.At) < claimFor {
+		// A writer claims a version seen a moment ago with none. One seen at a
+		// time still to come was seen before the clock went back, at a time
+		// nobody can tell, and is left as it is.
+		if since := now.Sub(last.At); last.By.Kind == proto.AuthorUnknown && by.Kind != proto.AuthorUnknown && since >= 0 && since < claimFor {
 			last.By = by
 			if b.o.Store.Update(last) == nil {
 				b.entries[i] = last

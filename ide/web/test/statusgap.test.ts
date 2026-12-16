@@ -44,6 +44,22 @@ test("changes that keep coming are read once every two seconds, the last one inc
   assert.equal(reads(), 6);
 });
 
+// The clock set back an hour, by a sync or by hand, just after a read: the
+// next change is read after the gap, not an hour later.
+test("a clock set back does not hold the next status read", (t) => {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: 50_000_000 });
+  t.after(() => mock.timers.reset());
+  const { git, reads } = counted();
+  t.after(() => git.dispose());
+  git.refreshStatusSoon();
+  mock.timers.tick(250);
+  assert.equal(reads(), 1);
+  mock.timers.setTime(50_000_000 - 3_600_000);
+  git.refreshStatusSoon();
+  mock.timers.tick(2000);
+  assert.equal(reads(), 2, "read within the gap");
+});
+
 // A read asked for while another is on its way, as a save does: the older
 // answer can come last, and must not replace the newer status.
 test("a status read asked while another is on its way is not undone by the older answer", async () => {

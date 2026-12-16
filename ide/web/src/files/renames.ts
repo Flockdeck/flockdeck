@@ -1,6 +1,7 @@
 // Files renamed on disk, as an agent's shell does: an open file deleted lately
 // whose text a path changed lately now has goes there with its tab. Loaded
 // with the first change on disk, not with the first screen.
+import { steady } from "../app/steady.ts";
 import { fileKey, isDirty, type Buffers } from "./buffers.ts";
 
 /** How long apart, in ms, a file's delete and its text's appearing elsewhere are taken as one rename. */
@@ -32,7 +33,7 @@ export class Renames {
    */
   async follow(projectId: string, checkout: string, paths: string[]): Promise<void> {
     const { buffers } = this.#w;
-    const now = Date.now();
+    const now = steady();
     this.#recent = [...this.#recent.filter((r) => now - r.at <= renameWindow), ...paths.map((path) => ({ projectId, checkout, path, at: now }))];
     const candidates = [...new Set(this.#recent.filter((r) => r.projectId === projectId && r.checkout === checkout).map((r) => r.path))];
     for (const b of Object.values(buffers.store.get().all)) {

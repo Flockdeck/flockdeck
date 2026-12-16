@@ -1,3 +1,4 @@
+import { steady } from "../app/steady.ts";
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useState } from "preact/hooks";
 
@@ -56,10 +57,10 @@ function useStillGoing(busy: boolean): number | undefined {
   const [seconds, setSeconds] = useState<number>();
   useEffect(() => {
     if (!busy) return;
-    const from = Date.now();
+    const from = steady();
     let tick: ReturnType<typeof setInterval> | undefined;
     const late = setTimeout(() => {
-      const count = () => setSeconds(Math.floor((Date.now() - from) / 1000));
+      const count = () => setSeconds(Math.floor((steady() - from) / 1000));
       count();
       tick = setInterval(count, 1000);
     }, stillAfter);
