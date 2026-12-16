@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"io"
 	"log"
 	"os"
 	"runtime"
@@ -23,6 +24,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
@@ -65,6 +67,7 @@ func (s *appShell) quit() {
 }
 
 func main() {
+	logTo(os.Stderr)
 	start := readArgs(os.Args[1:])
 	hidden := start.background
 	// The path it started from is where an update puts the new version: the
@@ -176,24 +179,16 @@ func main() {
 	}
 }
 
-// keepHost points the window at the host's page as the host changes. A host
-// that was stopped and started again has a new address, which the page cannot
-// find for itself. One that failed to start, or that has gone away (a crash,
-// say), is started again, unless it was quit from the window's menu or
-// Settings: then, once the window is closed, the app quits too.
+// logTo sends the app's log to w, redacted: a desktop session may keep an
+// app's stderr in a file (~/.xsession-errors), and the host's address and
+// token go through the app.
+func logTo(w io.Writer) { log.SetOutput(redact.Writer(w)) }
+
+// keepHost keeps the host running and the window on its page (hostKeeper).
 func (s *appShell) keepHost(dir string) {
-	keep := &desk.Keeper{Dir: dir, Down: 10 * time.Second, Every: 15 * time.Second}
-	for range time.Tick(2 * time.Second) {
-		next, ok := desk.URL(dir)
-		if keep.Restart(time.Now(), ok) {
-			var err error
-			next, err = openHost(dir, 10*time.Second)
-			ok = err == nil
-		}
-		if ok {
-			s.win.SetURL(desk.AppURL(next))
-		} else if desk.Quit(dir) && !s.win.IsOpen() {
-			s.quit()
+	k := newHostKeeper(dir, s.win, s.notifier.Notify, s.quit)
+	for now := range time.Tick(2 * time.Second) {
+		if k.step(now) {
 			return
 		}
 	}

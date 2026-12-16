@@ -154,6 +154,9 @@ type Desk struct {
 	startAtSignIn *bool
 	// restart says the app is to restart into an update's version.
 	restart bool
+	// down says the host went away and has not come back: what needs it is
+	// not offered, and the menu says so.
+	down bool
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
@@ -312,9 +315,24 @@ func (d *Desk) Disconnected() {
 	d.states, d.stuck = nil, nil
 	d.notices = nil
 	d.waiting = nil
+	d.down = true
 	d.mu.Unlock()
 	d.redraw()
 }
+
+// Connected is told the app has the host again.
+func (d *Desk) Connected() {
+	d.mu.Lock()
+	was := d.down
+	d.down = false
+	d.mu.Unlock()
+	if was {
+		d.redraw()
+	}
+}
+
+// notRunning is the menu's line, and the tooltip, while the host is away.
+const notRunning = "Flockdeck is not running: starting it again"
 
 // SetPrefs applies the window's Notifications settings.
 func (d *Desk) SetPrefs(p Prefs) {
@@ -363,6 +381,9 @@ func (d *Desk) redraw() {
 	d.mu.Lock()
 	n := len(d.waiting)
 	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
+	if d.down {
+		m.Tooltip = notRunning
+	}
 	d.mu.Unlock()
 	d.badge.SetCount(n)
 	d.tray.Show(m)
@@ -395,6 +416,12 @@ func (d *Desk) items() []Item {
 			id := s.ID
 			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
 		}
+	}
+	if d.down {
+		// Pairing and the sign-in setting are the host's: chosen now, they
+		// would do nothing.
+		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: notRunning})
+		return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
 	}
 	items = append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Pair a device", Choose: a.Pair})
 	if d.startAtSignIn != nil {

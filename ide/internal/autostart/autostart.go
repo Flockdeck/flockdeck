@@ -6,7 +6,10 @@ package autostart
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 )
@@ -71,8 +74,13 @@ func (a *Autostart) Set(on bool) error {
 // Started applies the default, on, when the setting has never been chosen.
 // After that, while it is on, it points the entry at this program, which may
 // have moved since the entry was written: a copy run from Downloads and then
-// put in place, or one the window was installed beside since.
+// put in place, or one the window was installed beside since. A program run
+// from the temporary folder, a build being tried say, does neither: it would
+// take sign-in from the installed one, and be cleaned away.
 func (a *Autostart) Started() error {
+	if inTemp(a.cmd.Program) {
+		return nil
+	}
 	chosen, err := a.choices.Chosen()
 	if err != nil {
 		return err
@@ -111,3 +119,26 @@ func (f ChoiceFile) Chosen() (bool, error) {
 
 // Choose records that the setting was chosen.
 func (f ChoiceFile) Choose() error { return statefile.Save(f.Path, choice{Chosen: true}) }
+
+// inTemp reports whether program is in the system's temporary folder.
+func inTemp(program string) bool {
+	temp, at := resolved(os.TempDir()), resolved(program)
+	if runtime.GOOS == "windows" {
+		temp, at = strings.ToLower(temp), strings.ToLower(at)
+	}
+	rel, err := filepath.Rel(temp, at)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// resolved is path with its links followed as far as it exists, so that
+// macOS's /var and /private/var are one folder.
+func resolved(path string) string {
+	path = filepath.Clean(path)
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		return r
+	}
+	if r, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(r, filepath.Base(path))
+	}
+	return path
+}
