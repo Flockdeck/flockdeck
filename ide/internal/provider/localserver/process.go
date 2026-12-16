@@ -20,6 +20,8 @@ import (
 type Command struct {
 	Args []string
 	Env  []string
+	// Dir is the working folder, "" for Flockdeck's own.
+	Dir string
 	// Also hears everything the program prints, beside the tail kept for
 	// messages. It may be nil.
 	Also io.Writer
@@ -48,6 +50,7 @@ type Process struct {
 func start(name, program string, c Command) (*Process, error) {
 	cmd := exec.Command(program, c.Args...)
 	cmd.Env = c.Env
+	cmd.Dir = c.Dir
 	out := &tail.Writer{Size: tailSize}
 	var w io.Writer = out
 	if c.Also != nil {

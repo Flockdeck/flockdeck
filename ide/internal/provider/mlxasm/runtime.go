@@ -1,6 +1,7 @@
 // Package mlxasm runs mlx-asm for a local-model provider: the program the
-// user built from github.com/lintware/mlx-asm, serving a GGUF model file the
-// user gives, on a loopback port of Flockdeck's own. localserver starts it on
+// user built from github.com/lintware/mlx-asm, serving a Qwen4-35B-A3B GGUF
+// file the user gives, on a loopback port of Flockdeck's own. mlx-asm serves
+// only with Metal, so only on a Mac. localserver starts it on
 // the first session, counts the sessions using it, starts it again when it
 // stops under them and stops it once they have ended and the idle timeout
 // has passed.
@@ -17,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -76,8 +78,10 @@ type kind struct{ opts Options }
 
 func (kind) Name() string { return program }
 
-// Find finds mlx-asm, at the path given or on PATH, and checks the model
-// files are there: mlx-asm loads the model before it answers at all.
+// Find finds mlx-asm, at the path given or on PATH, and checks what it
+// needs is there: its Metal shaders in its checkout, and model files it
+// serves. mlx-asm loads the model before it answers at all, and with a
+// model it does not serve it runs a prompt and exits.
 func (k kind) Find(spec Spec) (string, error) {
 	if r := provider.MLXASMUnavailable(k.opts.GOOS); r != nil {
 		return "", &refusal{Refusal: *r}
@@ -95,6 +99,20 @@ func (k kind) Find(spec Spec) (string, error) {
 			code:    CodeNotInstalled,
 		}
 	}
+	// A program on PATH may be a link to the one in the checkout.
+	path, err := filepath.Abs(path)
+	if err == nil {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	if err != nil {
+		return "", err
+	}
+	if shaders := filepath.Join(checkout(path), shaderFile); !regular(shaders) {
+		return "", &refusal{Refusal: provider.Refusal{
+			Why: "mlx-asm's Metal shaders are not at " + localserver.Redact(shaders),
+			Fix: "Give the path of the mlx-asm built in its checkout, such as " + filepath.Join("mlx-asm", "build", "mlx-asm") + ", in Settings > Providers",
+		}, code: CodeNotInstalled}
+	}
 	for _, f := range []struct{ what, path string }{{"model", spec.ModelPath}, {"draft model", spec.DraftPath}} {
 		if f.path != "" && !regular(f.path) {
 			return "", &refusal{
@@ -103,7 +121,45 @@ func (k kind) Find(spec Spec) (string, error) {
 			}
 		}
 	}
+	if err := served(spec.ModelPath); err != nil {
+		return "", err
+	}
 	return path, nil
+}
+
+// servedArch is the GGUF architecture of the one model mlx-asm serves,
+// Qwen4-35B-A3B.
+const servedArch = "qwen4exp"
+
+// shaderFile is where mlx-asm opens its Metal shaders, from its working
+// folder.
+var shaderFile = filepath.Join("src", "metal", "qwen4_spec.metal")
+
+// checkout is the mlx-asm checkout a program built in it is in: its build
+// folder's parent.
+func checkout(program string) string { return filepath.Dir(filepath.Dir(program)) }
+
+// served says why the model file at path is not one mlx-asm serves, or nil.
+func served(path string) error {
+	arch, err := architecture(path)
+	name := localserver.Redact(filepath.Base(path))
+	switch {
+	case err != nil:
+		return &refusal{Refusal: provider.Refusal{
+			Why: "mlx-asm cannot read " + name + ": " + localserver.Redact(err.Error()),
+			Fix: "Give the path of a Qwen4-35B-A3B .gguf file in Settings > Providers",
+		}}
+	case arch != servedArch:
+		found := "names no architecture"
+		if arch != "" {
+			found = "is a " + localserver.Redact(arch) + " model"
+		}
+		return &refusal{Refusal: provider.Refusal{
+			Why: name + " " + found + ", and mlx-asm serves only Qwen4-35B-A3B (" + servedArch + ")",
+			Fix: "Give the path of a Qwen4-35B-A3B .gguf file in Settings > Providers",
+		}}
+	}
+	return nil
 }
 
 // regular says path is a file, and not a folder.
@@ -112,8 +168,9 @@ func regular(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (k kind) Command(_ string, spec Spec) localserver.Command {
-	return localserver.Command{Args: spec.args(k.opts.GOOS), Env: spec.env(os.Environ(), k.opts.GOOS)}
+// Command runs mlx-asm in its checkout, where it opens its shaders.
+func (kind) Command(program string, spec Spec) localserver.Command {
+	return localserver.Command{Args: spec.args(), Env: spec.env(os.Environ()), Dir: checkout(program)}
 }
 
 // Probe asks for the model list, which mlx-asm answers once it has loaded

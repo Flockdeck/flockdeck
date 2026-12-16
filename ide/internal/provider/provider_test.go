@@ -170,15 +170,15 @@ func onSystem(t *testing.T, goos string) {
 	t.Cleanup(func() { hostOS = was })
 }
 
-// An mlx-asm provider names files on the machine by full path, and asks
-// for the Mac's GPU only on a Mac.
+// An mlx-asm provider names files on the machine by full path, and runs
+// only on a Mac, where mlx-asm serves.
 func TestAnMLXASMProviderIsCheckedBeforeItIsKept(t *testing.T) {
 	dir := t.TempDir()
 	mlx := Provider{Name: "M", Kind: proto.ProviderMLXASM, ModelPath: filepath.Join(dir, "Qwen4.gguf")}
 	with := func(p Provider, change func(*Provider)) Provider { change(&p); return p }
-	onSystem(t, "linux")
+	onSystem(t, "darwin")
 	got, err := checked(mlx)
-	if err != nil || got.Model != MLXASMModel || got.Backend != "auto" || got.ContextLength != DefaultContextLength ||
+	if err != nil || got.Model != MLXASMModel || got.ContextLength != DefaultContextLength ||
 		got.IdleTimeout != DefaultIdleTimeout || got.Port != DefaultMLXASMPort || got.DraftCount != 0 {
 		t.Errorf("mlx-asm defaults: %+v %v", got, err)
 	}
@@ -192,17 +192,16 @@ func TestAnMLXASMProviderIsCheckedBeforeItIsKept(t *testing.T) {
 	if err != nil || drafted.DraftCount != DefaultDraftCount {
 		t.Errorf("a draft model's count: %+v %v", drafted, err)
 	}
+	if _, err := checked(with(mlx, func(p *Provider) { p.Q4, p.Program = true, filepath.Join(dir, "build", "mlx-asm") })); err != nil {
+		t.Errorf("4-bit weights with a program path refused: %v", err)
+	}
 	refused := map[string]Provider{
 		"no model file":          with(mlx, func(p *Provider) { p.ModelPath = "" }),
 		"a relative model file":  with(mlx, func(p *Provider) { p.ModelPath = "Qwen4.gguf" }),
 		"a model not GGUF":       with(mlx, func(p *Provider) { p.ModelPath = filepath.Join(dir, "Qwen4.bin") }),
 		"a relative draft":       with(mlx, func(p *Provider) { p.DraftPath = "draft.gguf" }),
 		"a relative program":     with(mlx, func(p *Provider) { p.Program = "build/mlx-asm" }),
-		"too many draft tokens":  with(mlx, func(p *Provider) { p.DraftPath, p.DraftCount = filepath.Join(dir, "d.gguf"), 17 }),
-		"an unknown backend":     with(mlx, func(p *Provider) { p.Backend = "cuda" }),
-		"metal off a Mac":        with(mlx, func(p *Provider) { p.Backend = "metal" }),
-		"4-bit off a Mac":        with(mlx, func(p *Provider) { p.Q4 = true }),
-		"too many threads":       with(mlx, func(p *Provider) { p.Threads = 257 }),
+		"more draft tokens than mlx-asm takes": with(mlx, func(p *Provider) { p.DraftPath, p.DraftCount = filepath.Join(dir, "d.gguf"), 8 }),
 		"a short context":        with(mlx, func(p *Provider) { p.ContextLength = 1024 }),
 		"a privileged port":      with(mlx, func(p *Provider) { p.Port = 80 }),
 		"a program of two lines": with(mlx, func(p *Provider) { p.Program = filepath.Join(dir, "mlx-asm\nx") }),
@@ -212,21 +211,15 @@ func TestAnMLXASMProviderIsCheckedBeforeItIsKept(t *testing.T) {
 			t.Errorf("%s was kept", name)
 		}
 	}
-	onSystem(t, "darwin")
-	mac := with(mlx, func(p *Provider) { p.Backend, p.Q4, p.Program = "metal", true, filepath.Join(dir, "mlx-asm") })
-	if _, err := checked(mac); err != nil {
-		t.Errorf("metal with 4-bit on a Mac refused: %v", err)
-	}
-	if _, err := checked(with(mac, func(p *Provider) { p.Backend = "asm" })); err == nil {
-		t.Error("4-bit weights on the asm backend were kept")
-	}
-	onSystem(t, "windows")
-	if _, err := checked(mlx); err == nil || !strings.Contains(err.Error(), "does not run on Windows") {
-		t.Errorf("on Windows = %v, want refused with the reason", err)
+	for _, goos := range []string{"linux", "windows"} {
+		onSystem(t, goos)
+		if _, err := checked(mlx); err == nil || !strings.Contains(err.Error(), "only on a Mac") {
+			t.Errorf("on %s = %v, want refused with the reason", goos, err)
+		}
 	}
 }
 
-// mlx-asm is offered on Windows too, with why it cannot run there.
+// mlx-asm is offered other than on a Mac too, with why it cannot run there.
 func TestTheMLXASMPresetSaysWhyItCannotRun(t *testing.T) {
 	preset := func() proto.ProviderPreset {
 		i := slices.IndexFunc(Presets(), func(p proto.ProviderPreset) bool { return p.Provider.Kind == proto.ProviderMLXASM })
@@ -239,8 +232,8 @@ func TestTheMLXASMPresetSaysWhyItCannotRun(t *testing.T) {
 	if got := preset().Unavailable; got != "" {
 		t.Errorf("on a Mac the preset says %q", got)
 	}
-	onSystem(t, "windows")
-	if got := preset().Unavailable; got != "mlx-asm does not run on Windows. Use it on a Mac or a Linux machine, or add a Local (Ollama) provider." {
-		t.Errorf("on Windows the preset says %q", got)
+	onSystem(t, "linux")
+	if got := preset().Unavailable; got != "mlx-asm serves models only on a Mac. Use it on a Mac, or add a Local (Ollama) provider." {
+		t.Errorf("on Linux the preset says %q", got)
 	}
 }

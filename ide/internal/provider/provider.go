@@ -1,6 +1,6 @@
 // Package provider keeps the servers Claude Code can be started against: the
 // built-in Anthropic one, an Anthropic-compatible service, a local Ollama, or
-// an mlx-asm the user built.
+// an mlx-asm the user built, on a Mac.
 // A provider is a named environment for claude. Its token goes in and never
 // comes back out of the host's API.
 package provider
@@ -44,24 +44,18 @@ const (
 	// list; it answers every request with it, whatever the request names.
 	MLXASMModel       = "qwen4-35b-a3b"
 	DefaultMLXASMPort = 11436
+	// DefaultDraftCount is mlx-asm's own default, and its most.
 	DefaultDraftCount = 7
-	DefaultBackend    = "auto"
-	maxDraftCount     = 16
-	maxThreads        = 256
 )
-
-// backends are what an mlx-asm provider can run on: auto is metal on a Mac
-// and asm elsewhere.
-var backends = []string{"auto", "metal", "asm"}
 
 // hostOS is the machine's system, which tests change.
 var hostOS = runtime.GOOS
 
 // MLXASMUnavailable is why mlx-asm cannot run on a machine with system
-// goos, or nil.
+// goos, or nil. It serves only with Metal, on a Mac.
 func MLXASMUnavailable(goos string) *Refusal {
-	if goos == "windows" {
-		return &Refusal{Why: "mlx-asm does not run on Windows", Fix: "Use it on a Mac or a Linux machine, or add a Local (Ollama) provider"}
+	if goos != "darwin" {
+		return &Refusal{Why: "mlx-asm serves models only on a Mac", Fix: "Use it on a Mac, or add a Local (Ollama) provider"}
 	}
 	return nil
 }
@@ -95,9 +89,7 @@ type Provider struct {
 	ModelPath  string `json:"modelPath,omitempty"`
 	DraftPath  string `json:"draftPath,omitempty"`
 	DraftCount int    `json:"draftCount,omitempty"`
-	Backend    string `json:"backend,omitempty"`
 	Q4         bool   `json:"q4,omitempty"`
-	Threads    int    `json:"threads,omitempty"`
 }
 
 // Anthropic is the built-in provider: Claude Code as it is set up on the
@@ -141,8 +133,7 @@ func (p Provider) View() proto.Provider {
 		Env: slices.Clone(p.Env), HasToken: p.Token != "",
 		ContextLength: p.ContextLength, KVCacheType: p.KVCacheType, Parallel: p.Parallel,
 		IdleTimeout: p.IdleTimeout, Port: p.Port,
-		Program: p.Program, ModelPath: p.ModelPath, DraftPath: p.DraftPath, DraftCount: p.DraftCount,
-		Backend: p.Backend, Q4: p.Q4, Threads: p.Threads,
+		Program: p.Program, ModelPath: p.ModelPath, DraftPath: p.DraftPath, DraftCount: p.DraftCount, Q4: p.Q4,
 	}
 }
 
@@ -157,7 +148,7 @@ func Presets() []proto.ProviderPreset {
 		}},
 		{ID: "mlxasm", Name: "mlx-asm (local)", Unavailable: unavailableText(hostOS), Provider: proto.Provider{
 			Name: "mlx-asm (local)", Kind: proto.ProviderMLXASM, Model: MLXASMModel,
-			ContextLength: DefaultContextLength, DraftCount: DefaultDraftCount, Backend: DefaultBackend,
+			ContextLength: DefaultContextLength, DraftCount: DefaultDraftCount,
 			IdleTimeout: DefaultIdleTimeout, Port: DefaultMLXASMPort,
 		}},
 		{ID: "service", Name: "Anthropic-compatible service", Provider: proto.Provider{
@@ -382,7 +373,6 @@ func checkMLXASM(p Provider) (Provider, error) {
 	p.Program = strings.TrimSpace(p.Program)
 	p.ModelPath = strings.TrimSpace(p.ModelPath)
 	p.DraftPath = strings.TrimSpace(p.DraftPath)
-	p.Backend = cmp.Or(p.Backend, DefaultBackend)
 	p.ContextLength = cmp.Or(p.ContextLength, DefaultContextLength)
 	p.IdleTimeout = cmp.Or(strings.TrimSpace(p.IdleTimeout), DefaultIdleTimeout)
 	p.Port = cmp.Or(p.Port, DefaultMLXASMPort)
@@ -392,7 +382,6 @@ func checkMLXASM(p Provider) (Provider, error) {
 		p.DraftCount = 0
 	}
 	idle, err := time.ParseDuration(p.IdleTimeout)
-	mac := hostOS == "darwin"
 	switch {
 	case MLXASMUnavailable(hostOS) != nil:
 		return p, api.Errorf(proto.CodeInvalid, "%s.", MLXASMUnavailable(hostOS).Error())
@@ -404,18 +393,8 @@ func checkMLXASM(p Provider) (Provider, error) {
 		return p, api.Errorf(proto.CodeInvalid, "the model is the full path of a .gguf file")
 	case p.DraftPath != "" && !ggufPath(p.DraftPath):
 		return p, api.Errorf(proto.CodeInvalid, "the draft model is the full path of a .gguf file")
-	case p.DraftCount < 0 || p.DraftCount > maxDraftCount:
-		return p, api.Errorf(proto.CodeInvalid, "draft tokens are 1 to %d", maxDraftCount)
-	case !slices.Contains(backends, p.Backend):
-		return p, api.Errorf(proto.CodeInvalid, "the backend is one of %s", strings.Join(backends, ", "))
-	case p.Backend == "metal" && !mac:
-		return p, api.Errorf(proto.CodeInvalid, "the metal backend runs on a Mac only; choose auto or asm")
-	case p.Q4 && !mac:
-		return p, api.Errorf(proto.CodeInvalid, "4-bit weights run on a Mac's GPU only; turn them off")
-	case p.Q4 && p.Backend == "asm":
-		return p, api.Errorf(proto.CodeInvalid, "4-bit weights run on the GPU; choose the auto or metal backend, or turn them off")
-	case p.Threads < 0 || p.Threads > maxThreads:
-		return p, api.Errorf(proto.CodeInvalid, "threads are 0 to %d, where 0 lets mlx-asm choose", maxThreads)
+	case p.DraftCount < 0 || p.DraftCount > DefaultDraftCount:
+		return p, api.Errorf(proto.CodeInvalid, "draft tokens are 1 to %d", DefaultDraftCount)
 	case p.ContextLength < 2048 || p.ContextLength > 1<<20:
 		return p, api.Errorf(proto.CodeInvalid, "the context length is 2048 to %d tokens", 1<<20)
 	case err != nil || idle < 0 || idle > 24*time.Hour:

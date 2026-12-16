@@ -1,7 +1,8 @@
 // Command fakemlxasm stands in for `mlx-asm <model> --serve` in the mlxasm
 // package's tests. It takes mlx-asm's serving arguments, records them and
 // its MLXASM_ variables in the file FAKE_MLXASM_RECORD, and answers
-// GET /v1/models as mlx-asm does, on the host and port it was given. With
+// GET /v1/models as mlx-asm does, on the host and port it was given, once it
+// finds src/metal/qwen4_spec.metal in its working folder. With
 // FAKE_MLXASM_EXIT set it prints that and exits instead, as mlx-asm does
 // when it cannot load its model.
 //
@@ -35,6 +36,11 @@ func main() {
 	record(args)
 	if last := os.Getenv("FAKE_MLXASM_EXIT"); last != "" {
 		fmt.Fprintln(os.Stderr, last)
+		os.Exit(1)
+	}
+	// As mlx-asm does, it opens its shaders from its working folder.
+	if _, err := os.Stat(filepath.Join("src", "metal", "qwen4_spec.metal")); err != nil {
+		fmt.Fprintln(os.Stderr, "failed to open src/metal/qwen4_spec.metal")
 		os.Exit(1)
 	}
 	host, port := flag(args, "--host"), flag(args, "--port")

@@ -1394,9 +1394,7 @@ export interface Provider {
   modelPath?: string;
   draftPath?: string;
   draftCount?: number;
-  backend?: string;
   q4?: boolean;
-  threads?: number;
 }
 
 export interface ProviderList {

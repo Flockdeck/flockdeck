@@ -28,17 +28,13 @@ type Spec struct {
 	Program string
 	// ModelPath is the model's GGUF file, and DraftPath the draft model's
 	// for speculative decoding, or "" for none.
-	ModelPath  string
-	DraftPath  string
-	DraftCount int
-	// Backend is auto, metal or asm.
-	Backend       string
+	ModelPath     string
+	DraftPath     string
+	DraftCount    int
 	Q4            bool
 	ContextLength int
-	// Threads is 0 to let mlx-asm choose.
-	Threads     int
-	IdleTimeout time.Duration
-	Port        int
+	IdleTimeout   time.Duration
+	Port          int
 }
 
 // SpecOf is the part of an mlx-asm provider the runtime reads. The provider
@@ -47,7 +43,7 @@ func SpecOf(p provider.Provider) Spec {
 	idle, _ := time.ParseDuration(p.IdleTimeout)
 	return Spec{
 		ID: p.ID, Program: p.Program, ModelPath: p.ModelPath, DraftPath: p.DraftPath, DraftCount: p.DraftCount,
-		Backend: p.Backend, Q4: p.Q4, ContextLength: p.ContextLength, Threads: p.Threads, IdleTimeout: idle, Port: p.Port,
+		Q4: p.Q4, ContextLength: p.ContextLength, IdleTimeout: idle, Port: p.Port,
 	}
 }
 
@@ -58,9 +54,6 @@ func (s Spec) Key() string { return s.ID }
 func (s Spec) Filled() Spec {
 	if s.ContextLength <= 0 {
 		s.ContextLength = provider.DefaultContextLength
-	}
-	if s.Backend == "" {
-		s.Backend = provider.DefaultBackend
 	}
 	if s.DraftPath != "" && s.DraftCount <= 0 {
 		s.DraftCount = provider.DefaultDraftCount
@@ -97,30 +90,13 @@ func (s Spec) Idle() time.Duration { return s.IdleTimeout }
 // one mlx-asm takes as it starts.
 func (s Spec) SameServer(o Spec) bool { return s == o }
 
-// backend is the backend mlx-asm is started with on a machine with system
-// goos: auto is metal on a Mac and asm elsewhere.
-func (s Spec) backend(goos string) string {
-	if s.Backend != "auto" && s.Backend != "" {
-		return s.Backend
-	}
-	if goos == "darwin" {
-		return "metal"
-	}
-	return "asm"
-}
-
 // args are mlx-asm's arguments for serving s on its loopback port only: it
-// listens on every address unless given one.
-func (s Spec) args(goos string) []string {
-	args := []string{
-		s.ModelPath, "--serve", "--host", "127.0.0.1", "--port", strconv.Itoa(s.Port),
-		"--ctx", strconv.Itoa(s.ContextLength), "--backend", s.backend(goos),
-	}
+// listens on every address unless given one. Serving takes no backend or
+// thread count: it is always Metal.
+func (s Spec) args() []string {
+	args := []string{s.ModelPath, "--serve", "--host", "127.0.0.1", "--port", strconv.Itoa(s.Port), "--ctx", strconv.Itoa(s.ContextLength)}
 	if s.DraftPath != "" {
 		args = append(args, "--draft", s.DraftPath, "--draft-n", strconv.Itoa(s.DraftCount))
-	}
-	if s.Threads > 0 {
-		args = append(args, "--threads", strconv.Itoa(s.Threads))
 	}
 	return args
 }
@@ -128,14 +104,14 @@ func (s Spec) args(goos string) []string {
 // q4Var turns on mlx-asm's 4-bit weights.
 const q4Var = "MLXASM_TARGET_Q4"
 
-// env is base with MLXASM_TARGET_Q4 set as s asks, on a Mac, and taken out
-// otherwise, so the machine's own environment does not choose it.
-func (s Spec) env(base []string, goos string) []string {
+// env is base with MLXASM_TARGET_Q4 set as s asks, and taken out otherwise,
+// so the machine's own environment does not choose it.
+func (s Spec) env(base []string) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return name == q4Var || goos == "windows" && strings.EqualFold(name, q4Var)
+		return name == q4Var
 	})
-	if s.Q4 && goos == "darwin" {
+	if s.Q4 {
 		env = append(env, q4Var+"=1")
 	}
 	return env

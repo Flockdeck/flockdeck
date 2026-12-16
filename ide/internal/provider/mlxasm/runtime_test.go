@@ -1,7 +1,9 @@
 package mlxasm
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,17 +33,23 @@ var fakeProgram = sync.OnceValues(func() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	exe := filepath.Join(home, "fakemlxasm", "mlx-asm")
+	exe := filepath.Join(home, "build", "mlx-asm")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
 	if out, err := exec.Command("go", "build", "-o", exe, "./testdata/fakemlxasm").CombinedOutput(); err != nil {
 		return "", fmt.Errorf("build fakemlxasm: %v\n%s", err, out)
 	}
-	return exe, nil
+	// It is in the build folder of a checkout, as mlx-asm's own build puts it.
+	shaders := filepath.Join(home, "src", "metal", "qwen4_spec.metal")
+	if err := os.MkdirAll(filepath.Dir(shaders), 0o700); err != nil {
+		return "", err
+	}
+	return exe, os.WriteFile(shaders, nil, 0o600)
 })
 
-// rig is a Runtime whose mlx-asm is the fake, on a machine of system goos.
+// rig is a Runtime whose mlx-asm is the fake, on a machine of system goos,
+// serving a Qwen4 model file.
 type rig struct {
 	t      *testing.T
 	rt     *Runtime
@@ -60,7 +68,7 @@ func newRig(t *testing.T, goos string) *rig {
 	}
 	dir := t.TempDir()
 	r := &rig{t: t, dir: dir, record: filepath.Join(dir, "record.json"), path: fake}
-	r.spec = Spec{ID: "local", ModelPath: r.file("Qwen4-35B-A3B-Q8_0.gguf"), Port: freePort(t)}
+	r.spec = Spec{ID: "local", ModelPath: r.gguf("Qwen4-35B-A3B-Q8_0.gguf", servedArch), Port: freePort(t)}
 	t.Setenv("FLOCKDECK_FAKE_MLXASM", "1")
 	t.Setenv("FAKE_MLXASM_STARTS", dir)
 	t.Setenv("FAKE_MLXASM_RECORD", r.record)
@@ -87,6 +95,49 @@ func (r *rig) file(name string) string {
 		r.t.Fatal(err)
 	}
 	return path
+}
+
+// gguf writes a GGUF file naming arch, after a few keys of other kinds as a
+// model's writer puts them, and returns its path.
+func (r *rig) gguf(name, arch string) string {
+	r.t.Helper()
+	path := filepath.Join(r.dir, name)
+	if err := os.WriteFile(path, ggufBytes(arch), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+	return path
+}
+
+// ggufBytes is a GGUF v3 header: a uint32, a string array and, unless arch
+// is "", general.architecture.
+func ggufBytes(arch string) []byte {
+	var b []byte
+	u32 := func(v uint32) { b = binary.LittleEndian.AppendUint32(b, v) }
+	u64 := func(v uint64) { b = binary.LittleEndian.AppendUint64(b, v) }
+	str := func(v string) { u64(uint64(len(v))); b = append(b, v...) }
+	b = append(b, "GGUF"...)
+	u32(3)
+	u64(0)
+	keys := uint64(3)
+	if arch == "" {
+		keys = 2
+	}
+	u64(keys)
+	str("general.alignment")
+	u32(ggufUint32)
+	u32(32)
+	str("tokenizer.ggml.tokens")
+	u32(ggufArray)
+	u32(ggufString)
+	u64(2)
+	str("<s>")
+	str("hello")
+	if arch != "" {
+		str("general.architecture")
+		u32(ggufString)
+		str(arch)
+	}
+	return b
 }
 
 func (r *rig) prepare() (string, error) { return r.rt.Prepare(context.Background(), r.spec) }
@@ -132,21 +183,26 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// mlx-asm is started on the model file to serve on the loopback address
-// only, with the provider's settings, and answers where claude is sent.
+// mlx-asm is started in its checkout on the model file, to serve on the
+// loopback address only with the provider's settings, and answers where
+// claude is sent.
 func TestMLXASMServesTheModelOnLoopback(t *testing.T) {
-	r := newRig(t, "linux")
+	r := newRig(t, "darwin")
 	r.spec.DraftPath = r.file("draft.gguf")
-	r.spec.Threads = 8
+	r.spec.Q4 = true
+	t.Setenv(q4Var, "0")
 	base, err := r.prepare()
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, _ := r.recorded()
+	args, env := r.recorded()
 	want := []string{
 		r.spec.ModelPath, "--serve", "--host", "127.0.0.1", "--port", strconv.Itoa(r.spec.Port),
-		"--ctx", strconv.Itoa(provider.DefaultContextLength), "--backend", "asm",
-		"--draft", r.spec.DraftPath, "--draft-n", strconv.Itoa(provider.DefaultDraftCount), "--threads", "8",
+		"--ctx", strconv.Itoa(provider.DefaultContextLength),
+		"--draft", r.spec.DraftPath, "--draft-n", strconv.Itoa(provider.DefaultDraftCount),
+	}
+	if env[q4Var] != "1" {
+		t.Errorf("MLXASM_ variables = %v, want 4-bit weights on", env)
 	}
 	if !slices.Equal(args, want) {
 		t.Errorf("args = %q\nwant %q", args, want)
@@ -164,34 +220,21 @@ func TestMLXASMServesTheModelOnLoopback(t *testing.T) {
 	}
 }
 
-// On a Mac, auto is the metal backend and the 4-bit switch sets
-// MLXASM_TARGET_Q4; turned off, the machine's own setting is taken out.
-func TestTheBackendAndFourBitWeightsFollowTheMachine(t *testing.T) {
-	on := Spec{ModelPath: "/m.gguf", Port: 1, ContextLength: 2048, Backend: "auto", Q4: true}
-	if got := on.backend("darwin"); got != "metal" {
-		t.Errorf("auto on a Mac = %q, want metal", got)
-	}
-	if got := on.backend("linux"); got != "asm" {
-		t.Errorf("auto on Linux = %q, want asm", got)
-	}
+// Turned off, 4-bit weights take out the machine's own MLXASM_TARGET_Q4.
+func TestFourBitWeightsOffTakeOutTheMachinesSetting(t *testing.T) {
 	base := []string{"PATH=/bin", q4Var + "=1"}
-	if env := on.env(base, "darwin"); !slices.Equal(env, []string{"PATH=/bin", q4Var + "=1"}) {
-		t.Errorf("env with 4-bit on a Mac = %q", env)
+	if env := (Spec{}).env(base); !slices.Equal(env, []string{"PATH=/bin"}) {
+		t.Errorf("env with 4-bit off = %q", env)
 	}
-	off := on
-	off.Q4 = false
-	if env := off.env(base, "darwin"); !slices.Equal(env, []string{"PATH=/bin"}) {
-		t.Errorf("env with 4-bit off = %q, want the machine's MLXASM_TARGET_Q4 taken out", env)
-	}
-	if env := on.env(base, "linux"); !slices.Equal(env, []string{"PATH=/bin"}) {
-		t.Errorf("env with 4-bit on Linux = %q, want none", env)
+	if env := (Spec{Q4: true}).env([]string{"PATH=/bin"}); !slices.Equal(env, []string{"PATH=/bin", q4Var + "=1"}) {
+		t.Errorf("env with 4-bit on = %q", env)
 	}
 }
 
 // With no path given and none on PATH, the status says where mlx-asm comes
 // from.
 func TestMLXASMNotFoundSaysHowToGetIt(t *testing.T) {
-	r := newRig(t, "linux")
+	r := newRig(t, "darwin")
 	r.path = ""
 	if _, err := r.prepare(); err == nil {
 		t.Fatal("Prepare worked with no mlx-asm")
@@ -206,7 +249,7 @@ func TestAGivenProgramPathWithNothingThereIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRig(t, "linux")
+	r := newRig(t, "darwin")
 	r.spec.Program = filepath.Join(home, "src", "mlx-asm", "build", "mlx-asm")
 	if _, err := r.prepare(); err == nil {
 		t.Fatal("Prepare worked with no program at the path")
@@ -221,7 +264,7 @@ func TestAGivenProgramPathWithNothingThereIsRefused(t *testing.T) {
 // started, which would load nothing.
 func TestAMissingModelFileIsRefusedBeforeStarting(t *testing.T) {
 	for _, draft := range []bool{false, true} {
-		r := newRig(t, "linux")
+		r := newRig(t, "darwin")
 		missing := filepath.Join(r.dir, "gone.gguf")
 		what := "model"
 		if draft {
@@ -239,21 +282,83 @@ func TestAMissingModelFileIsRefusedBeforeStarting(t *testing.T) {
 	}
 }
 
-// On Windows mlx-asm is refused with the reason, and never started.
-func TestMLXASMIsRefusedOnWindows(t *testing.T) {
-	r := newRig(t, "windows")
-	if _, err := r.prepare(); err == nil {
-		t.Fatal("Prepare worked on Windows")
+// Other than on a Mac, where it serves, mlx-asm is refused with the reason,
+// and never started.
+func TestMLXASMIsRefusedOtherThanOnAMac(t *testing.T) {
+	for _, goos := range []string{"linux", "windows"} {
+		r := newRig(t, goos)
+		if _, err := r.prepare(); err == nil {
+			t.Fatalf("Prepare worked on %s", goos)
+		}
+		r.assertRefused("", "mlx-asm serves models only on a Mac. Use it on a Mac, or add a Local (Ollama) provider.")
+		if _, err := os.Stat(r.record); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("mlx-asm was started on %s", goos)
+		}
 	}
-	r.assertRefused("", "mlx-asm does not run on Windows")
+}
+
+// A program not in a checkout, with no Metal shaders beside it, is refused
+// before it is started to fail opening them.
+func TestAProgramWithoutItsShadersIsRefused(t *testing.T) {
+	r := newRig(t, "darwin")
+	if err := os.MkdirAll(filepath.Join(r.dir, "bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.spec.Program = r.file(filepath.Join("bin", "mlx-asm"))
+	if _, err := r.prepare(); err == nil {
+		t.Fatal("Prepare worked with no shaders")
+	}
+	r.assertRefused(CodeNotInstalled, "mlx-asm's Metal shaders are not at")
+}
+
+// A model mlx-asm does not serve is refused, naming what it is and what is
+// needed: mlx-asm would run a prompt on it and exit.
+func TestAModelMLXASMDoesNotServeIsRefused(t *testing.T) {
+	r := newRig(t, "darwin")
+	r.spec.ModelPath = r.gguf("Qwen3-0.6B-Q8_0.gguf", "qwen3")
+	if _, err := r.prepare(); err == nil {
+		t.Fatal("Prepare worked on a qwen3 model")
+	}
+	r.assertRefused("", "Qwen3-0.6B-Q8_0.gguf is a qwen3 model, and mlx-asm serves only Qwen4-35B-A3B (qwen4exp). Give the path of a Qwen4-35B-A3B .gguf file in Settings > Providers.")
+	r.spec.ModelPath = r.file("not-a-model.gguf")
+	if _, err := r.prepare(); err == nil {
+		t.Fatal("Prepare worked on an empty file")
+	}
+	r.assertRefused("", "mlx-asm cannot read not-a-model.gguf: it is not a GGUF file")
 	if _, err := os.Stat(r.record); !errors.Is(err, os.ErrNotExist) {
-		t.Error("mlx-asm was started on Windows")
+		t.Error("mlx-asm was started on a model it does not serve")
+	}
+}
+
+// The architecture is read past keys of every kind before it, and a file
+// cut short or naming none says so.
+func TestTheArchitectureIsReadFromTheGGUFHeader(t *testing.T) {
+	read := func(b []byte) (string, error) { return readArchitecture(bytes.NewReader(b)) }
+	if arch, err := read(ggufBytes(servedArch)); err != nil || arch != servedArch {
+		t.Errorf("architecture = %q, %v", arch, err)
+	}
+	if arch, err := read(ggufBytes("")); err != nil || arch != "" {
+		t.Errorf("no architecture = %q, %v", arch, err)
+	}
+	whole := ggufBytes(servedArch)
+	if _, err := read(whole[:len(whole)-3]); !errors.Is(err, errNotGGUF) {
+		t.Errorf("a file cut short = %v", err)
+	}
+	if _, err := read([]byte("GGML0000")); !errors.Is(err, errNotGGUF) {
+		t.Errorf("another format = %v", err)
+	}
+	huge := append([]byte("GGUF"), 3, 0, 0, 0)
+	huge = binary.LittleEndian.AppendUint64(huge, 0)
+	huge = binary.LittleEndian.AppendUint64(huge, 1)
+	huge = binary.LittleEndian.AppendUint64(huge, 1<<62)
+	if _, err := read(huge); !errors.Is(err, errNotGGUF) {
+		t.Errorf("a key longer than any = %v", err)
 	}
 }
 
 // mlx-asm that cannot load its model is refused with its last line.
 func TestMLXASMThatStopsWhileLoadingIsRefusedWithItsLastLine(t *testing.T) {
-	r := newRig(t, "linux")
+	r := newRig(t, "darwin")
 	t.Setenv("FAKE_MLXASM_EXIT", "mlx-asm serve: failed to initialize Qwen4 engine")
 	if _, err := r.prepare(); err == nil {
 		t.Fatal("Prepare worked when mlx-asm stopped")
@@ -264,7 +369,7 @@ func TestMLXASMThatStopsWhileLoadingIsRefusedWithItsLastLine(t *testing.T) {
 // A session start refused for something the user can fix says what fixes
 // it, as provider.Refusal.
 func TestAStartRefusalSaysWhatFixesIt(t *testing.T) {
-	r := newRig(t, "linux")
+	r := newRig(t, "darwin")
 	r.path = ""
 	a := &Providers{rt: r.rt}
 	_, err := a.Prepare(context.Background(), provider.Provider{ID: r.spec.ID, ModelPath: r.spec.ModelPath, Port: r.spec.Port}, "")

@@ -366,14 +366,14 @@ test("mlx-asm is added from its preset with its files and settings, and a test s
   // mlx-asm serves its one model on a port of Flockdeck's: no address, token or model to give.
   for (const none of ["Address", "Token", "Model"]) assert.throws(() => field(dialog, none), /no field/, none);
   const hintOf = (label: string) => document.getElementById(field(dialog, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
-  assert.equal(hintOf("mlx-asm program"), "The full path of the mlx-asm you built from github.com/lintware/mlx-asm. Empty finds mlx-asm on PATH.");
+  assert.equal(hintOf("mlx-asm program"), "The full path of the mlx-asm you built from github.com/lintware/mlx-asm, in its checkout's build folder. Empty finds mlx-asm on PATH.");
+  for (const none of ["Backend", "Threads"]) assert.throws(() => field(dialog, none), /no field/, `${none}: serving is always Metal`);
   assert.ok(isOff(button(dialog, "Save")), "a model file is needed");
   assert.throws(() => field(dialog, "Draft tokens"), /no field/, "no draft count without a draft model");
   await type(field(dialog, "mlx-asm program"), "/Users/me/mlx-asm/build/mlx-asm");
   await type(field(dialog, "Model file"), "/Users/me/models/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf");
   await type(field(dialog, "Draft model file"), "/Users/me/models/Qwen4-35B-A3B-Dflash2-Q8_0.gguf");
   await type(field(dialog, "Draft tokens"), "5");
-  await type(field(dialog, "Threads"), "");
   assert.ok(
     dialog.textContent!.includes("mlx-asm starts again with its new settings once none of its sessions are running.") && !dialog.textContent!.includes("The token is not shown again."),
     dialog.textContent!,
@@ -385,7 +385,6 @@ test("mlx-asm is added from its preset with its files and settings, and a test s
   assert.equal(saved.program, "/Users/me/mlx-asm/build/mlx-asm");
   assert.equal(saved.modelPath, "/Users/me/models/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf");
   assert.equal(saved.draftCount, 5);
-  assert.equal(saved.threads, 0);
   assert.equal(saved.port, 11436);
   await until(() => view.root.textContent!.includes("mlx-asm (local), port 11436, Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"));
 
@@ -399,7 +398,7 @@ test("mlx-asm is added from its preset with its files and settings, and a test s
 test("mlx-asm is offered where it cannot run, with why, and not added there", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
-  host.mlxasmUnavailable = "mlx-asm does not run on Windows. Use it on a Mac or a Linux machine, or add a Local (Ollama) provider.";
+  host.mlxasmUnavailable = "mlx-asm serves models only on a Mac. Use it on a Mac, or add a Local (Ollama) provider.";
   await app.readProviders();
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
   t.after(() => view.unmount());

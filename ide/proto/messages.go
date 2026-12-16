@@ -1491,7 +1491,7 @@ type ProviderKind string
 
 // Provider kinds. Anthropic is the built-in default, which runs Claude Code
 // as it is set up on the machine. MLXASM, from minor 22, is an mlx-asm the
-// user built, run by the host on a model file the user gives.
+// user built, run by the host on a model file the user gives, on a Mac.
 const (
 	ProviderAnthropic ProviderKind = "anthropic"
 	ProviderCustom    ProviderKind = "custom"
@@ -1547,17 +1547,14 @@ type Provider struct {
 	IdleTimeout   string `json:"idleTimeout,omitempty"` // a Go duration, such as 10m
 	Port          int    `json:"port,omitempty"`
 	// The mlx-asm server's settings, for kind mlxasm only, from minor 22.
-	// Program is the path of the mlx-asm program, or empty to find it on
-	// PATH; ModelPath and DraftPath are GGUF files on the machine.
+	// Program is the path of the mlx-asm program in its checkout, or empty
+	// to find it on PATH; ModelPath and DraftPath are GGUF files on the
+	// machine. Q4 runs the model with 4-bit weights.
 	Program    string `json:"program,omitempty"`
 	ModelPath  string `json:"modelPath,omitempty"`
 	DraftPath  string `json:"draftPath,omitempty"`
 	DraftCount int    `json:"draftCount,omitempty"`
-	// Backend is auto, metal or asm; auto is metal on a Mac, asm elsewhere.
-	Backend string `json:"backend,omitempty"`
-	// Q4 runs the model with 4-bit weights, on a Mac's GPU only.
-	Q4      bool `json:"q4,omitempty"`
-	Threads int  `json:"threads,omitempty"`
+	Q4         bool   `json:"q4,omitempty"`
 }
 
 // ProviderPreset is a kind of provider the user can add, with what the form

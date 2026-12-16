@@ -420,7 +420,7 @@ export class FakeHost {
                 id: "mlxasm",
                 name: "mlx-asm (local)",
                 ...(this.mlxasmUnavailable && { unavailable: this.mlxasmUnavailable }),
-                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, backend: "auto", idleTimeout: "10m", port: 11436 },
+                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
               },
             ]
           : []),
@@ -429,7 +429,7 @@ export class FakeHost {
     };
   }
 
-  /** Why the machine cannot run mlx-asm, as a host on Windows says in its preset; "" for none. */
+  /** Why the machine cannot run mlx-asm, as a host other than on a Mac says in its preset; "" for none. */
   mlxasmUnavailable = "";
 
   /** Sets the sign-in's limit and tells the windows, as the host does. */

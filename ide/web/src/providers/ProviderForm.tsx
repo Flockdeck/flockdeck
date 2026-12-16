@@ -10,12 +10,6 @@ import { envText, kindNames, parseEnv, sameServer } from "./setup.ts";
 
 const cacheTypes = ["q8_0", "f16", "q4_0"].map((t) => ({ value: t, label: t }));
 
-const backends = [
-  { value: "auto", label: "Auto" },
-  { value: "metal", label: "Metal (a Mac's GPU)" },
-  { value: "asm", label: "asm (the CPU)" },
-];
-
 /** A whole number typed in a text field, or undefined for one that is not. */
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : undefined);
 
@@ -34,7 +28,6 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
     parallel: String(p.start.parallel ?? ""),
     port: String(p.start.port ?? ""),
     draftCount: String(p.start.draftCount || ""),
-    threads: String(p.start.threads || ""),
   });
   const saving = useAction();
   const set = (patch: Partial<Provider>) => setV((x) => ({ ...x, ...patch }));
@@ -48,8 +41,8 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
   const badNumber =
     ollama && [numbers.contextLength, numbers.parallel, numbers.port].some((n) => whole(n) === undefined)
       ? "Context length, parallel requests and port are whole numbers"
-      : mlx && ([numbers.contextLength, numbers.port].some((n) => whole(n) === undefined) || [numbers.draftCount, numbers.threads].some((n) => wholeOrNone(n) === undefined))
-        ? "Context length, draft tokens, threads and port are whole numbers"
+      : mlx && ([numbers.contextLength, numbers.port].some((n) => whole(n) === undefined) || wholeOrNone(numbers.draftCount) === undefined)
+        ? "Context length, draft tokens and port are whole numbers"
         : undefined;
   const why = saving.busy
     ? "Saving..."
@@ -71,7 +64,7 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
         ...v,
         env: parsed.env,
         ...(ollama ? { contextLength: whole(numbers.contextLength), parallel: whole(numbers.parallel), port: whole(numbers.port) } : {}),
-        ...(mlx ? { contextLength: whole(numbers.contextLength), port: whole(numbers.port), draftCount: wholeOrNone(numbers.draftCount), threads: wholeOrNone(numbers.threads) } : {}),
+        ...(mlx ? { contextLength: whole(numbers.contextLength), port: whole(numbers.port), draftCount: wholeOrNone(numbers.draftCount) } : {}),
       };
       p.done(await app.transport.call("providers.set", { provider, token: token || undefined, clearToken: clearToken || undefined }));
     });
@@ -129,13 +122,11 @@ export function ProviderDialog(p: { start: Provider; done: (list?: ProviderList)
       {mlx && (
         <>
           <Input label="mlx-asm program" value={v.program ?? ""} onInput={(program) => set({ program })} hint={programHint} />
-          <Input label="Model file" value={v.modelPath ?? ""} onInput={(modelPath) => set({ modelPath })} hint={`The full path of the model's .gguf file on ${app.machine}. For a model in parts, its first part.`} />
+          <Input label="Model file" value={v.modelPath ?? ""} onInput={(modelPath) => set({ modelPath })} hint={`The full path of a Qwen4-35B-A3B .gguf file on ${app.machine}, the model mlx-asm serves. For a model in parts, its first part.`} />
           <Input label="Draft model file" value={v.draftPath ?? ""} onInput={(draftPath) => set({ draftPath })} hint={draftHint} />
-          {!!v.draftPath?.trim() && <Input label="Draft tokens" value={numbers.draftCount} onInput={(draftCount) => setNumbers((n) => ({ ...n, draftCount }))} hint="How many tokens the draft model guesses at a time. Empty is 7." />}
-          <Select label="Backend" value={v.backend || "auto"} options={backends} onInput={(backend) => set({ backend })} hint="Auto is Metal on a Mac and asm elsewhere." />
-          <Switch label="4-bit weights" byDefault={false} checked={!!v.q4} onChange={(q4) => set({ q4 })} hint="On a Mac's GPU: about half the memory, and faster." />
+          {!!v.draftPath?.trim() && <Input label="Draft tokens" value={numbers.draftCount} onInput={(draftCount) => setNumbers((n) => ({ ...n, draftCount }))} hint="How many tokens the draft model guesses at a time, 1 to 7. Empty is 7." />}
+          <Switch label="4-bit weights" byDefault={false} checked={!!v.q4} onChange={(q4) => set({ q4 })} hint="About half the GPU memory, and faster." />
           <Input label="Context length" value={numbers.contextLength} onInput={(contextLength) => setNumbers((n) => ({ ...n, contextLength }))} hint={contextHint} />
-          <Input label="Threads" value={numbers.threads} onInput={(threads) => setNumbers((n) => ({ ...n, threads }))} hint="CPU threads for the asm backend. Empty lets mlx-asm choose." />
           <Input label="Stop the server after" value={v.idleTimeout ?? ""} onInput={(idleTimeout) => set({ idleTimeout })} hint="Idle time after the last session, such as 10m." />
           <Input label="Port" value={numbers.port} onInput={(port) => setNumbers((n) => ({ ...n, port }))} hint={`The port mlx-asm answers on, on ${app.machine} only.`} />
         </>
@@ -157,7 +148,7 @@ export const providerTakesEffect = (kind: ProviderKind) =>
   }`;
 
 /** Where mlx-asm comes from: the user builds it, and Flockdeck only runs it. */
-export const programHint = "The full path of the mlx-asm you built from github.com/lintware/mlx-asm. Empty finds mlx-asm on PATH.";
+export const programHint = "The full path of the mlx-asm you built from github.com/lintware/mlx-asm, in its checkout's build folder. Empty finds mlx-asm on PATH.";
 
 export const draftHint = "Optional. A smaller draft model's .gguf file, which makes answers faster.";
 
