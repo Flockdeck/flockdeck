@@ -809,3 +809,35 @@ test("a finished helper's tab says its answer went back and offers Review its br
   const busyTab = await tab(busy);
   assert.ok(!busyTab.textContent!.includes("Finished."));
 });
+
+test("after Allow in Needs you, the focus goes on to the next card's Allow, not to the page", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o");
+  const a = host.addSession(p.id, "Builder", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const b = host.addSession(p.id, "Docs", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  permission(host, "r1", a.id);
+  permission(host, "r2", b.id);
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.requests.length === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(NeedsYou, {})));
+  t.after(() => view.unmount());
+  const allowOf = (name: string) => {
+    const card = [...view.root.querySelectorAll(".card")].find((c) => c.querySelector("b")?.textContent === name);
+    return [...(card?.querySelectorAll<HTMLButtonElement>(".req-actions button") ?? [])].find((x) => x.textContent === "Allow");
+  };
+  await until(() => !!allowOf("Builder") && !!allowOf("Docs"));
+  const first = [...view.root.querySelectorAll(".card b")][0]!.textContent!;
+  const other = first === "Builder" ? "Docs" : "Builder";
+  const next = allowOf(other)!;
+  allowOf(first)!.focus();
+  await settled(() => allowOf(first)!.click());
+  await until(() => !allowOf(first));
+  await until(() => window.document.activeElement !== window.document.body);
+  const focused = () => window.document.activeElement as unknown as HTMLElement | null;
+  assert.ok(focused() === next, `the focus is on ${focused()?.outerHTML.slice(0, 80)}`);
+  // The answered session stops waiting, and its card goes: the focus stays.
+  host.setSession(first === "Builder" ? a.id : b.id, { state: "working" });
+  await until(() => view.root.querySelectorAll(".card").length === 1);
+  assert.ok(focused() === next);
+});

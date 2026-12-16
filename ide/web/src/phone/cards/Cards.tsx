@@ -14,6 +14,22 @@ import { clock } from "../../app/time.ts";
 import { ownerOnly } from "../../devices/model.ts";
 import { useMoved } from "../app/hold.ts";
 import { draftKey, useDraft } from "../../app/draft.ts";
+import { beside, focusable, refocusWhenGone, usable } from "../../controls/opener.ts";
+
+/**
+ * Once the control an answer was sent from has gone, as the card settles,
+ * gives the focus to what comes after the request's holder (on the desk, the
+ * waiting session's card, which goes as well), not to the page: the next
+ * card's Allow, or the phone's Next. Then to the nearest control left.
+ */
+function focusOnAfterAnswer(box: HTMLElement | null): void {
+  const at = document.activeElement;
+  if (!(at instanceof HTMLElement) || !box?.contains(at)) return;
+  const holder = at.closest(".card") ?? box;
+  const next = () =>
+    holder.isConnected ? [...document.querySelectorAll<HTMLElement>(focusable)].find((x) => usable(x) && !holder.contains(x) && holder.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) : undefined;
+  refocusWhenGone(at, next, ...beside(at).filter((x) => !holder.contains(x)));
+}
 
 
 const now = () => clock(new Date(), true);
@@ -124,6 +140,7 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
     if (conn.status === "connected") sending.setError(undefined);
   }, [conn.status]);
   const was = useRef(r.outcome);
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (r.outcome === "confirmed" && was.current !== "confirmed") setConfirmedAt(now());
     was.current = r.outcome;
@@ -143,14 +160,16 @@ function RequestBody(p: { moved: boolean; first: boolean; request: PendingReques
     );
   }
 
-  const answer = (decision: Decision, extra: AnswerExtra = {}) =>
-    sending.run(() => app.answer(r.id, { decision, at: now() }, extra));
+  const answer = (decision: Decision, extra: AnswerExtra = {}) => {
+    focusOnAfterAnswer(box.current);
+    return sending.run(() => app.answer(r.id, { decision, at: now() }, extra));
+  };
   const held = busy ? "Sending..." : undefined;
   const off = conn.status !== "connected" ? "Not connected" : p.moved ? "The cards moved" : undefined;
   const why = reason.trim() ? { reason: reason.trim() } : {};
 
   return (
-    <section class="req req-open" aria-label={c.title}>
+    <section class="req req-open" aria-label={c.title} ref={box}>
       {(p.position || r.kind !== "permission") && <span class="req-kicker">{p.position ?? (r.kind === "plan" ? "Plan ready" : "Claude asks")}</span>}
       {r.kind === "permission" && <b class="req-title">{c.title}</b>}
       <Body card={c} />
