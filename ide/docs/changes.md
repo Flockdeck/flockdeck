@@ -8,6 +8,16 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.38 (16 December 2026)
+
+Desktop app:
+
+- A Flockdeck that stopped and cannot be started again is said in a
+  notification, and the app waits up to 5 minutes between tries.
+- The tray says when Flockdeck is not running.
+- A copy run from the temporary folder leaves start at sign-in alone.
+- The app's log has tokens removed.
+
 ## v1.0.37 (15 December 2026)
 
 Conflicts:
