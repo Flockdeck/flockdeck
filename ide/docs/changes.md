@@ -15,6 +15,8 @@ Desktop app:
 - A Flockdeck that stopped and cannot be started again is said in a
   notification, and the app waits up to 5 minutes between tries.
 - The tray says when Flockdeck is not running.
+- After 2 minutes without an answer, the tray offers Restart Flockdeck…,
+  asked first.
 - A copy run from the temporary folder leaves start at sign-in alone.
 - The app's log has tokens removed.
 
