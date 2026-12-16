@@ -953,6 +953,25 @@ test("More says which settings are the desktop layout's, and its All settings ro
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
 });
 
+test("More has screen reader mode, the phone's own, so a screen reader user need not open the desktop layout", { timeout: 20000 }, async (t) => {
+  const { More } = await import("../src/phone/more/More.tsx");
+  const { screenReaderHint } = await import("../src/settings/Row.tsx");
+  const host = new FakeHost();
+  host.role = "watch";
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  const reader = () => [...more.root.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) => i.parentElement!.textContent === "Screen reader mode");
+  await until(() => !!reader());
+  assert.equal(document.getElementById(reader()!.getAttribute("aria-describedby")!)!.textContent, `${screenReaderHint} Off by default.`);
+  assert.equal(reader()!.disabled, false, "a Watch phone turns on its own");
+  await settled(() => reader()!.click());
+  assert.equal(app.state.screenReader, true);
+  assert.equal(reader()!.checked, true);
+});
+
 test("on a Watch device More says what only an Owner device can do there", { timeout: 20000 }, async (t) => {
   const { More } = await import("../src/phone/more/More.tsx");
   const host = new FakeHost();
