@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
@@ -52,7 +51,7 @@ func account(ctx context.Context, name, goos string, saved []string) proto.Claud
 	// A key is never tried: that would call out.
 	st.APIKey = signsIn(os.Environ(), goos) || signsIn(saved, goos) || apiKeyHelper(claudeHome())
 	run := func(args ...string) []byte {
-		ctx, cancel := context.WithTimeout(ctx, hostwait.Long)
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, exe, args...)
 		cmd.Env = environment(os.Environ(), goos, sysproc.NoCwdSearch)

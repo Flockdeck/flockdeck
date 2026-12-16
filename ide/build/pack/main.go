@@ -100,11 +100,6 @@ func run(t target) error {
 	if err := build(t, ".", "./ide/cmd/flockdeck", host, ld, false, ""); err != nil {
 		return err
 	}
-	// Without tags: the one a test's build of the host has (see hostwait), or
-	// any that GOFLAGS adds, fails the release.
-	if err := checkTags(host, ""); err != nil {
-		return err
-	}
 	app := ""
 	if t.app {
 		app = filepath.Join(abs, t.exe("flockdeck-app"))
@@ -195,21 +190,20 @@ func checkTags(path, tags string) error {
 	if err != nil {
 		return fmt.Errorf("reading the build settings of %s: %w", filepath.Base(path), err)
 	}
-	if got := tagsOf(string(out)); got != tags {
-		return fmt.Errorf("%s was built with -tags=%s, not -tags=%s", filepath.Base(path), got, tags)
+	if !hasTags(string(out), tags) {
+		return fmt.Errorf("%s was not built with -tags=%s", filepath.Base(path), tags)
 	}
 	return nil
 }
 
-// tagsOf gives the build tags go version -m's report names, as -tags takes
-// them, or "" for a build without.
-func tagsOf(report string) string {
+// hasTags says whether go version -m's report names exactly these tags.
+func hasTags(report, tags string) bool {
 	for _, line := range strings.Split(report, "\n") {
-		if f := strings.Fields(line); len(f) == 2 && f[0] == "build" && strings.HasPrefix(f[1], "-tags=") {
-			return strings.TrimPrefix(f[1], "-tags=")
+		if f := strings.Fields(line); len(f) == 2 && f[0] == "build" && f[1] == "-tags="+tags {
+			return true
 		}
 	}
-	return ""
+	return false
 }
 
 // winres writes the Windows resources of both programs for this release.

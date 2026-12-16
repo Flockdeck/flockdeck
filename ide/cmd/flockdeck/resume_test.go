@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
-	"github.com/jmwri/flockdeck/ide/internal/hostwait"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -241,11 +240,10 @@ func TestSessionsComeBackToTheirConversationsHoweverTheyStopped(t *testing.T) {
 
 // frozenFor is how long the host and its Claude Codes stay frozen, as a
 // computer asleep: just past the longest of the host's own waits that a
-// short sleep should not upset (hostwait.Long: the history sweep, the ref
-// watcher's rescan, the permission hold's margin and the timeouts of
-// claude's commands), so each of them is overdue at the thaw. The host is
-// built with those waits short, so that the freeze can be too.
-const frozenFor = hostwait.Short + 2*time.Second
+// short sleep should not upset, 15 s (the history sweep's sweepEvery, the
+// ref watcher's repoRescan, the permission hold's holdMargin and the 15 s
+// timeouts of claude's commands), so each of them is overdue at the thaw.
+const frozenFor = 17 * time.Second
 
 // endedWithHostWait is longer than the host counts a Claude Code that ended
 // before it stopped as ended with it.
@@ -331,10 +329,10 @@ func end(pid int) {
 	}
 }
 
-// builtHost builds this package's host, with the host's own waits short.
+// builtHost builds this package's host.
 func builtHost(t *testing.T) string {
 	t.Helper()
-	return testiso.Program(t, ".", "flockdeck", "shortwaits")
+	return testiso.Program(t, ".", "flockdeck")
 }
 
 // startBuilt starts the host exe in the test's own config folder. A host that
