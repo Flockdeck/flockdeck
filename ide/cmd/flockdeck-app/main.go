@@ -27,6 +27,8 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // icon is the Flockdeck mark at 256 px. A build without ide/build/winres has no
@@ -120,7 +122,7 @@ func main() {
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 				// Sign-in starting it again while it runs shows nothing.
 				if !slices.Contains(d.Args, background) {
-					go win.Open()
+					guard.Go("opening the window", win.Open)
 				}
 			},
 		},
@@ -144,7 +146,7 @@ func main() {
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
 		// It may come on the GUI thread, which opening the window waits on.
 		if n, ok := clicked(r); ok {
-			go s.desk.Clicked(n)
+			guard.Go("opening what a notification names", func() { s.desk.Clicked(n) })
 		}
 	})
 	if runtime.GOOS == "darwin" {
@@ -152,7 +154,7 @@ func main() {
 		// The dock icon, clicked with the window closed, opens it.
 		s.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
 			if !win.IsOpen() {
-				go win.Open()
+				guard.Go("opening the window", win.Open)
 			}
 		})
 	}
@@ -162,18 +164,19 @@ func main() {
 		badge.start()
 		// A window made before the app ran was placed before the screens
 		// were known.
-		go win.fit()
+		guard.Go("placing the window", win.fit)
 		if runtime.GOOS == "darwin" && notesService.running() {
 			go func() {
+				defer guard.Recover("asking to show notifications")
 				if _, err := notes.RequestNotificationAuthorization(); err != nil {
 					log.Printf("notifications: %v", err)
 				}
 			}()
 		}
 		if dir != "" {
-			go s.link.run(context.Background())
-			go s.keepHost()
-			go s.followUpdate()
+			guard.Go("following the host", func() { s.link.run(context.Background()) })
+			guard.Go("keeping the host running", s.keepHost)
+			guard.Go("following updates", s.followUpdate)
 		}
 	})
 	if !hidden {
@@ -271,7 +274,7 @@ func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
 // again. The tray calls it on the GUI thread, which the dialog needs free.
 func (s *appShell) RestartHost() {
 	if s.keeper != nil {
-		go s.keeper.restart()
+		guard.Go("restarting the host", s.keeper.restart)
 	}
 }
 

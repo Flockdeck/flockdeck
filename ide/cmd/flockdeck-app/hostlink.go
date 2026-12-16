@@ -10,6 +10,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/relaunch"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // hostLink keeps the app connected to the host for the tray, the badge and
@@ -58,7 +59,7 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 	h.desk.Connected()
 	h.updater.HostVersion(c.HostVersion())
 	defer h.desk.Disconnected()
-	go h.followAutostart(ctx, c)
+	guard.Go("following start at sign-in", func() { h.followAutostart(ctx, c) })
 	changed := make(chan struct{}, 1)
 	changed <- struct{}{}
 	c.OnDevicesChanged(func() {
@@ -67,7 +68,7 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 		default:
 		}
 	})
-	go h.followDevices(ctx, c, changed)
+	guard.Go("following the paired devices", func() { h.followDevices(ctx, c, changed) })
 	if err := c.Sessions(ctx, h.desk.Sessions); err != nil && ctx.Err() == nil {
 		log.Printf("tray: %v", err)
 	}
