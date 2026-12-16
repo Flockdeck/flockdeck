@@ -28,6 +28,10 @@ Notifications:
 - A browser's stuck notification is taken back when the session works.
 - "Show session names in notifications", off by default.
 
+Sessions:
+
+- New session offers Create a git repository in a plain folder.
+
 Accessibility:
 
 - The focus stays in place after Allow or Deny, and after the last
