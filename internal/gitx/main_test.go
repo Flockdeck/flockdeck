@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"fmt"
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 	"github.com/jmwri/flockdeck/internal/testiso/depth"
 	"os"
 	"os/exec"
@@ -12,50 +13,20 @@ import (
 )
 
 // TestMain keeps the tests away from the configuration of the person running
-// them. Every git the tests started read their global git configuration (a
-// diff tool, autocrlf, a default branch, a credential helper that opens a
-// window), so a test could pass on one machine and fail on the next for
-// reasons in neither the code nor the test. Git is given an empty system
-// configuration and a global one holding only an identity, which a clone needs
-// to commit with and newRepo otherwise sets for each repository it makes.
+// them (see gitxtest.Isolate).
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
 }
 
 func runTests(m *testing.M) int {
 	depth.Guard()
-	dir, err := os.MkdirTemp("", "gitx-config-")
+	restore, err := gitxtest.Isolate()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gitx tests:", err)
 		return 1
 	}
-	defer os.RemoveAll(dir)
+	defer restore()
 	defer repoTemplate.Remove()
-	global := filepath.Join(dir, "gitconfig")
-	// Nothing may go on writing into a repository after the test that made it has
-	// ended, so git's automatic gc and maintenance, which can detach and run in the
-	// background after many commits, are switched off for every test repository.
-	config := "[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n" +
-		"[gc]\n\tauto = 0\n\tautoDetach = false\n[maintenance]\n\tauto = false\n"
-	if err := os.WriteFile(global, []byte(config), 0o600); err != nil {
-		fmt.Fprintln(os.Stderr, "gitx tests:", err)
-		return 1
-	}
-	os.Setenv("GIT_CONFIG_GLOBAL", global)
-	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	// GIT_CONFIG_GLOBAL does not move everything git finds from the home
-	// folder: the global ignore file is read from $XDG_CONFIG_HOME/git/ignore,
-	// or ~/.config/git/ignore without it, whatever the configuration says. So
-	// the home folder is the temporary one too, under every name git looks for
-	// it by.
-	for _, name := range []string{"XDG_CONFIG_HOME", "HOME", "USERPROFILE"} {
-		os.Setenv(name, dir)
-	}
-	// And a git started by the tests finds its repository from its working
-	// folder, not from a hook or a shell that pointed these somewhere else.
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"} {
-		os.Unsetenv(name)
-	}
 	return m.Run()
 }
 

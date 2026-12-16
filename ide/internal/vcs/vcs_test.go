@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,14 @@ import (
 var git = gittest.Run
 
 func TestMain(m *testing.M) {
+	// Before testiso, which moves the home folders and keeps GIT_CONFIG_GLOBAL.
+	restore, err := gitxtest.Isolate()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "vcs tests:", err)
+		os.Exit(1)
+	}
 	code := testiso.Main(m)
+	restore()
 	template.Remove()
 	gittest.RemoveTemplates()
 	os.Exit(code)
