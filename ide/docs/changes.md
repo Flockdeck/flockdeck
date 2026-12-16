@@ -8,6 +8,14 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.39 (16 December 2026)
+
+Settings:
+
+- Search goes to every setting it lists.
+- Remote and account shows one "Add another desktop" row, once remote
+  access is on.
+
 ## v1.0.38 (16 December 2026)
 
 Desktop app:
