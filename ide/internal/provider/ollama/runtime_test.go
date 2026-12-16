@@ -503,14 +503,11 @@ func TestADownloadDoesNotHoldStartsOrClose(t *testing.T) {
 // A start waiting for the server gives up when its context ends.
 func TestAStartWaitingForTheServerGivesUp(t *testing.T) {
 	r := newRig(t, nil)
-	s, err := r.rt.server(r.spec)
+	release, err := r.rt.hold(context.Background(), r.spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.lock(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	defer s.unlock()
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	if _, err := r.rt.Prepare(ctx, r.spec); !errors.Is(err, context.DeadlineExceeded) {
@@ -525,11 +522,7 @@ func TestAServerThatStopsUnderItsSessionsStartsAgain(t *testing.T) {
 	r := newRig(t, nil)
 	r.mustPrepare()
 	kill := func() {
-		s := r.rt.servers[r.spec.ID]
-		s.mu.Lock()
-		p := s.proc
-		s.mu.Unlock()
-		if err := p.cmd.Process.Kill(); err != nil {
+		if err := r.rt.running(r.spec.ID).Kill(); err != nil {
 			t.Fatal(err)
 		}
 	}
