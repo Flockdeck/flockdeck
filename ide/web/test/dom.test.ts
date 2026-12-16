@@ -12,7 +12,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -569,6 +569,14 @@ test("a phone waiting to be verified keeps its safety code up, for the Verify di
   assert.ok(words.includes(verifyThereText("build-01")));
   assert.ok(code.every((c) => words.includes(c)), "each group of the code is shown");
   assert.match(verifyThereText("build-01"), /choose Verify/, "it names the button the machine shows");
+});
+
+test("while the keys are made the phone says why to save the passkey the browser asks for", async (t) => {
+  const pairing: Pairing = { state: { step: "creating" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const view = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => view.unmount());
+  assert.ok(view.root.textContent!.includes(passkeyText));
+  assert.match(passkeyText, /Save it/, "it says what to do with the prompt");
 });
 
 test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {

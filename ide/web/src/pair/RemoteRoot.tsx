@@ -424,7 +424,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   const back = <Button onClick={p.onLeave}>Back</Button>;
   switch (state.step) {
     case "creating":
-      return page("Creating keys...", <Button onClick={p.onLeave}>Cancel</Button>);
+      return page("Creating keys...", <p>{passkeyText}</p>, <Button onClick={p.onLeave}>Cancel</Button>);
     case "code":
       return page(
         `Pair with ${state.machine}`,
@@ -491,6 +491,12 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
  */
 export const verifyThereText = (machine: string) =>
   `On ${machine}, check that it shows this safety code, then choose Verify. If the dialog there was closed, choose Verify beside this device under Settings > Devices, or run flockdeck remote verify.`;
+
+/**
+ * Said while the keys are made, as the browser asks for the passkey then. One
+ * cannot be added later, and without it this device cannot grant access.
+ */
+export const passkeyText = "Your browser may ask to save a passkey for Flockdeck. Save it: this device uses it to confirm it is you before it grants access to another device.";
 
 /** A pairing link cut short, opened or pasted. */
 export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";
