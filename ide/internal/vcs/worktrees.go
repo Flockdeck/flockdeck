@@ -146,10 +146,18 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
 	}
 	defer scratch.Close()
-	return forecastIn(ctx, root, trees, nil, scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
+	snap := func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
 		return snapshotTree(ctx, t.Path, scratch, base, t.Dirty > 0)
-	})
+	}
+	land := func(ctx context.Context, base, head string) (string, bool, error) {
+		return gitx.MergedCommit(ctx, root, scratch, base, head)
+	}
+	return forecastIn(ctx, root, trees, nil, scratch, snap, land)
 }
+
+// lander is gitx.MergedCommit of head onto base, in the forecast's scratch
+// store.
+type lander = func(ctx context.Context, base, head string) (commit string, ok bool, err error)
 
 // snapshotTree is gitx.Snapshot, which a test counts.
 var snapshotTree = gitx.Snapshot
@@ -157,8 +165,8 @@ var snapshotTree = gitx.Snapshot
 // forecastIn is Forecast in scratch, with each tree's snapshot from snap.
 // base is the project folder's commit; snap is called for a few trees at
 // once. read is what the list read of each tree, when the trees came from
-// one in the same request.
-func forecastIn(ctx context.Context, root string, trees []proto.Worktree, read map[string]treeRead, scratch *gitx.Scratch, snap func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error)) ([]proto.Overlap, []proto.MergeOrder, error) {
+// one in the same request. land makes the merge order's landings.
+func forecastIn(ctx context.Context, root string, trees []proto.Worktree, read map[string]treeRead, scratch *gitx.Scratch, snap func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error), land lander) ([]proto.Overlap, []proto.MergeOrder, error) {
 	out := []proto.Overlap{}
 	order := []proto.MergeOrder{}
 	if len(trees) < 2 {
@@ -229,7 +237,7 @@ func forecastIn(ctx context.Context, root string, trees []proto.Worktree, read m
 	if err != nil {
 		return out, order, err
 	}
-	order, err = mergeOrder(ctx, root, scratch, heads, out)
+	order, err = mergeOrder(ctx, root, scratch, land, heads, out)
 	return out, order, err
 }
 
@@ -324,7 +332,7 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 // against the result, and only for two branches whose work overlaps: two
 // that touch no file in common cannot conflict. So the pairs are at most
 // those of the trees compared above.
-func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads []branchHead, overlaps []proto.Overlap) ([]proto.MergeOrder, error) {
+func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, land lander, heads []branchHead, overlaps []proto.Overlap) ([]proto.MergeOrder, error) {
 	order := make([]proto.MergeOrder, 0, len(heads))
 	touch := func(a, b string) bool {
 		return slices.ContainsFunc(overlaps, func(o proto.Overlap) bool { return o.A == a && o.B == b || o.A == b && o.B == a })
@@ -335,7 +343,7 @@ func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads [
 		// Landing a costs a merge and a commit, so it is done only for a
 		// branch that would merge after it.
 		if a.clean && slices.ContainsFunc(heads, after) {
-			landed, ok, err := gitx.MergedCommit(ctx, root, scratch, a.base, a.head)
+			landed, ok, err := land(ctx, a.base, a.head)
 			if err := unanswered(err); err != nil {
 				return order, err
 			}

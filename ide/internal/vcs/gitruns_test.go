@@ -301,3 +301,49 @@ func TestTheMergeOrderLandsABranchOnlyForAnother(t *testing.T) {
 		}
 	}
 }
+
+// A landing in the merge order is the same commit while the two it merges
+// stay the same, and the kept store still holds it, so the next worktree
+// list takes it from there. It merged and committed each again every time.
+func TestTheNextForecastTakesTheLandingsItMade(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "shared.txt", "one\ntwo\n")
+	commitAll(t, work, "base")
+	for _, name := range []string{"alpha", "beta"} {
+		p, err := NewWorktree(ctx, work, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, p, "shared.txt", name+"\ntwo\n")
+		commitAll(t, p, name)
+	}
+	k := newKept()
+	t.Cleanup(func() {
+		for c, r := range k.repos {
+			k.drop(c, r)
+		}
+	})
+	forecast := func() ([]proto.MergeOrder, []string) {
+		t.Helper()
+		trees, read, err := worktreesKeyed(ctx, work, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var order []proto.MergeOrder
+		runs := gittest.Runs(t, func() { _, order, err = k.forecast(ctx, work, trees, read) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return order, runs
+	}
+	first, _ := forecast()
+	again, runs := forecast()
+	for _, r := range runs {
+		if strings.Contains(r, "merge forecast") {
+			t.Errorf("a landing was made again:\n%s", strings.Join(runs, "\n"))
+		}
+	}
+	if len(again) != 2 || len(again[0].Breaks) != 1 || len(again[1].Breaks) != 1 || fmt.Sprint(again) != fmt.Sprint(first) {
+		t.Errorf("the order was %+v, then %+v", first, again)
+	}
+}

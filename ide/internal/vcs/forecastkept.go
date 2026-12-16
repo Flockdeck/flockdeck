@@ -49,8 +49,17 @@ type keptRepo struct {
 	made    int
 	used    time.Time
 	gone    bool // dropped from kept: whoever holds it takes another
-	mu      sync.Mutex
-	trees   map[string]keptSnap
+	// landed is the last forecast's landings in scratch, by base and head.
+	// The merge order makes them one at a time, under busy.
+	landed map[[2]string]landing
+	mu     sync.Mutex
+	trees  map[string]keptSnap
+}
+
+// landing is a branch's head merged onto a base (see gitx.MergedCommit).
+type landing struct {
+	commit string
+	ok     bool
 }
 
 // keptSnap is a tree's snapshot and what it was made of.
@@ -75,9 +84,27 @@ func (k *kept) forecast(ctx context.Context, root string, trees []proto.Worktree
 		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
 	}
 	defer k.give(r, trees)
-	return forecastIn(ctx, root, trees, read, r.scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
+	landed := map[[2]string]landing{}
+	defer func() { r.landed = landed }()
+	snap := func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
 		return r.snapshot(ctx, t, base, read[t.Path].key)
-	})
+	}
+	// Commits are named by what they hold, and the store's commits by fixed
+	// dates, so a landing of the same two commits is the same commit: the one
+	// the last forecast made is still in the store.
+	land := func(ctx context.Context, base, head string) (string, bool, error) {
+		at := [2]string{base, head}
+		l, ok := r.landed[at]
+		if !ok {
+			var err error
+			if l.commit, l.ok, err = gitx.MergedCommit(ctx, root, r.scratch, base, head); err != nil {
+				return "", false, err
+			}
+		}
+		landed[at] = l
+		return l.commit, l.ok, nil
+	}
+	return forecastIn(ctx, root, trees, read, r.scratch, snap, land)
 }
 
 // take is the repository's kept store, held until give, made if it has
@@ -113,7 +140,7 @@ func (k *kept) take(common string) (*keptRepo, error) {
 				r.busy.Unlock()
 				return nil, err
 			}
-			r.scratch, r.made = s, 0
+			r.scratch, r.made, r.landed = s, 0, nil
 		}
 		return r, nil
 	}
