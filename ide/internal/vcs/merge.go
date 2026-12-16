@@ -42,23 +42,28 @@ type place struct {
 	common string
 }
 
-// at is where the checkout dir stands. The commit, the folder's place in its
-// repository and the git directory are asked in the one run that checks the
-// folder is a repository, so what follows need not ask again.
+// at is where the checkout dir stands. The commit, the branch, the folder's
+// place in its repository and the git directory are asked in the one run
+// that checks the folder is a repository, so what follows need not ask again.
+// HEAD's full name is HEAD itself when it is detached. A HEAD with no commit
+// fails the run, as --verify did; the "--" keeps a file named HEAD from
+// making the name ambiguous.
 func at(ctx context.Context, dir string) (place, error) {
-	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "--verify", "HEAD")
+	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD", "--")
 	if err != nil {
 		return place{}, err
 	}
 	p := place{prefix: prefix}
-	if len(answers) > 1 {
+	if len(answers) > 2 {
 		p.commit = strings.TrimSpace(answers[1])
 		p.common, _ = gitx.CommonDirFrom(dir, answers[0])
+		if b, ok := strings.CutPrefix(strings.TrimSpace(answers[2]), "refs/heads/"); ok {
+			p.branch = b
+		}
 	}
-	if p.commit == "" {
+	if !commitID.MatchString(p.commit) {
 		return place{}, coded(proto.CodeGit, "git did not say which commit this checkout is on")
 	}
-	p.branch, _ = line(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return p, nil
 }
 

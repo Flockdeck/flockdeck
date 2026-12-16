@@ -270,3 +270,33 @@ func TestASummaryIsNotMergedOnceItsCheckoutHasMoved(t *testing.T) {
 		t.Errorf("main's last commit is %q, want late: something was merged", got)
 	}
 }
+
+// The preview reads each checkout's branch in the run that reads its commit.
+// A detached HEAD has none, and a file named HEAD is not taken for the
+// commit's name.
+func TestThePreviewReadsTheBranchWithTheCommit(t *testing.T) {
+	t.Parallel()
+	main, side := branched(t)
+	write(t, side, "HEAD", "a file\n")
+	write(t, main, "HEAD", "a file\n")
+	s, err := MergeSummary(ctx, side, main)
+	if err != nil || s.Branch != "side" || s.Into != "main" || s.Blocked != "" {
+		t.Fatalf("with a file named HEAD: %+v %v", s, err)
+	}
+	git(t, side, "checkout", "-q", "--detach")
+	s, err = MergeSummary(ctx, side, main)
+	if err != nil || s.Branch != "" || s.Blocked != "A detached HEAD cannot be merged." {
+		t.Fatalf("from a detached HEAD: %+v %v", s, err)
+	}
+}
+
+// A branch with no commit yet has nothing to merge, and git says so.
+func TestThePreviewOfABranchWithNoCommitFails(t *testing.T) {
+	t.Parallel()
+	main, _ := repos(t)
+	fresh := filepath.Join(t.TempDir(), "fresh")
+	git(t, main, "worktree", "add", "-q", "--orphan", "-b", "fresh", fresh)
+	if s, err := MergeSummary(ctx, fresh, main); err == nil {
+		t.Fatalf("previewed a branch with no commit: %+v", s)
+	}
+}
