@@ -414,10 +414,23 @@ export class FakeHost {
       providers: [{ id: "anthropic", name: "Anthropic", kind: "anthropic" }, ...this.providers],
       presets: [
         { id: "ollama", name: "Local (Ollama)", provider: { id: "", name: "Local (Ollama)", kind: "ollama", contextLength: 65536, kvCacheType: "q8_0", parallel: 1, idleTimeout: "10m", port: 11435 } },
+        ...(this.minor >= 22
+          ? [
+              {
+                id: "mlxasm",
+                name: "mlx-asm (local)",
+                ...(this.mlxasmUnavailable && { unavailable: this.mlxasmUnavailable }),
+                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, backend: "auto", idleTimeout: "10m", port: 11436 },
+              },
+            ]
+          : []),
         { id: "service", name: "Anthropic-compatible service", provider: { id: "", name: "Anthropic-compatible service", kind: "custom" } },
       ],
     };
   }
+
+  /** Why the machine cannot run mlx-asm, as a host on Windows says in its preset; "" for none. */
+  mlxasmUnavailable = "";
 
   /** Sets the sign-in's limit and tells the windows, as the host does. */
   setLimits(l: Limits): void {
@@ -435,7 +448,7 @@ export class FakeHost {
   providerStatus(id: string): ProviderStatus {
     const x = this.providers.find((q) => q.id === id);
     if (!x) throw new HostError("not_found", "that provider is gone");
-    if (x.kind !== "ollama") return { id };
+    if (x.kind !== "ollama" && x.kind !== "mlxasm") return { id };
     return this.providerStates.get(id) ?? { id, state: "stopped" };
   }
 
@@ -1440,6 +1453,8 @@ export class FakeHost {
         return this.providerList();
       case "providers.set": {
         const v: Provider = { ...p.provider };
+        if (v.kind === "mlxasm") v.model ||= "qwen4-35b-a3b";
+        if (v.kind === "mlxasm" && !v.modelPath) throw new HostError("invalid", "give the path of the model's GGUF file");
         if (!v.name.trim() || !v.model) throw new HostError("invalid", "name the model the server runs");
         if (this.providers.some((x) => x.id !== v.id && x.name.toLowerCase() === v.name.toLowerCase())) throw new HostError("conflict", "a provider with that name already exists");
         if (!v.id) v.id = `pr${this.providers.length + 1}`;

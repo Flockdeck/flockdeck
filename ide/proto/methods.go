@@ -359,7 +359,7 @@ var Enums = []any{
 	[]PullMode{PullMerge, PullRebase},
 	[]RebaseAction{RebasePick, RebaseReword, RebaseSquash, RebaseFixup, RebaseDrop},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
-	[]ProviderKind{ProviderAnthropic, ProviderCustom, ProviderOllama},
+	[]ProviderKind{ProviderAnthropic, ProviderCustom, ProviderOllama, ProviderMLXASM},
 	[]ProviderCode{ProviderNotInstalled, ProviderModelMissing, ProviderNoGPUFit, ProviderLowMemory, ProviderPullFailed},
 	[]ProviderState{ProviderStopped, ProviderStarting, ProviderDownloading, ProviderLoading, ProviderReady, ProviderRefused},
 }

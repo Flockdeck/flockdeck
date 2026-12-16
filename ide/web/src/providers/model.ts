@@ -1,10 +1,13 @@
 // What the window says about providers, the servers sessions run on, in
 // every view: their ids and names. setup.ts has what only Settings and the
 // status line need, so it stays out of the first paint.
-import type { Provider } from "../../../proto/ts/proto.ts";
+import type { Provider, ProviderKind } from "../../../proto/ts/proto.ts";
 
 /** The built-in provider's id: Claude Code as it is set up on the computer. */
 export const anthropicId = "anthropic";
+
+/** Whether Flockdeck runs a provider of this kind's server itself, on the machine. */
+export const runsHere = (kind: ProviderKind | undefined) => kind === "ollama" || kind === "mlxasm";
 
 /** Whether id names the built-in provider, as none does. */
 export const isAnthropic = (id: string | undefined) => !id || id === anthropicId;

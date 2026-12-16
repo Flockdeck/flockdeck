@@ -1,5 +1,6 @@
 // Package provider keeps the servers Claude Code can be started against: the
-// built-in Anthropic one, an Anthropic-compatible service, or a local Ollama.
+// built-in Anthropic one, an Anthropic-compatible service, a local Ollama, or
+// an mlx-asm the user built.
 // A provider is a named environment for claude. Its token goes in and never
 // comes back out of the host's API.
 package provider
@@ -8,6 +9,8 @@ import (
 	"cmp"
 	"fmt"
 	"net/url"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +38,42 @@ const (
 	ollamaAppPort = 11434
 )
 
+// An mlx-asm provider's settings when none are given.
+const (
+	// MLXASMModel is the model mlx-asm serves, which it names so in its
+	// list; it answers every request with it, whatever the request names.
+	MLXASMModel       = "qwen4-35b-a3b"
+	DefaultMLXASMPort = 11436
+	DefaultDraftCount = 7
+	DefaultBackend    = "auto"
+	maxDraftCount     = 16
+	maxThreads        = 256
+)
+
+// backends are what an mlx-asm provider can run on: auto is metal on a Mac
+// and asm elsewhere.
+var backends = []string{"auto", "metal", "asm"}
+
+// hostOS is the machine's system, which tests change.
+var hostOS = runtime.GOOS
+
+// MLXASMUnavailable is why mlx-asm cannot run on a machine with system
+// goos, or nil.
+func MLXASMUnavailable(goos string) *Refusal {
+	if goos == "windows" {
+		return &Refusal{Why: "mlx-asm does not run on Windows", Fix: "Use it on a Mac or a Linux machine, or add a Local (Ollama) provider"}
+	}
+	return nil
+}
+
+// unavailableText is why a preset of mlx-asm cannot run here, or "".
+func unavailableText(goos string) string {
+	if r := MLXASMUnavailable(goos); r != nil {
+		return r.Error() + "."
+	}
+	return ""
+}
+
 // Provider is a provider as the host keeps it, token included.
 type Provider struct {
 	ID        string             `json:"id"`
@@ -51,6 +90,14 @@ type Provider struct {
 	Parallel      int    `json:"parallel,omitempty"`
 	IdleTimeout   string `json:"idleTimeout,omitempty"`
 	Port          int    `json:"port,omitempty"`
+
+	Program    string `json:"program,omitempty"`
+	ModelPath  string `json:"modelPath,omitempty"`
+	DraftPath  string `json:"draftPath,omitempty"`
+	DraftCount int    `json:"draftCount,omitempty"`
+	Backend    string `json:"backend,omitempty"`
+	Q4         bool   `json:"q4,omitempty"`
+	Threads    int    `json:"threads,omitempty"`
 }
 
 // Anthropic is the built-in provider: Claude Code as it is set up on the
@@ -62,10 +109,15 @@ func Anthropic() Provider {
 // IsDefault says whether p runs Claude Code as it is set up.
 func (p Provider) IsDefault() bool { return p.Kind == proto.ProviderAnthropic }
 
+// Local says Flockdeck runs p's server itself, on a loopback port.
+func (p Provider) Local() bool {
+	return p.Kind == proto.ProviderOllama || p.Kind == proto.ProviderMLXASM
+}
+
 // Address is where p's server is expected: the base URL of a service, or the
-// loopback port Flockdeck runs Ollama on.
+// loopback port Flockdeck runs its server on.
 func (p Provider) Address() string {
-	if p.Kind == proto.ProviderOllama {
+	if p.Local() {
 		return "http://127.0.0.1:" + strconv.Itoa(p.Port)
 	}
 	return p.BaseURL
@@ -89,6 +141,8 @@ func (p Provider) View() proto.Provider {
 		Env: slices.Clone(p.Env), HasToken: p.Token != "",
 		ContextLength: p.ContextLength, KVCacheType: p.KVCacheType, Parallel: p.Parallel,
 		IdleTimeout: p.IdleTimeout, Port: p.Port,
+		Program: p.Program, ModelPath: p.ModelPath, DraftPath: p.DraftPath, DraftCount: p.DraftCount,
+		Backend: p.Backend, Q4: p.Q4, Threads: p.Threads,
 	}
 }
 
@@ -100,6 +154,11 @@ func Presets() []proto.ProviderPreset {
 			Name: "Local (Ollama)", Kind: proto.ProviderOllama,
 			ContextLength: DefaultContextLength, KVCacheType: DefaultKVCacheType, Parallel: DefaultParallel,
 			IdleTimeout: DefaultIdleTimeout, Port: DefaultPort,
+		}},
+		{ID: "mlxasm", Name: "mlx-asm (local)", Unavailable: unavailableText(hostOS), Provider: proto.Provider{
+			Name: "mlx-asm (local)", Kind: proto.ProviderMLXASM, Model: MLXASMModel,
+			ContextLength: DefaultContextLength, DraftCount: DefaultDraftCount, Backend: DefaultBackend,
+			IdleTimeout: DefaultIdleTimeout, Port: DefaultMLXASMPort,
 		}},
 		{ID: "service", Name: "Anthropic-compatible service", Provider: proto.Provider{
 			Name: "Anthropic-compatible service", Kind: proto.ProviderCustom,
@@ -146,7 +205,7 @@ func ClaudeEnv(p Provider, base, model string) []string {
 	set("MAX_THINKING_TOKENS", "0")
 	set("API_TIMEOUT_MS", "1800000")
 	set("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "16000")
-	if p.Kind == proto.ProviderOllama {
+	if p.Local() {
 		set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", strconv.Itoa(p.ContextLength))
 	}
 	for _, e := range p.Env {
@@ -250,6 +309,10 @@ func checked(p Provider) (Provider, error) {
 	p.Model = strings.TrimSpace(p.Model)
 	p.BaseURL = strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
 	p.ModelsURL = strings.TrimSpace(p.ModelsURL)
+	if p.Kind == proto.ProviderMLXASM {
+		// The form asks for none: mlx-asm serves the one model.
+		p.Model = cmp.Or(p.Model, MLXASMModel)
+	}
 	switch {
 	case p.Name == "" || len(p.Name) > maxName || api.Hidden(p.Name, ""):
 		return p, api.Errorf(proto.CodeInvalid, "a name is 1 to %d visible characters on one line", maxName)
@@ -270,8 +333,10 @@ func checked(p Provider) (Provider, error) {
 		return p, checkService(p)
 	case proto.ProviderOllama:
 		return checkOllama(p)
+	case proto.ProviderMLXASM:
+		return checkMLXASM(p)
 	}
-	return p, api.Errorf(proto.CodeInvalid, "a provider is an Anthropic-compatible service or a local Ollama")
+	return p, api.Errorf(proto.CodeInvalid, "a provider is an Anthropic-compatible service, a local Ollama or an mlx-asm")
 }
 
 func checkService(p Provider) error {
@@ -307,6 +372,68 @@ func checkOllama(p Provider) (Provider, error) {
 		return p, api.Errorf(proto.CodeInvalid, "the port is 1024 to 65535")
 	}
 	return p, nil
+}
+
+// checkMLXASM checks an mlx-asm provider's settings and fills its defaults.
+// Its files are only checked to be absolute paths here: whether they are
+// there is checked as the server starts, so the status says.
+func checkMLXASM(p Provider) (Provider, error) {
+	p.BaseURL, p.ModelsURL, p.Token = "", "", ""
+	p.Program = strings.TrimSpace(p.Program)
+	p.ModelPath = strings.TrimSpace(p.ModelPath)
+	p.DraftPath = strings.TrimSpace(p.DraftPath)
+	p.Backend = cmp.Or(p.Backend, DefaultBackend)
+	p.ContextLength = cmp.Or(p.ContextLength, DefaultContextLength)
+	p.IdleTimeout = cmp.Or(strings.TrimSpace(p.IdleTimeout), DefaultIdleTimeout)
+	p.Port = cmp.Or(p.Port, DefaultMLXASMPort)
+	if p.DraftPath != "" {
+		p.DraftCount = cmp.Or(p.DraftCount, DefaultDraftCount)
+	} else {
+		p.DraftCount = 0
+	}
+	idle, err := time.ParseDuration(p.IdleTimeout)
+	mac := hostOS == "darwin"
+	switch {
+	case MLXASMUnavailable(hostOS) != nil:
+		return p, api.Errorf(proto.CodeInvalid, "%s.", MLXASMUnavailable(hostOS).Error())
+	case p.Program != "" && !localPath(p.Program):
+		return p, api.Errorf(proto.CodeInvalid, "give the full path of the mlx-asm program, or leave it empty to find mlx-asm on PATH")
+	case p.ModelPath == "":
+		return p, api.Errorf(proto.CodeInvalid, "give the path of the model's GGUF file")
+	case !ggufPath(p.ModelPath):
+		return p, api.Errorf(proto.CodeInvalid, "the model is the full path of a .gguf file")
+	case p.DraftPath != "" && !ggufPath(p.DraftPath):
+		return p, api.Errorf(proto.CodeInvalid, "the draft model is the full path of a .gguf file")
+	case p.DraftCount < 0 || p.DraftCount > maxDraftCount:
+		return p, api.Errorf(proto.CodeInvalid, "draft tokens are 1 to %d", maxDraftCount)
+	case !slices.Contains(backends, p.Backend):
+		return p, api.Errorf(proto.CodeInvalid, "the backend is one of %s", strings.Join(backends, ", "))
+	case p.Backend == "metal" && !mac:
+		return p, api.Errorf(proto.CodeInvalid, "the metal backend runs on a Mac only; choose auto or asm")
+	case p.Q4 && !mac:
+		return p, api.Errorf(proto.CodeInvalid, "4-bit weights run on a Mac's GPU only; turn them off")
+	case p.Q4 && p.Backend == "asm":
+		return p, api.Errorf(proto.CodeInvalid, "4-bit weights run on the GPU; choose the auto or metal backend, or turn them off")
+	case p.Threads < 0 || p.Threads > maxThreads:
+		return p, api.Errorf(proto.CodeInvalid, "threads are 0 to %d, where 0 lets mlx-asm choose", maxThreads)
+	case p.ContextLength < 2048 || p.ContextLength > 1<<20:
+		return p, api.Errorf(proto.CodeInvalid, "the context length is 2048 to %d tokens", 1<<20)
+	case err != nil || idle < 0 || idle > 24*time.Hour:
+		return p, api.Errorf(proto.CodeInvalid, "the idle timeout is a time such as 10m, at most 24h")
+	case p.Port < 1024 || p.Port > 65535:
+		return p, api.Errorf(proto.CodeInvalid, "the port is 1024 to 65535")
+	}
+	return p, nil
+}
+
+// localPath says s is an absolute path on the machine, on one line.
+func localPath(s string) bool {
+	return oneLine(s) && len(s) <= 1024 && filepath.IsAbs(s)
+}
+
+// ggufPath says s is the absolute path of a GGUF file.
+func ggufPath(s string) bool {
+	return localPath(s) && strings.EqualFold(filepath.Ext(s), ".gguf")
 }
 
 // checkEnv keeps a provider's variables to Claude's own and the few others

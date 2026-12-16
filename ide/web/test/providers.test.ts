@@ -9,7 +9,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { ProviderSettings } from "../src/providers/ProviderSettings.tsx";
 import { useProviders } from "../src/providers/state.ts";
 import { effectiveProvider, providerName } from "../src/providers/model.ts";
-import { leftText, parseEnv, statusText } from "../src/providers/setup.ts";
+import { leftText, needsDownload, parseEnv, statusText } from "../src/providers/setup.ts";
 import { claudeBlocker } from "../src/claude/blocker.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { deskController } from "./deskapp.ts";
@@ -351,4 +351,72 @@ test("Download model waits for Ollama to be installed, with where to get it besi
   await settled(() => host.setProviderStatus({ id: "loc", state: "refused", code: "model_missing", reason: "qwen3:30b is not downloaded" }));
   await until(() => !isOff(button(view.root, "Download model")));
   assert.ok(button(view.root, "Download model").classList.contains("btn-primary"));
+});
+
+test("mlx-asm is added from its preset with its files and settings, and a test starts it and says what it serves", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await type(field<HTMLSelectElement>(view.root, "Add"), "mlxasm");
+  await settled(() => button(view.root, "Add provider...").click());
+  await until(() => !!document.querySelector("dialog, .dialog"));
+  const dialog = document.body;
+  // mlx-asm serves its one model on a port of Flockdeck's: no address, token or model to give.
+  for (const none of ["Address", "Token", "Model"]) assert.throws(() => field(dialog, none), /no field/, none);
+  const hintOf = (label: string) => document.getElementById(field(dialog, label).getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent;
+  assert.equal(hintOf("mlx-asm program"), "The full path of the mlx-asm you built from github.com/lintware/mlx-asm. Empty finds mlx-asm on PATH.");
+  assert.ok(isOff(button(dialog, "Save")), "a model file is needed");
+  assert.throws(() => field(dialog, "Draft tokens"), /no field/, "no draft count without a draft model");
+  await type(field(dialog, "mlx-asm program"), "/Users/me/mlx-asm/build/mlx-asm");
+  await type(field(dialog, "Model file"), "/Users/me/models/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf");
+  await type(field(dialog, "Draft model file"), "/Users/me/models/Qwen4-35B-A3B-Dflash2-Q8_0.gguf");
+  await type(field(dialog, "Draft tokens"), "5");
+  await type(field(dialog, "Threads"), "");
+  assert.ok(
+    dialog.textContent!.includes("mlx-asm starts again with its new settings once none of its sessions are running.") && !dialog.textContent!.includes("The token is not shown again."),
+    dialog.textContent!,
+  );
+  await settled(() => button(dialog, "Save").click());
+  await until(() => host.providers.length === 1);
+  const saved = host.providers[0]!;
+  assert.equal(saved.kind, "mlxasm");
+  assert.equal(saved.program, "/Users/me/mlx-asm/build/mlx-asm");
+  assert.equal(saved.modelPath, "/Users/me/models/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf");
+  assert.equal(saved.draftCount, 5);
+  assert.equal(saved.threads, 0);
+  assert.equal(saved.port, 11436);
+  await until(() => view.root.textContent!.includes("mlx-asm (local), port 11436, Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"));
+
+  host.providerModels = ["qwen4-35b-a3b"];
+  await settled(() => button(view.root, "Test").click());
+  await until(() => view.root.textContent!.includes("Ready, serving qwen4-35b-a3b"));
+  // Nothing is downloaded for mlx-asm.
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Download model"));
+});
+
+test("mlx-asm is offered where it cannot run, with why, and not added there", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.mlxasmUnavailable = "mlx-asm does not run on Windows. Use it on a Mac or a Linux machine, or add a Local (Ollama) provider.";
+  await app.readProviders();
+  const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("tbody tr"));
+  await type(field<HTMLSelectElement>(view.root, "Add"), "mlxasm");
+  assert.ok(view.root.textContent!.includes(host.mlxasmUnavailable), view.root.textContent!);
+  assert.ok(isOff(button(view.root, "Add provider...")));
+  await type(field<HTMLSelectElement>(view.root, "Add"), "ollama");
+  assert.ok(!view.root.textContent!.includes(host.mlxasmUnavailable));
+  assert.ok(!isOff(button(view.root, "Add provider...")));
+});
+
+test("mlx-asm's status says it loads its model as it starts, and a missing model file is not a download", () => {
+  assert.equal(statusText({ id: "m", state: "starting" }, "mlxasm"), "Starting mlx-asm and loading the model...");
+  assert.equal(statusText({ id: "o", state: "starting" }, "ollama"), "Starting Ollama...");
+  assert.equal(statusText({ id: "m", state: "ready" }, "mlxasm"), "Ready");
+  const missing = { id: "m", state: "refused", code: "model_missing", reason: "There is no model file at ~/m.gguf. Check the model's path in Settings > Providers." } as const;
+  assert.equal(needsDownload(missing, "mlxasm"), false);
+  assert.equal(needsDownload(missing, "ollama"), true);
 });
