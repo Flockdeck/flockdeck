@@ -800,7 +800,7 @@ export class Controller {
       );
     } else if (waiting || finished || limited || stuck) {
       this.#tell(s, waiting ? "waiting" : limited ? "limited" : stuck ? "stuck" : "finished");
-    } else if (this.#alerted.get(s.id) !== undefined && this.#alerted.get(s.id) !== s.state) {
+    } else if (this.#alerted.get(s.id) !== undefined && (this.#alerted.get(s.id) !== s.state)) {
       this.#dealtWith(s.id);
     }
     // A quiet window reads git again when it is shown.
@@ -833,7 +833,11 @@ export class Controller {
     const visible = this.visibleSessions().includes(s.id);
     // Reviewing a branch reads its merge, which needs an Owner.
     const review = kind === "finished" && !this.watchOnly && this.ownBranch(s);
-    const text = waiting ? waitingText(s) : limited ? limitedText(s, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${s.name} may be stuck: restart it to resume its conversation` : review ? `${s.name} has finished: review its branch to merge it or ask for changes` : `${s.name} has finished`;
+    // With several projects open, the session is named with its project's: "Docs in api".
+    const projects = this.state.projects ?? [];
+    const where = projects.length > 1 && projects.find((p) => p.id === s.projectId)?.name;
+    const t = where ? { ...s, name: `${s.name} in ${where}` } : s;
+    const text = waiting ? waitingText(t) : limited ? limitedText(t, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
       // Joins the notice on screen if it is one of the same kind from moments ago.

@@ -41,3 +41,17 @@ test("a session marked as maybe stuck is told once, says what to do, and several
   assert.equal(app.state.toast!.text, "2 sessions may be stuck: Fix the form and Write the docs");
   assert.equal(shown, 1, "one system notification for the burst");
 });
+
+test("with several projects open, a notice names the session's project", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const o = host.addProject("orchard", "/o");
+  const api = host.addProject("api", "/api");
+  host.addSession(o.id, "Lead", { state: "working" });
+  const docs = host.addSession(api.id, "Docs", { state: "working" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 1400);
+  t.after(() => app.dispose());
+  await until(() => (app.state.sessions?.length ?? 0) === 2 && (app.state.projects?.length ?? 0) === 2);
+  host.setSession(docs.id, { state: "waiting", waitingFor: "question" });
+  await until(() => app.state.toast !== undefined);
+  assert.equal(app.state.toast!.text, "Docs in api asked a question");
+});
