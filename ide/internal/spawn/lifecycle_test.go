@@ -67,7 +67,9 @@ func TestAnAnswerAHostStoppedOnIsStoredWhenItStarts(t *testing.T) {
 	team, _ := newTeam(t, dir, true)
 	id := start(t, team, "x")
 	hold := make(chan struct{})
-	defer close(hold)
+	// Let the first host's held store finish before t.TempDir removes the
+	// folder it writes to: cleanups run last-registered first.
+	t.Cleanup(func() { close(hold); team.bg.Wait() })
 	team.checkout.(*fakeCheckout).hold = hold
 	team.Event(proto.Session{ID: id, Name: "helper", State: proto.StateFinished}, "the answer")
 
