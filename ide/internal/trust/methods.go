@@ -107,10 +107,11 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		return proto.Empty{}, apiError(s.SetEmailPairing(p.On, by))
 	}))
 	srv.Handle("devices.rename", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RenameParams) (proto.Empty, error) {
-		if _, err := Caller(ctx); err != nil {
+		by, err := Caller(ctx)
+		if err != nil {
 			return proto.Empty{}, err
 		}
-		return proto.Empty{}, apiError(s.Rename(p.ID, p.Name))
+		return proto.Empty{}, apiError(s.Rename(p.ID, p.Name, by))
 	}))
 	srv.Handle("devices.confirm", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ConfirmParams) (proto.Empty, error) {
 		by, err := Caller(ctx)

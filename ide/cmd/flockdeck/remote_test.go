@@ -24,7 +24,7 @@ func command(t *testing.T, stdin string, args ...string) (int, string) {
 }
 
 func unmarked(t *testing.T) {
-	for _, name := range append([]string{term.Marker}, claudeMarkers...) {
+	for _, name := range append([]string{term.Marker, "FLOCKDECK_REMOTE_JOIN"}, claudeMarkers...) {
 		t.Setenv(name, "")
 	}
 }
@@ -43,14 +43,30 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	if code, out := command(t, "", "email-pairing", "on"); code == 0 || !strings.Contains(out, "outside Flockdeck") {
 		t.Error("email-pairing on in an IDE terminal:", out)
 	}
+	pointed := [][]string{{"enable", "--relay", "https://relay.example"}, {"enable", "--client-origin", "https://client.example"}}
+	for _, args := range pointed {
+		if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "not pointed at a relay") {
+			t.Error(args, "in an IDE terminal:", out)
+		}
+	}
+	t.Setenv("FLOCKDECK_REMOTE_JOIN", "ABCD-EFGH")
+	if code, out := command(t, "", "enable"); code == 0 || !strings.Contains(out, "not pointed at a relay") {
+		t.Error("enable with a join code in an IDE terminal:", out)
+	}
+	t.Setenv("FLOCKDECK_REMOTE_JOIN", "")
 	t.Setenv(term.Marker, "")
 	for _, marker := range claudeMarkers {
 		t.Setenv(marker, "1")
-		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}, {"email-pairing", "on"}} {
+		for _, args := range append([][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}, {"email-pairing", "on"}, {"join-code"}}, pointed...) {
 			if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "Claude Code") {
 				t.Error(marker, args, out)
 			}
 		}
+		t.Setenv("FLOCKDECK_REMOTE_JOIN", "ABCD-EFGH")
+		if code, out := command(t, "", "enable"); code == 0 || !strings.Contains(out, "Claude Code") {
+			t.Error(marker, "enable with a join code:", out)
+		}
+		t.Setenv("FLOCKDECK_REMOTE_JOIN", "")
 		t.Setenv(marker, "")
 	}
 }
