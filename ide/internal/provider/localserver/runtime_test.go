@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -435,4 +436,26 @@ func TestRedactTakesOutTheHomeFolderAndControlCharacters(t *testing.T) {
 	if got := Redact(strings.Repeat("x", maxShown+10)); len([]rune(got)) != maxShown+3 {
 		t.Errorf("a long line is %d runes, want it clipped to %d and ...", len([]rune(got)), maxShown)
 	}
+}
+
+// The idle stop runs on a timer's own goroutine, where a panic would end
+// the host with every session: it is recovered there.
+func TestAPanicInTheIdleStopIsRecovered(t *testing.T) {
+	r := newRig(t, nil)
+	var armed atomic.Bool
+	r.rt.opts.Changed = func(_ string, st Status) {
+		if armed.Load() && st.State == Stopped {
+			panic("changed")
+		}
+	}
+	r.mustPrepare()
+	r.rt.Release(r.spec)
+	armed.Store(true)
+	r.timers.last(t).f()
+	if r.answering() {
+		t.Error("the server still answers after the idle stop")
+	}
+	// The start lock was given back as the panic unwound.
+	armed.Store(false)
+	r.mustPrepare()
 }

@@ -626,6 +626,8 @@ func (s *server[S]) scheduleIdleLocked() {
 // idleStop stops the server if nothing has used it since the stop was
 // scheduled.
 func (s *server[S]) idleStop(gen int) {
+	// The idle timer runs this in a goroutine of its own.
+	defer guard.Recover("stopping an idle local model server")
 	_ = s.lock(context.Background())
 	defer s.unlock()
 	s.mu.Lock()
