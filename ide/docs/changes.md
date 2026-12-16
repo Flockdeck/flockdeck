@@ -33,6 +33,10 @@ Accessibility:
 - The focus stays in place after Allow or Deny, and after the last
   conflict is taken.
 - A screen reader hears each conflict take once.
+- The focus goes to a new session's terminal after Start.
+- A picked diff line keeps its sign.
+- Error banners read only their title and words; a request's outcome is
+  read once.
 
 Security:
 
