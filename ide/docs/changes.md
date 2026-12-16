@@ -28,6 +28,11 @@ Notifications:
 - A browser's stuck notification is taken back when the session works.
 - "Show session names in notifications", off by default.
 
+Security:
+
+- A terminal link's hover shows the address it opens.
+- Hidden and direction-changing characters in names show as codes.
+
 ## v1.0.37 (15 December 2026)
 
 Conflicts:
