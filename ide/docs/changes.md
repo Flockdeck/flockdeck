@@ -47,6 +47,8 @@ Fixes:
 - A full or read-only disk is said once in a banner, "Flockdeck cannot
   save", and saving resumes once there is room.
 - The log no longer runs lines together on a full disk.
+- A clock set forward or back no longer deletes uploads, stalls git
+  status and menus, or misattributes a history version.
 
 Security:
 
