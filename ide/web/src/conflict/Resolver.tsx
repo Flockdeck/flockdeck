@@ -3,7 +3,7 @@
 // on a phone. A git merge's conflicts and a merge of unsaved text with the
 // disk's both come here.
 import { Fragment, type ComponentChildren } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
 import { useApp } from "../app/ctx.ts";
@@ -13,6 +13,7 @@ import { BlockColumns } from "./BlockColumns.tsx";
 import { onMac } from "../settings/defaults.ts";
 import { comboLabel, editorKey } from "../settings/keys.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { refocusWhenGone } from "../controls/opener.ts";
 import "./conflict.css";
 
 const tookText = (side: Kept, s: Sides): string => (side === "ours" ? `Took ${s.ours}` : side === "theirs" ? `Took ${s.theirs}` : side === "both" ? "Kept both" : "Kept the original");
@@ -41,9 +42,10 @@ export function Resolver(p: ResolverProps) {
   const [at, setAt] = useState(0);
   // Counts the asks to put the caret on block at.
   const [go, setGo] = useState(0);
-  // What a screen reader is told of a side taken. The banner, an alert, says
-  // which conflict is current.
+  // What a screen reader is told: a side taken, or the conflict moved to. The
+  // banner is quiet, so that each is said once.
   const [said, setSaid] = useState("");
+  const root = useRef<HTMLDivElement>(null);
   // Read once a text, not once a render: a large file can hold many blocks.
   const found = useMemo(() => hunks(p.text), [p.text]);
   const n = Math.min(at, Math.max(0, found.length - 1));
@@ -57,10 +59,17 @@ export function Resolver(p: ResolverProps) {
     const next = keep(now, h, side);
     app.buffers.replace(p.bufferKey, next);
     const left = hunks(next).length;
+    // The last one taken, its buttons go: the focus goes on to Apply.
+    const from = document.activeElement;
+    if (!left && from && root.current?.contains(from)) refocusWhenGone(from, () => root.current?.querySelector<HTMLElement>(".conflict-bar button"));
     setSaid(`${tookText(side, sides)} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : `No conflicts are left: ${p.finish}`}`);
   };
-  const show = (block: number) => {
+  const moveTo = (block: number) => {
+    if (block !== n) setSaid(`Conflict ${block + 1} of ${found.length}.`);
     setAt(block);
+  };
+  const show = (block: number) => {
+    moveTo(block);
     setGo((g) => g + 1);
   };
   const sides: Sides = p.sides ?? { ours: found[0]?.oursName ? sideName(found[0], "ours") : "yours", theirs: found[0]?.theirsName ? sideName(found[0], "theirs") : "theirs" };
@@ -68,8 +77,8 @@ export function Resolver(p: ResolverProps) {
 
   if (p.narrow) {
     return (
-      <div class="file-tab conflict-phone">
-        <Banner tone="error" title="Merge conflict">
+      <div class="file-tab conflict-phone" ref={root}>
+        <Banner tone="error" title="Merge conflict" quiet>
           <span>
             {p.lead} {found.length ? `${plural(found.length, "conflict")} left.` : "No markers are left."}
           </span>
@@ -101,8 +110,8 @@ export function Resolver(p: ResolverProps) {
   }
 
   return (
-    <div class="file-tab merge-editor">
-      <Banner tone="error" title="Merge conflict">
+    <div class="file-tab merge-editor" ref={root}>
+      <Banner tone="error" title="Merge conflict" quiet>
         <span>
           {p.lead}
           {hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
@@ -146,7 +155,7 @@ export function Resolver(p: ResolverProps) {
         readOnly={app.readOnly}
         onChange={(t) => app.buffers.edit(p.bufferKey, t)}
         onTake={(block, side) => takeIn(block, side)}
-        onCurrent={setAt}
+        onCurrent={moveTo}
       />
       <Announce text={said} />
       <div class="conflict-bar">
