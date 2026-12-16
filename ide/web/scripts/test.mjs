@@ -11,8 +11,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Files whose checks hold only on an idle machine: they assert times, or wait
-// for a quiet link or for timers that a busy machine delays.
-const alone = new Set(["leaks", "longday", "multirepo", "perf", "perfviews", "scale", "slowlink"]);
+// for a quiet link. Counts of renders and of what a window holds do not
+// depend on the machine, since settled waits for the timers due, however
+// late they run.
+const alone = new Set(["multirepo", "slowlink"]);
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const out = join(web, ".test-out");
