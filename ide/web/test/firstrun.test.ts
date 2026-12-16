@@ -292,3 +292,16 @@ test("New session in a folder that is not a repository offers to make it one, an
   await until(() => app.state.status !== "nogit");
   assert.ok(!view.root.textContent!.includes(notGitText), "the note goes once it is one");
 });
+
+test("New session says in a line what a team is, beside Start a team instead", { timeout: 20000 }, async (t) => {
+  const { teamLine } = await import("../src/sessions/new/NewSession.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const { app } = await desk(t, host);
+  await settled(() => app.switchProject(p.id));
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  await until(() => !!button(view.root, "Start a team instead"));
+  assert.ok(view.root.textContent!.includes(teamLine));
+  assert.match(teamLine, /helpers, each on a branch of its own/);
+});

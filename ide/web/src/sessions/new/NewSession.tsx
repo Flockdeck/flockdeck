@@ -16,6 +16,9 @@ import { branchError, canBranch, noCommitText, checkoutName, effortHint, efforts
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { MakeRepo } from "../../changes/MakeRepo.tsx";
+
+/** What Start a team instead gives. */
+export const teamLine = "A team splits up a task: its lead session starts helpers, each on a branch of its own, with your approval.";
 import { RepoSelect, SetPicks, repoParam, setParam, useRepoChoice, useSetChoice } from "../../repos/RepoChoice.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { ProviderModelFields, useProviderChoice } from "../../providers/ProviderChoice.tsx";
@@ -283,6 +286,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </Button>
         {why && <span class="muted">{why}</span>}
       </div>
+      {/* Where a new user first sees Start a team: what it is, in a line. */}
+      <p class="muted hint">{teamLine}</p>
     </form>
   );
 }
