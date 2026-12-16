@@ -56,6 +56,10 @@ Security:
 
 - A terminal link's hover shows the address it opens.
 - Hidden and direction-changing characters in names show as codes.
+- Enable with another relay, origin or join code is refused inside
+  Claude Code and Flockdeck's terminals; a rename checks the role again.
+- Device list changes the disk refused are saved again; a revoke of a
+  device paired by email offers Turn off email pairing.
 
 ## v1.0.37 (15 December 2026)
 
