@@ -178,6 +178,14 @@ test("pairing keeps nothing readable and finishes only when matched and verified
   assert.equal((await rig.remote.vault.machines()).length, 0);
   await p.matches();
   await reach(p, "done");
+  const quiet = startPairing(pairingRig().remote, link, "Work laptop");
+  try {
+    const before = await reach(quiet, "code");
+    await quiet.matches();
+    assert.deepEqual((await reach(quiet, "waiting")).code, before.code, "the code stays up while the machine checks it");
+  } finally {
+    quiet.stop();
+  }
 
   const [m] = await rig.remote.vault.machines();
   assert.equal(m!.id, hostId(print));
@@ -285,7 +293,7 @@ test("with the pairing connection gone the answer comes from flockdeck/1", async
 test("a reload takes the pairing up again", async () => {
   const rig = pairingRig();
   const first = startPairing(rig.remote, link, "x");
-  await reach(first, "code");
+  const shown = await reach(first, "code");
   first.stop();
   const [m] = await rig.remote.vault.pending();
   // A second vault over the same storage, as a new page would have.
@@ -294,6 +302,14 @@ test("a reload takes the pairing up again", async () => {
   await again.matches();
   assert.equal(again.state.step, "waiting");
   again.stop();
+  // Matched before the reload: the code the machine asks for is still shown.
+  const [matched] = await rig.remote.vault.pending();
+  const later = resumePairing({ ...rig.remote, vault: createVault(rig.db) }, matched!, { pollMs: 60_000 });
+  try {
+    assert.deepEqual((await reach(later, "waiting")).code, shown.code);
+  } finally {
+    later.stop();
+  }
 });
 
 /** A page whose visibility the test sets. */
@@ -350,13 +366,17 @@ async function waitingPairing(remote: Remote, expiresAt = "2999-01-01T00:00:00Z"
 
 test("a hidden page does not poll for the answer, and polls at once when shown again", async (t) => {
   const rig = fakeRemote(async () => Promise.reject(codeError("pending")), async () => fakeChannel().channel);
-  // A dial starts by opening the route token, before its first wait.
+  // A dial starts by opening the route token, before its first wait. The
+  // seed is opened too, once, for the safety code the waiting screen shows.
   let dials = 0;
-  const vault = { ...rig.remote.vault, open: (b: Parameters<typeof rig.remote.vault.open>[0]) => (dials++, rig.remote.vault.open(b)) };
+  let token: unknown;
+  const vault = { ...rig.remote.vault, open: (b: Parameters<typeof rig.remote.vault.open>[0]) => (b === token && dials++, rig.remote.vault.open(b)) };
   const remote = { ...rig.remote, vault };
   const timers = fakeLater();
   const view = fakePage("hidden");
-  const p = resumePairing(remote, await waitingPairing(remote), { later: timers.later, page: view.page });
+  const m = await waitingPairing(remote);
+  token = m.token;
+  const p = resumePairing(remote, m, { later: timers.later, page: view.page });
   t.after(() => p.stop());
   await reach(p, "waiting");
   timers.fire();
@@ -378,6 +398,7 @@ test("an expired pairing is deleted once the machine answers, and kept while the
     const m = await waitingPairing(rig.remote, "2026-12-01T00:00:00Z");
     const p = resumePairing(rig.remote, m, { later: timers.later, now: () => Date.parse("2026-12-02T00:00:00Z") });
     t.after(() => p.stop());
+    await reach(p, "waiting");
     timers.fire();
     const failed = await reach(p, "failed");
     assert.equal((await rig.remote.vault.pending()).length, kept ? 1 : 0, String(error));

@@ -440,9 +440,8 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
     case "waiting":
       return page(
         `Waiting to be verified on ${state.machine}`,
-        <p>
-          On {state.machine}, verify it under {"Settings > Devices"}, after checking that the safety codes match. Or run <code>flockdeck remote verify</code> there.
-        </p>,
+        <p>{verifyThereText(state.machine)}</p>,
+        <SafetyCode code={state.code} />,
         <div class="remote-actions">
           <Button onClick={p.onLeave}>Cancel</Button>
           <Button onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
@@ -485,6 +484,13 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page("Update this page to continue", <Button onClick={() => location.reload()}>Reload</Button>);
   }
 }
+
+/**
+ * What the phone says once its code matched. The Pair a device dialog on the
+ * machine has moved on to Verify by itself, and asks for the code shown here.
+ */
+export const verifyThereText = (machine: string) =>
+  `On ${machine}, check that it shows this safety code, then choose Verify. If the dialog there was closed, choose Verify beside this device under Settings > Devices, or run flockdeck remote verify.`;
 
 /** A pairing link cut short, opened or pasted. */
 export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";

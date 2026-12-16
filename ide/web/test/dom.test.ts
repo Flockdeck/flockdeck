@@ -12,7 +12,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -558,6 +558,17 @@ test("before its first connection a remote phone names the machine it is opening
   const view = await mount(h(App.Provider, { value: app }, h(Connecting, null)));
   t.after(() => view.unmount());
   assert.equal(view.root.querySelector("b")?.textContent, "Connecting to build-01...");
+});
+
+test("a phone waiting to be verified keeps its safety code up, for the Verify dialog on the machine", async (t) => {
+  const code = ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"];
+  const pairing: Pairing = { state: { step: "waiting", machine: "build-01", code }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const view = await mount(h(PairingView, { pairing, onLeave: () => {}, onDone: async () => {} }));
+  t.after(() => view.unmount());
+  const words = view.root.textContent!;
+  assert.ok(words.includes(verifyThereText("build-01")));
+  assert.ok(code.every((c) => words.includes(c)), "each group of the code is shown");
+  assert.match(verifyThereText("build-01"), /choose Verify/, "it names the button the machine shows");
 });
 
 test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {

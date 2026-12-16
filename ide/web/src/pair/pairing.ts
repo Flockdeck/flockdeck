@@ -43,7 +43,8 @@ export type PairState =
   | { step: "creating" }
   /** The safety code is up and neither button has been chosen. */
   | { step: "code"; machine: string; code: string[]; sameName: boolean }
-  | { step: "waiting"; machine: string }
+  /** Matched here, and the code stays up while the machine is checked. */
+  | { step: "waiting"; machine: string; code: string[] }
   | { step: "done"; id: string; machine: string }
   | { step: "failed"; reason?: string }
   | { step: "mismatch" }
@@ -217,7 +218,7 @@ function core(remote: Remote, options: PairOptions) {
       if (state.step !== "code") return;
       matched = true;
       record = { ...record!, matched: true };
-      set({ step: "waiting", machine: record.name });
+      set({ step: "waiting", machine: record.name, code: state.code });
       await remote.vault.savePending(record);
       await finish();
     },
@@ -302,11 +303,10 @@ function core(remote: Remote, options: PairOptions) {
     async resume(m: Machine) {
       record = m;
       matched = m.matched === true;
-      if (matched) set({ step: "waiting", machine: m.name });
-      else {
-        const mine = remote.secure.publicKeys(await remote.vault.open(m.seed), m.edPublic);
-        await showCode({ ...m.host, fingerprint: fromBase64url(m.id)! }, mine);
-      }
+      const mine = remote.secure.publicKeys(await remote.vault.open(m.seed), m.edPublic);
+      const host = { ...m.host, fingerprint: fromBase64url(m.id)! };
+      if (matched) set({ step: "waiting", machine: m.name, code: remote.secure.safetyCode(host, mine) });
+      else await showCode(host, mine);
       poll();
     },
   };
