@@ -158,3 +158,36 @@ func TestSendsTheGzippedCopyToABrowserThatTakesIt(t *testing.T) {
 		}
 	}
 }
+
+// Text from agents, repositories and other people is drawn as text, never as
+// markup; should some ever get through as a script, the policy still stops
+// it: scripts come from the client's own files alone (only the embedded
+// client is served, so no file an agent writes is one), never inline, from
+// eval, a data: or blob: address, or another site, and the page cannot be
+// framed, given another base or posted from.
+func TestThePolicyStopsAnInjectedScript(t *testing.T) {
+	directives := map[string]string{}
+	for _, d := range strings.Split(csp, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
+		directives[name] = value
+	}
+	for name, want := range map[string]string{
+		"default-src":     "'none'",
+		"script-src":      "'self'",
+		"base-uri":        "'none'",
+		"form-action":     "'none'",
+		"frame-ancestors": "'none'",
+	} {
+		if got := directives[name]; got != want {
+			t.Errorf("%s is %q, want %q", name, got, want)
+		}
+	}
+	for _, name := range []string{"script-src-elem", "script-src-attr", "worker-src", "object-src", "frame-src", "child-src"} {
+		if v, ok := directives[name]; ok && v != "'none'" && v != "'self'" {
+			t.Errorf("%s widens the policy: %q", name, v)
+		}
+	}
+	if strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "strict-dynamic") {
+		t.Errorf("the policy allows eval: %s", csp)
+	}
+}

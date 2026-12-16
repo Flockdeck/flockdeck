@@ -27,7 +27,7 @@ import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn } from "../testing/tests.ts";
 import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -56,7 +56,7 @@ function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
         <Fragment key={`${s.line}:${s.col}`}>
           {" › "}
           <button type="button" class="crumb" onClick={() => app.open({ kind: "file", path: p.path, checkout: p.checkout, line: s.line, col: s.col })}>
-            {s.name}
+            {visible(s.name)}
           </button>
         </Fragment>
       ))}
