@@ -389,7 +389,7 @@ test("mlx-asm is added from its preset with its files and settings, and a test s
   assert.equal(saved.modelPath, "/Users/me/models/Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf");
   assert.equal(saved.draftCount, 5);
   assert.equal(saved.port, 11436);
-  await until(() => view.root.textContent!.includes("mlx-asm (local), port 11436, Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"));
+  await until(() => view.root.textContent!.includes("Local (mlx-asm), port 11436, Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf"));
 
   host.providerModels = ["qwen4-35b-a3b"];
   await settled(() => button(view.root, "Test").click());

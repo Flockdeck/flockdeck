@@ -418,9 +418,9 @@ export class FakeHost {
           ? [
               {
                 id: "mlxasm",
-                name: "mlx-asm (local)",
+                name: "Local (mlx-asm)",
                 ...(this.mlxasmUnavailable && { unavailable: this.mlxasmUnavailable }),
-                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
+                provider: { id: "", name: "Local (mlx-asm)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
               },
             ]
           : []),
