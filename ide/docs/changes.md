@@ -25,6 +25,11 @@ Review:
 - A failed check's output links the files and lines it names.
 - The checks' count names the failed ones.
 
+Local models:
+
+- The mlx-asm kind is "Local (mlx-asm)".
+- Cancel download is Pause download, and says what came down is kept.
+
 Projects:
 
 - Two projects of one name read "web (in shop)" and "web (in blog)".
