@@ -87,8 +87,10 @@ export const restartTitle = (machine: string, version?: string) =>
 
 export const restartText = (b: Busy): string => busyText(b, "Open sessions start again once Flockdeck is back.");
 
-/** The quit dialog's words: what is lost, and that the sessions come back. */
-export const quitText = (b: Busy): string => busyText(b, "The sessions running now start again the next time Flockdeck starts.");
+/** The quit dialog's words: the files with unsaved edits, what is lost, and that the sessions come back. */
+export const quitText = (b: Busy, unsaved = 0): string =>
+  (unsaved ? `${plural(unsaved, "file has", "files have")} unsaved edits, which cannot be saved once Flockdeck quits. Cancel to save them first. ` : "") +
+  busyText(b, "The sessions running now start again the next time Flockdeck starts.");
 
 function busyText(b: Busy, after: string): string {
   if (b.open === 0) return "No session is open.";

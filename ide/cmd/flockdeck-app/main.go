@@ -62,6 +62,8 @@ type appShell struct {
 	prefs    keptFile[attention.Prefs]
 	// quitting is set once the app is on its way out.
 	quitting atomic.Bool
+	// unsaved asks before the tray or the menu ends the page's unsaved edits.
+	unsaved unsavedGuard
 }
 
 // quit quits the app.
@@ -109,6 +111,7 @@ func main() {
 	badge := &dockBadge{d: dock.New()}
 	badge.service = &optionalService{name: "badge", inner: badge.d}
 	s := &appShell{win: win, link: &hostLink{dir: dir, changed: make(chan struct{}, 1)}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
+	s.unsaved.ask = s.confirm
 	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
@@ -141,7 +144,8 @@ func main() {
 	s.link.updater = s.updater
 	s.desk.SetPrefs(s.prefs.load())
 	if dir != "" {
-		s.keeper = newHostKeeper(dir, win, s.notifier.Notify, s.desk.SetHung, s.confirm, s.quit)
+		restartHost := func(question string) bool { return s.confirm("Restart Flockdeck?", question, "Restart") }
+		s.keeper = newHostKeeper(dir, win, s.notifier.Notify, s.desk.SetHung, restartHost, s.quit)
 	}
 	notes.OnNotificationResponse(func(r notifications.NotificationResult) {
 		// It may come on the GUI thread, which opening the window waits on.
@@ -197,10 +201,10 @@ func (s *appShell) keepHost() { s.keeper.run(s.link, time.Now, time.After) }
 
 // confirm asks question in a dialog with Restart and Cancel, and reports
 // whether Restart was chosen. Closing the dialog cancels.
-func (s *appShell) confirm(question string) bool {
+func (s *appShell) confirm(title, question, yes string) bool {
 	answer := make(chan bool, 2)
-	d := s.app.Dialog.Question().SetTitle("Restart Flockdeck?").SetMessage(question)
-	d.AddButton("Restart").OnClick(func() { answer <- true })
+	d := s.app.Dialog.Question().SetTitle(title).SetMessage(question)
+	d.AddButton(yes).OnClick(func() { answer <- true })
 	no := d.AddButton("Cancel").OnClick(func() { answer <- false })
 	d.SetDefaultButton(no).SetCancelButton(no)
 	d.Show()
@@ -255,6 +259,7 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 			log.Printf("open a link: %v", err)
 		}
 	case unsavedMessage:
+		s.unsaved.set(m.on)
 		s.updater.Unsaved(m.on)
 	}
 }
@@ -268,7 +273,14 @@ func (s *appShell) Pair()                 { s.win.Do(command{Kind: "pair"}) }
 func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }
-func (s *appShell) RestartToUpdate() { s.updater.RestartNow() }
+
+// RestartToUpdate restarts the app into the update at once, as the tray asks,
+// once the person has said to if the page has unsaved edits.
+func (s *appShell) RestartToUpdate() {
+	if s.unsaved.mayLeave("Restart Flockdeck to update?", "Restart") {
+		s.updater.RestartNow()
+	}
+}
 
 // RestartHost asks, then ends the host that stopped answering and starts it
 // again. The tray calls it on the GUI thread, which the dialog needs free.
@@ -278,14 +290,18 @@ func (s *appShell) RestartHost() {
 	}
 }
 
-// Quit asks the page's Quit question, which says what quitting stops, when
-// the host is there to quit; without one, only the app is left to quit.
+// Quit asks the page's Quit question, which says what quitting stops, the
+// page's unsaved edits among it, when the host is there to quit; without one,
+// only the app is left to quit, once the person has said to if the page has
+// unsaved edits.
 func (s *appShell) Quit() {
 	if s.link.connected() {
 		s.win.Do(command{Kind: "quit"})
 		return
 	}
-	s.quit()
+	if s.unsaved.mayLeave("Quit Flockdeck?", "Quit") {
+		s.quit()
+	}
 }
 
 // openHost is the running host's page, starting the host first when there is
