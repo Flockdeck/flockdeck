@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // waitingIcon is the mark with its waiting slot, as the page's notifications
@@ -78,9 +79,9 @@ func trayMenu(items []attention.Item) *application.Menu {
 		case attention.Heading:
 			menu.Add(label).SetEnabled(false)
 		case attention.Check:
-			menu.AddCheckbox(label, it.Checked).OnClick(func(*application.Context) { go choose() })
+			menu.AddCheckbox(label, it.Checked).OnClick(func(*application.Context) { guard.Go("doing what a tray item says", choose) })
 		default:
-			menu.Add(label).OnClick(func(*application.Context) { go choose() })
+			menu.Add(label).OnClick(func(*application.Context) { guard.Go("doing what a tray item says", choose) })
 		}
 	}
 	return menu
