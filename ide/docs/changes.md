@@ -15,6 +15,19 @@ Settings:
 - Search goes to every setting it lists.
 - Remote and account shows one "Add another desktop" row, once remote
   access is on.
+- The Relay field names the default relay, with "Use the default
+  relay" (protocol minor 21).
+- Push to this device says what it does and that it is off by default.
+
+Phone:
+
+- Screen reader mode under More, Settings.
+
+Local models:
+
+- "mlx-asm (local)" provider on a Mac, serving Qwen4-35B-A3B from a
+  .gguf file (protocol minor 22). Flockdeck downloads neither mlx-asm
+  nor a model, and checks the files and the model before it starts.
 
 ## v1.0.38 (16 December 2026)
 
