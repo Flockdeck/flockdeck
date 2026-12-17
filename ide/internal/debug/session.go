@@ -399,18 +399,23 @@ func (s *session) stopped(p *proc, n int, reason string, thread int) {
 	s.g.publish(state)
 }
 
-// resumed marks the program running again.
-func (s *session) resumed() {
+// resumed marks the program running again. It says the state before, and
+// whether it was this call that moved the program on: the count of stops
+// it moved it to, or 0.
+func (s *session) resumed() (was proto.DebugState, moved int) {
 	s.mu.Lock()
+	was = s.state
 	if s.ended || s.state.State == proto.DebugRunning {
 		s.mu.Unlock()
-		return
+		return was, 0
 	}
 	s.stops++
+	moved = s.stops
 	s.state.State, s.state.Reason, s.state.Thread, s.state.Path, s.state.Line = proto.DebugRunning, "", 0, "", 0
 	state := s.state
 	s.mu.Unlock()
 	s.g.publish(state)
+	return was, moved
 }
 
 func (s *session) current() proto.DebugState {
@@ -576,20 +581,23 @@ func (s *session) step(ctx context.Context, command string, thread int) error {
 	if err != nil {
 		return err
 	}
-	was := s.current()
-	s.resumed()
+	// Of two steps at once, from two windows or a key held, the one that
+	// moved the program on is the one that may put it back. The other was
+	// refused as the program ran, and put back a stop it had passed.
+	was, moved := s.resumed()
 	if err := s.ask(ctx, p, command, map[string]any{"threadId": id}, nil); err != nil {
-		s.restore(was)
+		s.restore(was, moved)
 		return err
 	}
 	return nil
 }
 
-// restore puts back the state before a step the adapter refused, unless
-// something has happened since.
-func (s *session) restore(was proto.DebugState) {
+// restore puts back the state before a step the adapter refused, if the step
+// moved the program on, to the count of stops moved, and nothing has
+// happened since.
+func (s *session) restore(was proto.DebugState, moved int) {
 	s.mu.Lock()
-	if s.ended || s.state.State != proto.DebugRunning || was.State != proto.DebugStopped {
+	if s.ended || moved == 0 || s.stops != moved || was.State != proto.DebugStopped {
 		s.mu.Unlock()
 		return
 	}
