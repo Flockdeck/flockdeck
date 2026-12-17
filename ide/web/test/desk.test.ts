@@ -238,6 +238,10 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("default model"), [{ id: "project", matched: ["Model for new sessions"] }]);
   assert.deepEqual(findSettings("default provider"), [{ id: "project", matched: ["Provider for new sessions"] }]);
   assert.deepEqual(findSettings("sound"), [{ id: "notifications", matched: ["System notification"] }]);
+  // A tool's own name, and a word written as one.
+  assert.deepEqual(findSettings("logout"), [{ id: "claude", matched: ["Sign-in"] }]);
+  for (const tool of ["prettier", "gofmt"]) assert.deepEqual(findSettings(tool), [{ id: "project", matched: ["Reformat files with the language server when they are saved"] }], tool);
+  assert.deepEqual(findSettings("LSP").map((f) => f.id), ["editor", "project"]);
   // And the other words people use for settings that are there.
   assert.deepEqual(findSettings("log out"), [{ id: "claude", matched: ["Sign-in"] }]);
   assert.deepEqual(findSettings("token"), [{ id: "claude", matched: ["API keys"] }]);
