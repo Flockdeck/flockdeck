@@ -273,4 +273,11 @@
   .phone-tab-count {
     display: inline;
   }
+  /* With the keyboard up, a phone on its side has a few lines left: the
+     header and the status give them to the terminal. Back is there again
+     once the keyboard goes down. */
+  .phone.is-typing .phone-head,
+  .phone.is-typing .phone-status {
+    display: none;
+  }
 }

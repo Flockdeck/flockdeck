@@ -1444,3 +1444,11 @@ test("on a 360 px phone with large text, a long provider name leaves the session
   assert.match(badge, /text-overflow: ellipsis/);
   assert.match(ruleOf("src/styles/shell.css", ".tag-label"), /white-space: nowrap/, "cut on one line");
 });
+
+test("typing on a phone on its side, the terminal gets the header's room", () => {
+  const css = readWebFile("src/phone/app/phone.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const side = css.slice(css.indexOf("@media (orientation: landscape) and (max-height: 500px)"));
+  assert.ok(side.length < css.length, "the phone has rules for its side");
+  assert.match(side, /\.phone\.is-typing \.phone-head,\s*\.phone\.is-typing \.phone-status \{\s*display: none;/);
+  assert.doesNotMatch(css.slice(0, css.length - side.length), /\.phone\.is-typing \.phone-head/, "upright, the header stays");
+});
