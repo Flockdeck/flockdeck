@@ -8,6 +8,15 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.42 (17 December 2026)
+
+Fixes:
+
+- A port held by a leftover server of the provider's kind is named as
+  one, with "Stop it, or choose another port".
+- A worktree's folder name is cut to fit for a very long branch.
+- A second move to where a session already runs leaves it be.
+
 ## v1.0.41 (17 December 2026)
 
 Sessions:
