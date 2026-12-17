@@ -564,7 +564,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
         )}
         <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={(e) => moveInDiff(e, moves.current)}>
           {selfMerge(merge) ? (
-            <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
+            <SelfMerge into={merge.into} />
           ) : (
             merge.diffFiles.length === 0 &&
             // The agent may have work in its worktree that it has not committed.
@@ -618,6 +618,16 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   );
 }
 
+/** Review of the branch others merge into: there is nothing to merge, and this is where work to review comes from. */
+export const selfMergeText = (into: string) =>
+  `This is ${into}, the branch work is merged into, so there is nothing to merge. Start a session in a new worktree, and its branch is reviewed and merged here.`;
+
+/** Review of the branch work is merged into: what is reviewed here, and the way to some. */
+function SelfMerge(p: { into: string }) {
+  const app = useApp();
+  return <Placeholder action={app.watchOnly ? undefined : { label: "New session", run: () => app.open({ kind: "newSession" }) }}>{selfMergeText(visible(p.into))}</Placeholder>;
+}
+
 export function MergeTab({ checkout }: { checkout: string }) {
   const remote = useContext(RemoteContext);
   const app = useApp();
@@ -625,7 +635,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
   const { value: merge, error } = useMerge(checkout);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!merge) return error ? <div class="page"><ErrorText>{error}</ErrorText></div> : <Loading text="Opening..." />;
-  if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
+  if (selfMerge(merge)) return <SelfMerge into={merge.into} />;
   return (
     <div class="page">
       <h2 class="page-title">

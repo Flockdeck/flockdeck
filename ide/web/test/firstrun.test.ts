@@ -308,3 +308,21 @@ test("New session says in a line what a team is, beside Start a team instead", {
   assert.ok(view.root.textContent!.includes(teamLine));
   assert.match(teamLine, /helpers, each on a branch of its own/);
 });
+
+test("Worktrees says what a worktree is and where one comes from until there is one", { timeout: 20000 }, async (t) => {
+  const { Trees, firstWorktreeText } = await import("../src/trees/Trees.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const v = await mount(h(App.Provider, { value: app }, h(Trees, {})));
+  t.after(() => v.unmount());
+  await until(() => v.root.textContent!.includes("Create worktree"));
+  assert.ok(v.root.textContent!.includes(firstWorktreeText));
+  // With one, the table shows what a worktree is: the line goes.
+  host.worktrees.push({ path: "/work/orchard-wt/next", branch: "next" });
+  await settled(() => app.forecast.load(app.state.projectId!));
+  await until(() => v.root.textContent!.includes("next"));
+  await until(() => !v.root.textContent!.includes(firstWorktreeText));
+});
