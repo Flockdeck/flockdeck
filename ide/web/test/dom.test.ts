@@ -12,7 +12,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, pairedAlreadyText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, pairedAlreadyText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, lostPairingText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { HomeScreenHint, homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -460,6 +460,28 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   const named = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
   t.after(() => named.unmount());
   await until(() => dialled.includes("b"));
+});
+
+test("a tap for a desktop this browser no longer holds opens no other one and says the pairing is gone", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const dialled: unknown[] = [];
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [], open: (token: unknown) => (dialled.push(token), Promise.reject(new Error("locked"))) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  // Storage cleared, then paired again with another desktop: the tap is for b,
+  // and a is the only one held.
+  const other = await mount(h(RemoteRoot, { remote: remote([{ id: "a", name: "jim-pc", token: "a" } as unknown as Machine]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => other.unmount());
+  await until(() => other.root.textContent!.includes(lostPairingText));
+  assert.deepEqual(dialled, [], "the desktop that sent nothing is not opened");
+  // Storage cleared and nothing paired since.
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => none.unmount());
+  await until(() => none.root.textContent!.includes(lostPairingText));
+  assert.ok(none.root.textContent!.includes(scanToPairText));
 });
 
 test("on the remote page the system's back returns from a machine to the list instead of leaving the page", { timeout: 20000 }, async (t) => {
