@@ -32,8 +32,10 @@ func TestAFolderInARepositoryIsAskedOfGitOnce(t *testing.T) {
 // Where a folder is not in a working tree, or no longer is, repo says what
 // git says, as it did before it remembered anything: a folder in .git, a
 // bare repository and a folder in none are never remembered, and a folder
-// removed, or whose repository was removed or made again, or made inside
-// it, is asked of git again.
+// removed, or whose repository was removed or made inside it, is asked of
+// git again. A repository made again in the same place gives the same
+// answer, whether or not it is asked again: Linux may give the new .git the
+// old one's inode.
 func TestARememberedFolderIsAskedAgainOnceItChanges(t *testing.T) {
 	// The answer of git itself, with nothing remembered.
 	asked := func(dir string) (string, string) {
@@ -103,9 +105,6 @@ func TestARememberedFolderIsAskedAgainOnceItChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		git(t, work, "init", "-q")
-		if _, ok := known.get(work); ok {
-			t.Fatal("still remembered with a new .git")
-		}
 		check(t, work)
 	})
 	t.Run("a repository made inside it", func(t *testing.T) {
