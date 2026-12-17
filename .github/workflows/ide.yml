@@ -30,6 +30,13 @@ on:
 permissions:
   contents: read
 
+# go test starts packages in the order they are named, and ./... names them
+# in path order, which put the longest last: on Windows ide/internal/vcs
+# started 4 minutes into the run and ran 4 minutes more on its own. Named
+# first, these start first; go test runs a package named twice once.
+env:
+  SLOW_FIRST: ./ide/internal/vcs ./internal/gitx ./ide/cmd/flockdeck
+
 # A newer push cancels the older run. Adding some other label starts a run of
 # its own that does nothing, so that it cancels nothing.
 concurrency:
@@ -103,7 +110,7 @@ jobs:
         run: |
           test -z "$(gofmt -l cmd ide internal)"
           go vet ./...
-          go test -timeout 20m ./...
+          go test -timeout 20m $SLOW_FIRST ./...
           go build ./ide/cmd/flockdeck
       - name: Shell scripts parse
         if: steps.changes.outputs.code == 'true'
@@ -207,7 +214,7 @@ jobs:
         timeout-minutes: 25
         run: |
           go vet ./...
-          go test -timeout 20m ./...
+          go test -timeout 20m $SLOW_FIRST ./...
           go build ./ide/cmd/flockdeck
       # Only when the change touches what the archives are built from: each
       # release tag builds them for every system anyway. It took 78 seconds
