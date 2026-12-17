@@ -162,6 +162,12 @@ func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-cha
 // waits to be told to go on.
 const cutNotice = "Flockdeck restarted during this session's turn, so the turn stopped part way. Its conversation was resumed: tell it to carry on."
 
+// movedNotice is the notice of a session moved to the provider named to in the
+// middle of its turn.
+func movedNotice(to string) string {
+	return "This session moved to " + to + " during its turn, so the turn stopped part way. Its conversation was resumed: tell it to carry on."
+}
+
 // keepStopped saves s as not to be started again, with the notice that says
 // why, and lets go of the claim on it when claimed.
 func (m *Manager) keepStopped(s *session, claimed bool, notice string) {
