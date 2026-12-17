@@ -7,12 +7,17 @@ import (
 	"syscall"
 )
 
-// ErrDiskFull and ErrReadOnly are the errors the system fails a write with
-// when the disk has no room, and when it takes no writes at all.
+// ErrDiskFull, ErrReadOnly and ErrInUse are the errors the system fails a
+// write with when the disk has no room, when it takes no writes at all, and
+// when another program holds the file.
 var (
 	ErrDiskFull error = syscall.ENOSPC
 	ErrReadOnly error = syscall.EROFS
+	ErrInUse    error = syscall.EBUSY
 )
+
+// InUse reports whether err is a file or mount the system holds busy.
+func InUse(err error) bool { return errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.ETXTBSY) }
 
 // DiskFull reports whether err is a write the disk, or the user's quota on
 // it, had no room for.

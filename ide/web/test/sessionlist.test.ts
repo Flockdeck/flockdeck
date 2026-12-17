@@ -18,7 +18,8 @@ import { actionFor } from "../src/app/shortcuts.ts";
 import { press } from "./keys.ts";
 import { SessionTab, SessionInfo } from "../src/sessions/SessionTab.tsx";
 import { SessionBranch } from "../src/sessions/SessionBranch.tsx";
-import { QueueForm, QueuedLine } from "../src/sessions/Queue.tsx";
+import { QueuedLine } from "../src/sessions/Queue.tsx";
+import { QueueForm } from "../src/sessions/QueueForm.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { TeamTab } from "../src/team/TeamTab.tsx";
 import { sessionMatches, stateGroups, listOrder, waitingCount, filterOf, stateCounts } from "../src/sessions/model.ts";
@@ -278,10 +279,33 @@ test("Queue prompt... in the session menu, and so in Search, opens the form in t
   await settled();
   assert.ok(view.root.querySelector(".queue-form") === null);
   await settled(() => sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Queue prompt...")!.run());
-  assert.ok(view.root.querySelector(".queue-form"), "the form opens");
+  await until(() => !!view.root.querySelector(".queue-form"));
   await settled(() => button(view.root.querySelector(".queue-form")!, "Cancel").click());
   assert.ok(view.root.querySelector(".queue-form") === null);
   assert.equal(app.state.queueing, undefined);
+});
+
+test("the queue form opens with the focus in its field, Escape closes it, and the focus stays in the session's header", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Login", { state: "working", termId: undefined });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions?.length);
+  app.store.set({ projects: host.projects, projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  const open = button(view.root, "Queue prompt");
+  await settled(() => (open.focus(), open.click()));
+  await until(() => !!view.root.querySelector(".queue-form textarea"));
+  const field = view.root.querySelector<HTMLTextAreaElement>(".queue-form textarea")!;
+  await until(() => document.activeElement === field);
+  await settled(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.ok(view.root.querySelector(".queue-form") === null);
+  await until(() => {
+    const at = document.activeElement;
+    return !!at && at !== document.body && at.isConnected && !!at.closest(".session-tab");
+  });
 });
 
 test("an empty Sessions list says what a session is and how to start one, as the phone's does", { timeout: 20000 }, async (t) => {

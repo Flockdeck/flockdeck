@@ -4,7 +4,7 @@
 // requests it gets.
 //
 // It never starts a process, and it refuses to run unless the test that built
-// it asked for it (FLOCKDECK_FAKE_OLLAMA=1) and fewer than maxStarts copies
+// it asked for it (FLOCKDECK_FAKE_OLLAMA=1) and fewer than fakestart.Max copies
 // have started in this test run.
 package main
 
@@ -13,12 +13,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
-)
 
-const maxStarts = 50
+	"github.com/jmwri/flockdeck/ide/internal/provider/internal/fakestart"
+)
 
 type config struct {
 	Models    []string `json:"models"`
@@ -61,7 +60,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "fakeollama:", err)
 		os.Exit(2)
 	}
-	if !countStart(cfg.Starts) {
+	if !fakestart.Claim(cfg.Starts) {
 		fmt.Fprintln(os.Stderr, "fakeollama: started too many times")
 		os.Exit(4)
 	}
@@ -83,19 +82,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
-}
-
-// countStart claims the next free start file in dir, and reports false once
-// maxStarts are taken.
-func countStart(dir string) bool {
-	for i := 0; i < maxStarts; i++ {
-		f, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("start-%d", i)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			f.Close()
-			return true
-		}
-	}
-	return false
 }
 
 func recordEnv(path string) {

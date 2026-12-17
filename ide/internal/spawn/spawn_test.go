@@ -102,7 +102,9 @@ func (f *fakeSessions) StartHelper(_ context.Context, p proto.SessionStartParams
 
 var lead = proto.Session{ID: "lead", LaunchID: "L", RoleID: "manager", Name: "Lead", ProjectID: "p", State: proto.StateWorking, PID: 1}
 
-func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
+// newTeam opens a team in dir and binds it, once, to sessions listing the lead
+// and those given.
+func newTeam(t *testing.T, dir string, unasked bool, listed ...proto.Session) (*Team, *fakeSessions) {
 	t.Helper()
 	roles, err := OpenRoles(dir)
 	if err != nil {
@@ -114,7 +116,7 @@ func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSessions{list: []proto.Session{lead}}
+	f := &fakeSessions{list: append([]proto.Session{lead}, listed...)}
 	team.Bind(f)
 	return team, f
 }
@@ -846,6 +848,37 @@ func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
 	}
 }
 
+// A host that runs for weeks drops the records of helpers that finished long
+// ago under a session that is gone as other helpers finish, not only when it
+// starts: teams that start and end leave no more than a week of helpers.
+func TestOldResultsAreDroppedWhileTheHostRuns(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	var mu sync.Mutex
+	at := time.Now()
+	team.now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return at
+	}
+	a, b := start(t, team, "a"), start(t, team, "b")
+	finish(team, a, "A is done")
+	// The team's lead and the first helper end and are gone from the list.
+	f.mu.Lock()
+	f.list = slices.DeleteFunc(f.list, func(s proto.Session) bool { return s.ID == "lead" || s.ID == a })
+	f.mu.Unlock()
+	mu.Lock()
+	at = at.Add(keepFor + time.Hour)
+	mu.Unlock()
+	finish(team, b, "B is done")
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	if !slices.Equal(kept, []string{b}) {
+		t.Fatalf("kept %v, want only %s", kept, b)
+	}
+}
+
 // Comparing the working tree runs the clean filter a repository's own
 // configuration names, so while it names one only the commits are compared:
 // the program does not run, and committed changes are still listed.
@@ -1230,4 +1263,57 @@ func changesOf(t *testing.T, g Git, dir, base string) (branch string, commits, f
 		t.Fatal(err)
 	}
 	return branch, commits, files
+}
+
+// A lead that runs for weeks keeps the keepRead newest helpers whose answers
+// it has read. An answer it has not read stays, and so does a helper that is
+// a session of its own.
+func TestALeadKeepsItsNewestReadHelpers(t *testing.T) {
+	dir := t.TempDir()
+	results := filepath.Join(dir, "results")
+	if err := os.MkdirAll(results, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	records := map[string]record{
+		"unread":  {Result: proto.Result{SessionID: "unread", FinishedAt: start.Format(time.RFC3339)}, ParentID: lead.ID},
+		"resumed": {Result: proto.Result{SessionID: "resumed", FinishedAt: start.Format(time.RFC3339), ReadByParent: true}, ParentID: lead.ID},
+	}
+	var want []string
+	for i := range keepRead + 5 {
+		id := fmt.Sprintf("h%02d", i)
+		at := start.Add(time.Duration(i) * time.Hour).Format(time.RFC3339)
+		records[id] = record{Result: proto.Result{SessionID: id, FinishedAt: at, ReadByParent: true}, ParentID: lead.ID}
+		if i >= 5 {
+			want = append(want, id)
+		}
+	}
+	for id, r := range records {
+		b, _ := json.Marshal(r)
+		if err := os.WriteFile(filepath.Join(results, id+".json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := Open(Options{StateDir: dir, Roles: roles})
+	if err != nil {
+		t.Fatal(err)
+	}
+	team.Bind(&fakeSessions{list: []proto.Session{lead, {ID: "resumed"}}})
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	slices.Sort(kept)
+	want = append(want, "resumed", "unread")
+	slices.Sort(want)
+	if !slices.Equal(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+	if _, err := os.Stat(filepath.Join(results, "h00.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the oldest read helper's file was left: %v", err)
+	}
 }

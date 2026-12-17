@@ -170,6 +170,8 @@ test("a merge that would conflict offers to rebase the worktree first, so the co
   await until(() => !!rebase());
   await settled(() => rebase()!.click());
   await until(() => /Rebase side onto main\?/.test(v.root.querySelector('[role="dialog"]')?.textContent ?? ""));
+  // Before it starts, it says where conflicts are resolved and how it goes on.
+  assert.match(v.root.querySelector('[role="dialog"]')!.textContent!, /the rebase stops in the worktree: resolve them in its Changes, then continue the rebase there\./);
   await settled(() => button(v.root.querySelector<HTMLElement>('[role="dialog"]')!, "Rebase").click());
   await until(() => host.calls.some((c) => c.method === "vcs.integrate" && (c.params as { checkout: string }).checkout === checkout));
   // A merge with no conflict to come has no such offer.
@@ -362,7 +364,7 @@ test("removing after a merge reads the worktree again, so the list read before t
   host.merge = { ...host.merge, branch: "open" };
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   const box = () => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]");
   await until(() => !!box());
@@ -398,7 +400,7 @@ test("a merge card that predicts conflicts asks the session to rebase and resolv
   host.merge = { ...host.merge, conflicts: [] };
   const clean = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/done" })));
   t.after(() => clean.unmount());
-  await until(() => clean.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(clean.root.textContent!));
   assert.equal(has(clean.root, "Ask fix login to resolve them"), false);
 });
 
@@ -408,7 +410,7 @@ test("after a merge that conflicts, the card lists each conflicting file with Op
   host.stopOn = ["a.txt", "src/b.ts"];
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   await until(() => !!view.root.querySelector(".merge-conflicts"));
@@ -444,7 +446,7 @@ test("a merge left in conflict offers its way out, and once aborted the session 
   await app.loadSessions();
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   await until(() => !!view.root.querySelector(".merge-conflicts"));

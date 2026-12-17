@@ -3,6 +3,7 @@ package vcs
 import (
 	"encoding/base32"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,8 +16,25 @@ import (
 	"github.com/jmwri/flockdeck/internal/heldfile"
 )
 
-// maxShelves is the most shelves listed for one repository.
+// maxShelves is the most shelves one repository keeps.
 const maxShelves = 200
+
+// shelfID is the shelf a folder entry holds, if it is one.
+func shelfID(e fs.DirEntry) (string, bool) {
+	shelf, ok := strings.CutSuffix(e.Name(), ".json")
+	return shelf, ok && e.Type().IsRegular()
+}
+
+// shelfCount is how many of entries are shelves.
+func shelfCount(entries []fs.DirEntry) int {
+	n := 0
+	for _, e := range entries {
+		if _, ok := shelfID(e); ok {
+			n++
+		}
+	}
+	return n
+}
 
 // ShelfFiles keeps shelves as files under a folder of the host's state
 // directory: shelf/<project id>/<repository>/<shelf id>.json, the repository
@@ -70,8 +88,8 @@ func (s *ShelfFiles) List(project, repo string) ([]proto.Shelf, error) {
 	}
 	list := []proto.Shelf{}
 	for _, e := range entries {
-		shelf, ok := strings.CutSuffix(e.Name(), ".json")
-		if !ok || !e.Type().IsRegular() {
+		shelf, ok := shelfID(e)
+		if !ok {
 			continue
 		}
 		// One that cannot be read is left out, not the whole list.
@@ -103,6 +121,13 @@ func (s *ShelfFiles) Put(project, repo string, shelf Shelved) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return gitFailed(err)
+	}
+	// One past the most listed could be neither seen nor dropped, and kept
+	// for good.
+	if entries, err := os.ReadDir(filepath.Dir(path)); err == nil && shelfCount(entries) >= maxShelves {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			return coded(proto.CodeConflict, fmt.Sprintf("this repository has %d shelves; drop some before shelving more", maxShelves))
+		}
 	}
 	return gitFailed(statefile.Save(path, shelf))
 }

@@ -325,3 +325,36 @@ func sweepAtStart(t *testing.T, f *fixture, at time.Time) {
 		m.SweepUploads(context.Background())
 	}
 }
+
+// What sweeps found of a checkout that is gone, a helper's removed worktree
+// say, goes once it is as old as an upload kept; what a sweep still writes
+// stays.
+func TestWhatSweepsFoundOfAGoneCheckoutGoes(t *testing.T) {
+	f := newFixture(t)
+	f.start(t, proto.SessionStartParams{})
+	path := filepath.Join(attach.Dir(f.root), "0000000000000001", "image-old.png")
+	writeImage(t, path)
+	month := time.Now().Add(-31 * 24 * time.Hour)
+	for _, p := range []string{path, filepath.Dir(path)} {
+		if err := os.Chtimes(p, month, month); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := f.uploadsSeen(filepath.Join(f.root, "removed-worktree"))
+	if err := os.MkdirAll(filepath.Dir(gone), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gone, []byte(`{"0000000000000009":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(gone, month, month); err != nil {
+		t.Fatal(err)
+	}
+	f.SweepUploads(context.Background())
+	if _, err := os.Stat(gone); err == nil {
+		t.Error("what was found of a gone checkout was kept")
+	}
+	if _, err := os.Stat(f.uploadsSeen(f.root)); err != nil {
+		t.Errorf("what was found of the session's checkout: %v", err)
+	}
+}

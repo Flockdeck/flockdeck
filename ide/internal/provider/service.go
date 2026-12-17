@@ -27,6 +27,9 @@ type Server interface {
 	Runtime
 	// Status is where p's server is now.
 	Status(p Provider) proto.ProviderStatus
+	// Forget says p was removed, or is of another kind now: its server stops
+	// once no session uses it, and nothing of it is kept.
+	Forget(p Provider)
 }
 
 // Downloader is a server that can also download the provider's model.
@@ -170,6 +173,7 @@ func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list := slices.Clone(s.list)
+	var was Provider
 	if strings.EqualFold(p.Name, Anthropic().Name) || slices.ContainsFunc(list, func(other Provider) bool {
 		return other.ID != p.ID && strings.EqualFold(other.Name, p.Name)
 	}) {
@@ -185,13 +189,17 @@ func (s *Service) Set(params proto.ProviderSetParams) (Provider, error) {
 	case i < 0:
 		return Provider{}, api.Errorf(proto.CodeNotFound, "that provider is gone")
 	default:
-		if p.Token == "" && !params.ClearToken && sameServer(list[i], p) {
-			p.Token = list[i].Token
+		was = list[i]
+		if p.Token == "" && !params.ClearToken && sameServer(was, p) {
+			p.Token = was.Token
 		}
 		list[i] = p
 	}
 	if err := s.save(list); err != nil {
 		return Provider{}, err
+	}
+	if was.ID != "" && was.Kind != p.Kind {
+		s.forget(was)
 	}
 	return p, nil
 }
@@ -214,7 +222,18 @@ func (s *Service) Remove(id string) (Provider, error) {
 		}
 		return Provider{}, api.Errorf(proto.CodeConflict, "%s is used by %s. Choose another provider for %s first.", gone.Name, joinNames(names), them)
 	}
-	return gone, s.save(slices.Delete(slices.Clone(s.list), i, i+1))
+	if err := s.save(slices.Delete(slices.Clone(s.list), i, i+1)); err != nil {
+		return Provider{}, err
+	}
+	s.forget(gone)
+	return gone, nil
+}
+
+// forget lets p's server go, for a provider removed or of another kind now.
+func (s *Service) forget(p Provider) {
+	if server, ok := s.runtimes[p.Kind].(Server); ok {
+		server.Forget(p)
+	}
 }
 
 // joinNames is "a", "a and b" or "a, b and c".
@@ -253,13 +272,15 @@ func (s *Service) Release(p Provider) {
 }
 
 // Test makes the provider with id ready as a session would, and lets it go.
+// A refusal says what fixes it, then to test again, as a session start says
+// to start again.
 func (s *Service) Test(ctx context.Context, id string) error {
 	p, err := s.Find(id)
 	if err != nil {
 		return err
 	}
 	if _, err := s.Prepare(ctx, p, ""); err != nil {
-		return err
+		return NotReady(p, err, "test it again")
 	}
 	s.Release(p)
 	return nil

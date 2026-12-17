@@ -177,7 +177,7 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
           <MergeCard checkout={w.path} />
           {!skip && (
             <div class="phone-actions">
-              <Button aria-expanded={diffOf === w.path} onClick={() => setDiffOf(diffOf === w.path ? undefined : w.path)}>
+              <Button aria-expanded={diffOf === w.path} label={`${diffOf === w.path ? "Hide" : "Show"} the diff of ${visible(w.branch)}`} onClick={() => setDiffOf(diffOf === w.path ? undefined : w.path)}>
                 {diffOf === w.path ? "Hide the diff" : "Show the diff"}
               </Button>
             </div>

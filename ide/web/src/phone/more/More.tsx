@@ -9,7 +9,7 @@ import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from
 import { addedByEmail, deviceName, ownerOnly } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings, RecentNotices } from "../../notify/Notifications.tsx";
-import { StateDot } from "../../app/bits.tsx";
+import { RowDot } from "./RowDot.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import { Providers } from "./Providers.tsx";
 import "./more.css";
@@ -55,7 +55,7 @@ export function More(p: { onWhatsNew: () => void }) {
         {devices.map((d) => (
           <div key={d.id}>
             <button type="button" class="phone-row" onClick={() => setPicked(d.id)}>
-              <StateDot state={d.pending ? "waiting" : d.connected ? "finished" : "idle"} />
+              <RowDot state={d.pending ? "waiting" : d.connected ? "finished" : "idle"} />
               <span class="phone-row-text">
                 <b>{deviceName(d)}</b>
                 <span class="muted">{describe(d, list?.self)}</span>
@@ -97,7 +97,7 @@ export function More(p: { onWhatsNew: () => void }) {
       <RunsOn />
       {/* The rest of Settings is the desktop layout's: this row says what and takes you there. */}
       <button type="button" class="phone-row" onClick={() => (app.store.set({ fullIde: true }), app.openSettings())}>
-        <StateDot state="idle" />
+        <RowDot state="idle" />
         <span class="phone-row-text">
           <b>All settings</b>
           <span class="muted">{allSettingsText}</span>
@@ -108,7 +108,7 @@ export function More(p: { onWhatsNew: () => void }) {
       <h2 class="phone-section">{app.machine}</h2>
       {owner && <UpdateRow />}
       <button type="button" class="phone-row" onClick={p.onWhatsNew}>
-        <StateDot state="idle" />
+        <RowDot state="idle" />
         <span class="phone-row-text">
           <b>What's new</b>
           <span class="muted">the release notes of the version {app.machine} runs</span>
@@ -116,7 +116,7 @@ export function More(p: { onWhatsNew: () => void }) {
         <span aria-hidden="true">›</span>
       </button>
       <button type="button" class="phone-row" onClick={() => app.store.set({ fullIde: true })}>
-        <StateDot state="idle" />
+        <RowDot state="idle" />
         <span class="phone-row-text">
           <b>Open the desktop layout</b>
           <span class="muted">made for wider screens</span>

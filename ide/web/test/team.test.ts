@@ -27,7 +27,7 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "working" });
   host.team = {
     helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/libs/shared"] })],
-    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker" }],
+    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker", mode: "acceptEdits" }],
   };
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
@@ -37,6 +37,8 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   await until(() => view.root.querySelectorAll(".team-node").length === 2);
   // The question's code loads the first time one comes.
   await until(() => /new, login of api, web/.test(view.root.textContent!));
+  // The mode by the name New session gives it.
+  assert.ok(view.root.textContent!.includes("Permission modeAccept edits (acceptEdits)"), view.root.textContent!);
   const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === "login")!;
   await settled(() => node.click());
   const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
@@ -330,6 +332,9 @@ test("helpers of a manager closed while they work stay under it, counted, with i
   assert.deepEqual(nodes.map((n) => [n.id, n.name, n.depth]), [["lead", closedParentName, 0], ["api", "api", 1]]);
   assert.equal(nodes[0]!.open, false, "there is no session to open");
   assert.equal(teamSummary(nodes), "1 helper: 1 working");
+  // One that has worked on one step for long enough is said to be maybe stuck, not working.
+  const stuckAt = tree([session("api", { parentId: "lead", state: "working", stuckSince: "2026-12-17T09:00:00Z" })], helpers, "p");
+  assert.equal(teamSummary(stuckAt), "1 helper: 1 may be stuck");
   // A helper of another project, or of a session closed with all its helpers ended, is not shown.
   assert.deepEqual(tree([], helpers, "p"), []);
 });

@@ -54,9 +54,12 @@ export function Unreachable({ over }: { over?: boolean }) {
   const trying = conn.status === "connecting";
   const [title, text] = unreachableText(app.machine, seen.current, trouble);
   return (
-    <div class={over ? "phone-lost is-over" : "phone-page phone-lost"} role="alert">
-      <h2>{title}</h2>
-      <p class="muted">{over ? `${text} What is on screen is as it was when the connection dropped.` : text}</p>
+    <div class={over ? "phone-lost is-over" : "phone-page phone-lost"}>
+      {/* The buttons are outside the alert: Try again turns busy at each retry, which would say it all again. */}
+      <div role="alert">
+        <h2>{title}</h2>
+        <p class="muted">{over ? `${text} What is on screen is as it was when the connection dropped.` : text}</p>
+      </div>
       {trouble === "version" && (
         <Button variant="primary" onClick={() => location.reload()}>
           Reload

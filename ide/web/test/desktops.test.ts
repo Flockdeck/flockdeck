@@ -195,3 +195,17 @@ test("while the relay waits for the email, the steps say its page opens in the b
   assert.equal(root.querySelector<HTMLAnchorElement>("ol a")?.href, "https://remote.example/auth/verify#fdv_x");
   assert.equal(root.querySelector(".verify-code")?.textContent, "ABCD-1234");
 });
+
+test("with remote access off, Remote says to turn it on to use the phone, and that the join code and invite are for later", async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, enabled: false, connected: false, account: undefined };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Remote, {})));
+  t.after(() => void view.unmount());
+  for (let i = 0; i < 50 && !view.root.textContent!.includes("Off:"); i++) await settled();
+  const text = view.root.textContent!;
+  assert.ok(text.includes("Turn it on to use Flockdeck from your phone, then choose Pair a device."), text);
+  assert.ok(text.includes("Leave both empty for a new account."));
+});

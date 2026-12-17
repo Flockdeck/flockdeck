@@ -186,7 +186,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           <span>{errorText(failure, app.machine)}</span>
         </Banner>
       )}
-      {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText}</p>}
+      {git && !canBranch(status) && !p.checkout && <p class="muted hint">{noCommitText("Changes")}</p>}
       {canBranch(status) && !p.checkout && (
         <div class="field">
           <span class="field-label">Folder</span>

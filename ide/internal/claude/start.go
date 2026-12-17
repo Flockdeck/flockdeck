@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +48,29 @@ func (m *Manager) mcpPath(id string) string {
 func (m *Manager) removeSettings(id string) {
 	_ = os.Remove(m.settingsPath(id))
 	_ = os.Remove(m.mcpPath(id))
+}
+
+// dropLeftSettings removes the settings of sessions not in the list New read:
+// a host that stopped before it saved a session it started left them. Each
+// launch writes its own again, so none still in use goes.
+func (m *Manager) dropLeftSettings() {
+	dir := filepath.Dir(m.settingsPath("x"))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".settings.json")
+		if !ok {
+			id, ok = strings.CutSuffix(e.Name(), ".mcp.json")
+		}
+		if !ok || slices.ContainsFunc(m.sessions, func(s *session) bool { return s.ID == id }) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			m.o.Log.Printf("claude: removing a left session's settings: %v", err)
+		}
+	}
 }
 
 func (m *Manager) role(id string) (proto.AgentRole, bool) {

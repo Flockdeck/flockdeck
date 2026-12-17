@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -94,6 +97,29 @@ func (m *Manager) SweepUploads(ctx context.Context) {
 			return
 		}
 		m.sweep(ctx, checkout, now)
+	}
+	m.forgetUploadsSeen(now)
+}
+
+// forgetUploadsSeen deletes what earlier sweeps found of checkouts no sweep
+// has looked at for as long as an upload is kept: one removed, as a helper's
+// worktree is, is never swept again. A sweep writes its file each time it
+// finds an old upload, so one still in use is not old; were it deleted, its
+// uploads would only take expiry.Confirm longer to go.
+func (m *Manager) forgetUploadsSeen(now time.Time) {
+	dir := filepath.Dir(m.uploadsSeen("."))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < attach.KeepFor {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			m.o.Log.Printf("claude: removing what a sweep found: %v", err)
+		}
 	}
 }
 

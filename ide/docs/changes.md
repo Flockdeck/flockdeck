@@ -8,6 +8,112 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.40 (17 December 2026)
+
+Sessions:
+
+- Wait says to add credit when a session runs out of it.
+- "I've added credit", or "Claude's usage is back", ends a limit with
+  no reset time (protocol minor 23), then offers the move back.
+- A limit's notice names the provider a session can continue on, and
+  its Add a provider opens the Add field, in Settings and in the
+  phone's More.
+- A cleared limit stays cleared after a restart.
+
+First run:
+
+- The Claude Code banner says to install it on the machine.
+- Remote, while off, says to turn it on to use the phone.
+- Nothing committed yet: commit in Changes, or Review on the phone.
+- A first folder that will not open names the path and what to do.
+
+Team:
+
+- The summary line counts every helper once, idle and may be stuck
+  included.
+- The helper question names the permission mode as New session does.
+- The phone's Branch and merge per repository names the helper.
+
+Review:
+
+- Merge cards name the branch, "Merge fix into main"; a detached
+  target is "the checked-out commit".
+- Markers edited away by hand say what finishes the file.
+- The rebase confirmation says where its conflicts are resolved.
+
+Local models:
+
+- Test says why a provider cannot start, and the fix.
+- A removed provider's server stops once its sessions end, and its
+  download ends.
+
+Settings:
+
+- Reset layout has Undo.
+- Search finds more words, such as "log out", "token" and "security".
+- A Watch device's settings banner says how to make it an Owner.
+
+Updates:
+
+- "Update failed" says this version keeps running and where the log
+  is; "Will restart when idle" says what it waits for.
+- The download banner names the version, not the tag.
+- The phone's Update and restart row says why an update failed.
+
+Accessibility:
+
+- A limit's notice keeps the focus and tells a screen reader what
+  changed.
+- The phone reads out a question with no card, Text size, a failed
+  send, and More's rows without a state; Escape closes Find.
+- Attach image is read out, the queue form takes the focus and
+  closes with Escape, and Settings reads out a provider's Test.
+- The desk says when a lost connection is back, and a failed first
+  connection stays said through retries; the phone's band is read once.
+
+Performance:
+
+- Large answers are kept once for Flockdeck, not once per connection:
+  17.6 MiB in place of 37.8 MiB with four connections.
+- Removing a worktree runs git 8 times instead of 13, and making one
+  13 instead of 16.
+- Merge previews, merges and branch summaries run git fewer times
+  (from v1.0.39).
+- The desktop window's first load is 133,089 to 129,183 bytes
+  compressed.
+- The stuck-session check sleeps with no session working, the change
+  sweep waits for a checkout, and the desktop app checks on Flockdeck
+  every 30 s while linked and for an update's restart only when due.
+- The screen watcher no longer copies each terminal's replay.
+
+Fixes:
+
+- A window holds each checkout once, however long it stays open.
+- Finished helpers of ended sessions go after a week, while running.
+- System errors name the file or program and what to do, in place of
+  "something went wrong".
+- A provider that cannot start says why and what to do, on Test and
+  on a start.
+- The lost-connection dialog says sessions start again after a
+  restart.
+- The file API refuses a device opened in place of a file (Windows).
+- The desktop app holds an update's restart while edits are unsaved,
+  and its tray's Restart to update and Quit ask first; the Quit
+  question counts files with unsaved edits.
+- "Not formatted" says to try again in a moment.
+- Shelving past 200 in a repository is refused until one is dropped.
+- Old uploads and discarded refs are swept daily; a lead keeps its 20
+  newest read helper answers.
+
+Security:
+
+- `flockdeck remote desktops` leaves out ids not in the relay's form.
+
+Site:
+
+- The home, privacy and trust pages name mlx-asm beside Ollama, and
+  the home page says mlx-asm runs on a Mac.
+
 ## v1.0.39 (16 December 2026)
 
 Settings:

@@ -336,7 +336,7 @@ test("a merge from a session's branch on the phone that stops on conflicts opens
   const props = { session: app.state.sessions!.find((x) => x.id === s.id)!, at: "/work/fix", set: [], onBranch: () => {}, review: () => {}, reviewDiff: () => {}, onBack: () => {} };
   const view = await mount(h(App.Provider, { value: app }, [h(Branch, props), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   const back = () => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Back to the branch");

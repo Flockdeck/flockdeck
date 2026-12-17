@@ -790,6 +790,7 @@ export class FakeHost {
     if (this.minor < 3 && (method === "limits.get" || method === "sessions.moveTo")) throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 7 && method === "files.find") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 4 && method === "events.want") throw new HostError("invalid", `unknown method ${method}`);
+    if (this.minor < 23 && method === "limits.clear") throw new HostError("invalid", `unknown method ${method}`);
     if (this.minor < 15 && method === "providers.cancelPull") throw new HostError("invalid", `unknown method ${method}`);
     // A field an older host does not know is dropped, as Go's JSON drops it.
     if (this.minor < 16 && method === "vcs.worktreeDiff" && p.from) p = { ...p, from: undefined };
@@ -1603,6 +1604,9 @@ export class FakeHost {
       }
       case "limits.get":
         return this.limits;
+      case "limits.clear":
+        after.push(() => this.setLimits({ limited: false }));
+        return { limited: false };
       case "sessions.end": {
         const s = session();
         this.sessions = this.sessions.filter((x) => x !== s);

@@ -4,8 +4,9 @@
 // the new host. The app learns the host's version each time it connects; when
 // it differs from its own, it restarts at a quiet moment: at once with its
 // window closed, or once the window has gone a while without the focus, so
-// nothing is typed into a window that goes away. The tray offers "Restart to
-// update" until then. It holds no GUI code: the app gives it a Window, a Tray
+// nothing is typed into a window that goes away. While the page has unsaved
+// edits it waits, open or closed, as they are only in the page. The tray
+// offers "Restart to update" until then. It holds no GUI code: the app gives it a Window, a Tray
 // and a Restarter.
 package relaunch
 
@@ -60,14 +61,24 @@ type Updater struct {
 
 	mu         sync.Mutex
 	host       string // the host version to restart for, "" when none
+	pending    chan struct{}
 	quietSince time.Time
 	restarting bool
+	unsaved    bool
 }
 
 // New returns an Updater for an app of version own, started by an earlier
 // restart for the host version done ("" when it was not).
 func New(own, done string, w Window, t Tray, r Restarter) *Updater {
-	return &Updater{own: own, done: done, window: w, tray: t, restarter: r}
+	return &Updater{own: own, done: done, window: w, tray: t, restarter: r, pending: make(chan struct{})}
+}
+
+// Pending is closed while a restart is due, so that what calls Tick can wait
+// on it, and wake for nothing, while none is.
+func (u *Updater) Pending() <-chan struct{} {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.pending
 }
 
 // HostVersion is told the host's version when the app connects.
@@ -80,6 +91,11 @@ func (u *Updater) HostVersion(v string) {
 	} else {
 		u.host = ""
 	}
+	if changed && due {
+		close(u.pending)
+	} else if changed {
+		u.pending = make(chan struct{})
+	}
 	u.quietSince = time.Time{}
 	u.mu.Unlock()
 	if changed {
@@ -87,14 +103,23 @@ func (u *Updater) HostVersion(v string) {
 	}
 }
 
+// Unsaved is told whether the page has edits not yet saved. A restart waits
+// until it has none, and the quiet moment starts again then.
+func (u *Updater) Unsaved(on bool) {
+	u.mu.Lock()
+	u.unsaved = on
+	u.quietSince = time.Time{}
+	u.mu.Unlock()
+}
+
 // Tick restarts the app if a restart is due and now is a quiet moment. The
-// app calls it every few seconds.
+// app calls it every few seconds while Pending is closed.
 func (u *Updater) Tick(now time.Time) {
 	open, focused := u.window.IsOpen(), u.window.Focused()
 	u.mu.Lock()
 	host := u.host
 	switch {
-	case host == "" || u.restarting:
+	case host == "" || u.restarting || u.unsaved:
 		u.mu.Unlock()
 		return
 	case focused:

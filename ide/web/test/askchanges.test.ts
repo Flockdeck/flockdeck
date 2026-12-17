@@ -41,7 +41,7 @@ test("Ask for changes on a merge card queues the request for the helper", { time
   await until(() => typeof app.state.status === "object" && (app.state.sessions?.length ?? 0) > 0);
   const view = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/fix" })));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Ask for changes...").click());
   const box = view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!;
   await settled(() => {
@@ -63,7 +63,7 @@ test("on the Confirm merge page, Ctrl+Enter in Ask for changes sends it, and doe
   await until(() => typeof app.state.status === "object" && (app.state.sessions?.length ?? 0) > 0);
   const view = await mount(h(App.Provider, { value: app }, h("div", { class: "page" }, h(MergeCard, { checkout: "/w/fix", mergeKey: true }))));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Ask for changes...").click());
   assert.match(view.root.querySelector(".ask-changes")!.textContent!, /(Ctrl|Cmd)\+Enter sends it/);
   const box = view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!;
@@ -97,7 +97,7 @@ test("text half written in Ask for changes and New session is there again after 
       box.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
     });
   const first = await start();
-  await until(() => first.view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(first.view.root.textContent!));
   await settled(() => button(first.view.root, "Ask for changes...").click());
   await type(first.view.root.querySelector<HTMLTextAreaElement>(".ask-changes textarea")!, "Keep the old flag");
   await type(first.view.root.querySelector<HTMLTextAreaElement>(".new-session textarea")!, "fix the flaky test");

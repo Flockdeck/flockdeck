@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/daily"
 	"github.com/jmwri/flockdeck/ide/internal/update"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -109,45 +110,28 @@ func Daily(ctx context.Context, u *update.Updater, enabled func() bool, ready fu
 	if !u.Released() || update.Off() {
 		return
 	}
-	daily(ctx, u, enabled, ready, time.Now, time.Minute, time.Hour)
+	checkDaily(ctx, u, enabled, ready, time.Now, time.Minute, time.Hour)
 }
 
-// checkDay is how long after a check that worked the next is made.
-const checkDay = 24 * time.Hour
-
-// latest is what daily needs of the updater.
+// latest is what checkDaily needs of the updater.
 type latest interface {
 	CheckLatest(ctx context.Context) error
 	State() update.State
 }
 
-// daily looks every so often whether a check is due. The day is read from the
-// wall clock: a timer does not count the time a Windows computer sleeps, so a
-// laptop closed every night would otherwise go days between checks. A check
-// that fails, as it does while the network is down, is tried again at the next
-// look rather than a day later.
-func daily(ctx context.Context, u latest, enabled func() bool, ready func(version string), now func() time.Time, first, every time.Duration) {
+// checkDaily checks once a day, by daily.Run, while enabled says so. A check that
+// fails, as it does while the network is down, is tried again at the next
+// look.
+func checkDaily(ctx context.Context, u latest, enabled func() bool, ready func(version string), now func() time.Time, first, every time.Duration) {
 	told := ""
-	var last time.Time // when a check last worked
-	wait := first
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
+	daily.Run(ctx, now, first, every, func(ctx context.Context) bool {
+		if !enabled() || u.CheckLatest(ctx) != nil {
+			return false
 		}
-		wait = every
-		// A clock put back makes the check due.
-		if since := now().Round(0).Sub(last); !enabled() || !last.IsZero() && since >= 0 && since < checkDay {
-			continue
-		}
-		if u.CheckLatest(ctx) != nil {
-			continue
-		}
-		last = now().Round(0)
 		if s := u.State(); s.Available && s.Latest != told {
 			told = s.Latest
 			ready(s.Latest)
 		}
-	}
+		return true
+	})
 }

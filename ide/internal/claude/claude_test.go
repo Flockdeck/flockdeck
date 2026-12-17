@@ -816,6 +816,24 @@ func TestAStopWritesTheChangesStillWaiting(t *testing.T) {
 	}
 }
 
+// heldLog is a log the test reads while the manager writes to it.
+type heldLog struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *heldLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *heldLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 // A save the disk had no room for is written again once there is room, with
 // no other change to ask for it and no restart, and the run of failures is
 // said once.
@@ -823,8 +841,8 @@ func TestASaveTheDiskRefusedIsWrittenOnceThereIsRoom(t *testing.T) {
 	f := newFixture(t)
 	f.saveEvery, f.retryEvery = time.Hour, 20*time.Millisecond
 	// One log, as the host has: the manager's and the watch's lines go to it.
-	var logs bytes.Buffer
-	f.o.Log = log.New(&logs, "", 0)
+	logs := &heldLog{}
+	f.o.Log = log.New(logs, "", 0)
 	f.o.Disk = diskroom.New(f.o.StateDir, f.o.Log)
 	var mu sync.Mutex
 	var told []proto.HostNotice
@@ -857,8 +875,10 @@ func TestASaveTheDiskRefusedIsWrittenOnceThereIsRoom(t *testing.T) {
 	if got := m.List(); len(got) != 1 || !got[0].Pinned {
 		t.Errorf("once there was room: %+v", got)
 	}
-	if n := strings.Count(logs.String(), "\n"); n != 2 || !strings.Contains(logs.String(), "is full") {
-		t.Errorf("logged %d lines, want the full disk and room again:\n%s", n, logs.String())
+	// Room again is said after the save, on the retry's own goroutine.
+	waitFor(t, "room again logged", func() bool { return strings.Count(logs.String(), "\n") >= 2 })
+	if got := logs.String(); strings.Count(got, "\n") != 2 || !strings.Contains(got, "is full") {
+		t.Errorf("logged %d lines, want the full disk and room again:\n%s", strings.Count(got, "\n"), got)
 	}
 	waitFor(t, "room again told", func() bool { mu.Lock(); defer mu.Unlock(); return len(told) >= 2 })
 	mu.Lock()
@@ -1362,5 +1382,30 @@ func TestClaudeIsFoundWhereNpmAndHomebrewPutIt(t *testing.T) {
 	}
 	if got, err := findProgram(""); err != nil || !strings.EqualFold(got, want) {
 		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
+	}
+}
+
+// The settings of a session the host started and stopped before saving go
+// when it starts again; a saved session's stay.
+func TestSettingsLeftByASessionNeverSavedGo(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.written()
+	left := []string{f.settingsPath("left"), f.mcpPath("left")}
+	for _, p := range left {
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := New(f.o); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range left {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was kept", filepath.Base(p))
+		}
+	}
+	if _, err := os.Stat(f.settingsPath(s.ID)); err != nil {
+		t.Errorf("the saved session's settings: %v", err)
 	}
 }

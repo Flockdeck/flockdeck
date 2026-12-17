@@ -216,7 +216,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </div>
       </details>
       <ProviderStatusLine provider={provider.runsOnProvider} named />
-      {git && !canBranch(status) && <p class="muted hint">{noCommitText}</p>}
+      {git && !canBranch(status) && <p class="muted hint">{noCommitText("Review")}</p>}
       {canBranch(status) && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <RepoSelect choice={choice} />}
       {newBranch && <SetPicks choice={choice} set={set} />}

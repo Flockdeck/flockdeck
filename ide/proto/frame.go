@@ -47,9 +47,10 @@ import (
 //   - 21: RemoteState's DefaultRelay, the relay Settings can go back to.
 //   - 22: provider kind mlxasm, with its settings, and ProviderPreset's
 //     Unavailable.
+//   - 23: limits.clear, a limit with no reset time ended by the person.
 const (
 	Major = 1
-	Minor = 22
+	Minor = 23
 )
 
 // How a local client connects.

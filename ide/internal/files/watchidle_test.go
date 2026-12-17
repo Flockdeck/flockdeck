@@ -2,6 +2,8 @@ package files
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -50,5 +52,65 @@ func TestAWatcherWithNothingHeldSleepsUntilACheckoutIs(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("held again, the watcher never told of the change")
+	}
+}
+
+// The history sweep goes through Dirs, and woke every 15 s with none to go
+// through on a host started at sign-in. Watching says when there are: from
+// the first checkout watched, held or not, until its project is forgotten.
+func TestWatchingSaysWhileACheckoutIsListed(t *testing.T) {
+	w := NewWatcher(func(proto.FilesChanged) {})
+	listed := func() bool {
+		select {
+		case <-w.Watching():
+			return true
+		default:
+			return false
+		}
+	}
+	if listed() {
+		t.Fatal("watching with nothing watched")
+	}
+	held, release := context.WithCancel(context.Background())
+	w.Watch(proto.CheckoutParams{ProjectID: "p"}, t.TempDir(), held)
+	w.Watch(proto.CheckoutParams{ProjectID: "q"}, t.TempDir(), context.Background())
+	release()
+	if !listed() {
+		t.Fatal("not watching with two checkouts listed, one held")
+	}
+	w.Forget("p")
+	if !listed() {
+		t.Fatal("not watching with one checkout still listed")
+	}
+	w.Forget("q")
+	if listed() {
+		t.Fatal("watching once every project was forgotten")
+	}
+}
+
+// A checkout whose folder stays gone is dropped as Forget drops one, so the
+// last of them leaves nothing listed: Watching stayed closed, and the next
+// checkout watched closed it again, which panicked.
+func TestWatchingEndsWhenTheLastCheckoutsFolderIsGone(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	w := NewWatcher(func(proto.FilesChanged) {})
+	w.Watch(proto.CheckoutParams{ProjectID: "p", Checkout: tree}, tree, context.Background())
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	for range goneAfter {
+		w.Poll()
+	}
+	select {
+	case <-w.Watching():
+		t.Fatal("watching once the only checkout's folder was gone")
+	default:
+	}
+	w.Watch(proto.CheckoutParams{ProjectID: "q"}, t.TempDir(), context.Background())
+	select {
+	case <-w.Watching():
+	default:
+		t.Fatal("not watching once another checkout is")
 	}
 }

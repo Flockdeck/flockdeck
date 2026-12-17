@@ -19,6 +19,10 @@ import (
 type Client struct {
 	// OnFrame, when set, sees every frame as it is read.
 	OnFrame func(proto.Frame)
+	// Faults is set by a test that means a call to fail as a fault of the
+	// host's. Otherwise an internal error fails the test: the person reads
+	// it as "something went wrong", which is right only for a fault.
+	Faults bool
 
 	t       testing.TB
 	ctx     context.Context
@@ -109,6 +113,9 @@ func (c *Client) Call(method string, params, result any) *proto.Error {
 		var r proto.Response
 		if f.Type != proto.FrameControl || json.Unmarshal(f.Payload, &r) != nil || r.ID != c.id {
 			continue
+		}
+		if r.Error != nil && r.Error.Code == proto.CodeInternal && !c.Faults {
+			c.t.Errorf("%s: %+v reaches the person as %q; code what they can act on with api.Errorf, or set Faults if the test means a fault", method, r.Error, r.Error.Message)
 		}
 		if r.Error == nil && result != nil {
 			if err := json.Unmarshal(r.Result, result); err != nil {

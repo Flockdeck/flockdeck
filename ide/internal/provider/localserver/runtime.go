@@ -95,6 +95,9 @@ var ErrPinned = errors.New("the server is held by work under way")
 // ErrShuttingDown is any call after Close.
 var ErrShuttingDown = errors.New("Flockdeck is shutting down")
 
+// ErrGone is a Prepare or Pinned for a provider removed while it waited.
+var ErrGone = errors.New("the provider was removed")
+
 // Runtime runs one server per provider of one kind. It is safe for
 // concurrent use.
 type Runtime[S Spec[S]] struct {
@@ -124,9 +127,10 @@ func New[S Spec[S]](kind Kind[S], opts Options) *Runtime[S] {
 }
 
 // BaseURL is the address of a server on port, as claude is given it.
-func BaseURL(port int) string { return "http://" + hostPort(port) }
+func BaseURL(port int) string { return "http://" + HostPort(port) }
 
-func hostPort(port int) string { return "127.0.0.1:" + strconv.Itoa(port) }
+// HostPort is the loopback address of a server on port, as it listens.
+func HostPort(port int) string { return "127.0.0.1:" + strconv.Itoa(port) }
 
 // Bound is ctx, ended also by Close.
 func (r *Runtime[S]) Bound(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -162,6 +166,9 @@ type server[S Spec[S]] struct {
 	// stopped under its sessions, so that one that keeps stopping is not
 	// started over and over.
 	restarted time.Time
+	// gone says the provider was removed: the server stops, and is dropped
+	// from the runtime, as soon as nothing uses it. dropped says it was.
+	gone, dropped bool
 }
 
 // lock takes prep, or gives up when ctx ends first.
@@ -191,8 +198,11 @@ func (r *Runtime[S]) Prepare(ctx context.Context, spec S) (string, error) {
 	}
 	defer s.unlock()
 	s.mu.Lock()
-	pinned := s.pinned
+	pinned, dropped := s.pinned, s.dropped
 	s.mu.Unlock()
+	if dropped {
+		return "", ErrGone
+	}
 	if pinned {
 		return "", ErrPinned
 	}
@@ -260,8 +270,12 @@ func (r *Runtime[S]) Pinned(ctx context.Context, spec S, during Status, work fun
 		return err
 	}
 	s.mu.Lock()
-	pinned := s.pinned
+	pinned, dropped := s.pinned, s.dropped
 	s.mu.Unlock()
+	if dropped {
+		s.unlock()
+		return ErrGone
+	}
 	if pinned {
 		s.unlock()
 		return ErrPinned
@@ -344,6 +358,34 @@ func (r *Runtime[S]) Status(id string) Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.status
+}
+
+// Forget says the provider with id was removed. Its server stops, and the
+// runtime lets go of it, once its last session ends and any Pinned work is
+// done; at once when nothing uses it. A runtime that kept each removed
+// provider grew with every one added and removed.
+func (r *Runtime[S]) Forget(id string) {
+	r.mu.Lock()
+	s := r.servers[id]
+	r.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gone = true
+	if s.refs == 0 && !s.pinned {
+		s.scheduleIdleLocked()
+	}
+}
+
+// drop lets go of s, which was stopped for good.
+func (r *Runtime[S]) drop(s *server[S]) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.servers[s.id] == s {
+		delete(r.servers, s.id)
+	}
 }
 
 // Close stops every server now, whatever is using it. Prepare and Pinned
@@ -526,7 +568,7 @@ func (s *server[S]) taken(ctx context.Context, base string, port int) bool {
 	if s.probe(ctx, base) == nil {
 		return true
 	}
-	l, err := net.Listen("tcp", hostPort(port))
+	l, err := net.Listen("tcp", HostPort(port))
 	if err != nil {
 		return true
 	}
@@ -611,8 +653,10 @@ func (s *server[S]) idleIfUnused() {
 	}
 }
 
+// scheduleIdleLocked schedules the stop of a server no session uses: after
+// the idle timeout, or at once, stopped or not, for a removed provider.
 func (s *server[S]) scheduleIdleLocked() {
-	if s.proc == nil {
+	if s.proc == nil && !s.gone {
 		return
 	}
 	if s.idle != nil {
@@ -620,7 +664,11 @@ func (s *server[S]) scheduleIdleLocked() {
 	}
 	s.idleGen++
 	gen := s.idleGen
-	s.idle = s.rt.opts.AfterFunc(s.spec.Idle(), func() { s.idleStop(gen) })
+	wait := s.spec.Idle()
+	if s.gone {
+		wait = 0
+	}
+	s.idle = s.rt.opts.AfterFunc(wait, func() { s.idleStop(gen) })
 }
 
 // idleStop stops the server if nothing has used it since the stop was
@@ -635,9 +683,15 @@ func (s *server[S]) idleStop(gen int) {
 	if current {
 		s.idle = nil
 	}
+	// A Prepare waiting for prep finds the server dropped, and is refused.
+	drop := current && s.gone
+	s.dropped = s.dropped || drop
 	s.mu.Unlock()
 	if current {
 		s.stop()
+	}
+	if drop {
+		s.rt.drop(s)
 	}
 }
 

@@ -136,6 +136,11 @@ test("a team with many helpers folds a session's ended helpers into one row and 
   // One that ended with no answer stopped, or failed: it is not counted as finished.
   assert.equal(teamSummary([...nodes, node("h7", 1, { state: "exited", open: false })]), "7 helpers: 1 waiting, 2 working, 3 finished, 1 stopped");
   assert.equal(teamSummary([node("lead", 0)]), "");
+  // Every state is counted: one that may be stuck is not said to be working, one out of usage waits on the person, and one whose turn ended with no answer is idle.
+  assert.equal(
+    teamSummary([node("lead", 0), node("a", 1, { stuck: true }), node("b", 1, { state: "limited" }), node("c", 1, { state: "idle" }), node("d", 1, { state: "idle", finished: true })]),
+    "4 helpers: 1 waiting, 1 may be stuck, 1 idle, 1 finished",
+  );
 });
 
 test("notices moments apart join into one that names them, and a system notification shows once", () => {

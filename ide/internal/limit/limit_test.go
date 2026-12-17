@@ -107,7 +107,7 @@ func TestAWatchWindowReadsTheLimit(t *testing.T) {
 	tr, _ := newTracker()
 	tr.Hit(proto.LimitBilling)
 	srv := api.New(api.Options{})
-	Register(srv, tr)
+	Register(srv, tr, nil)
 	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var got proto.Limits
 	if e := watch.Call("limits.get", proto.Empty{}, &got); e != nil || !got.Limited {
@@ -156,5 +156,52 @@ func TestALimitEndsSoonAfterWakingPastItsReset(t *testing.T) {
 	}
 	if len(c.calls) != 2 || c.calls[1].Limited {
 		t.Errorf("told %+v", c.calls)
+	}
+}
+
+// Credit that ran out has no reset time, and with every session moved off
+// Anthropic no turn ends well to clear it: an Owner ends it, and every
+// window hears so, as do the sessions that ran into it. A Watch window may
+// not.
+func TestAnOwnerEndsALimitWithNoResetTime(t *testing.T) {
+	tr, c := newTracker()
+	tr.Hit(proto.LimitBilling)
+	srv := api.New(api.Options{})
+	sessions := 0
+	Register(srv, tr, func() { sessions++ })
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var got proto.Limits
+	if e := watch.Call("limits.clear", proto.Empty{}, &got); e == nil {
+		t.Fatalf("a Watch window ended the limit: %+v", got)
+	}
+	if !tr.State().Limited {
+		t.Fatal("the limit ended on a Watch window's call")
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("limits.clear", proto.Empty{}, &got); e != nil || got.Limited {
+		t.Fatalf("limits.clear from an Owner: %+v %v", got, e)
+	}
+	if last := c.calls[len(c.calls)-1]; last.Limited {
+		t.Errorf("windows were last told %+v", last)
+	}
+	if sessions != 1 {
+		t.Errorf("the sessions were told of %d clears, want the Owner's one", sessions)
+	}
+}
+
+// A panic as a limit ends, such as in what hears of it, is recovered: the
+// timer runs reset in a goroutine of its own.
+func TestAPanicAsALimitEndsIsRecovered(t *testing.T) {
+	tr, c := newTracker()
+	tr.o.Changed = func(l proto.Limits) {
+		if !l.Limited {
+			panic("changed")
+		}
+	}
+	tr.Windows([]proto.UsageWindow{{Percent: 100, ResetsAt: c.now.Add(30 * time.Second).Unix()}})
+	c.now = c.now.Add(time.Minute)
+	c.f()
+	if tr.State().Limited {
+		t.Error("the limit did not end")
 	}
 }

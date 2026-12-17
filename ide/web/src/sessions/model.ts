@@ -102,6 +102,9 @@ export const permissionModes = [
   { value: "dontAsk", label: "Don't ask (dontAsk)" },
 ];
 
+/** A permission mode by the name New session gives it; "" is the person's own setting, and a mode it does not offer keeps Claude Code's name. */
+export const modeName = (mode: string | undefined): string => (mode ? (permissionModes.find((m) => m.value === mode)?.label ?? mode) : "your setting");
+
 // As Claude Code describes its modes: default prompts for what its settings
 // do not allow, acceptEdits takes file edits without asking, plan runs no
 // tool that changes anything, auto has a model approve or deny what would
@@ -129,7 +132,8 @@ export const modeHint = (mode: string): string | undefined => modeHints[mode];
  * Why a session in a repository with nothing committed yet has no worktree:
  * one starts from a commit, and from none it would hold none of the files.
  */
-export const noCommitText = "Nothing is committed yet, so the session works in the project folder: a new worktree starts from a commit and would have none of the files. Commit them first to give sessions worktrees of their own.";
+export const noCommitText = (where: string) =>
+  `Nothing is committed yet, so the session works in the project folder: a new worktree starts from a commit and would have none of the files. Commit them first, in ${where}, to give sessions worktrees of their own.`;
 
 /** Whether a new session can have a worktree of its own: the repository has a commit to start it from. */
 export const canBranch = (status: unknown): boolean => typeof status === "object" && status !== null && !!(status as { head?: string }).head;

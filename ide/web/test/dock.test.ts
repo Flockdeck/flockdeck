@@ -127,6 +127,15 @@ test("the controller moves panes in and out of the editor as tabs, and keeps the
   assert.deepEqual(panesOf(app.state).place, homes);
   assert.deepEqual(panesOf(app.state).shown, ["files"]);
   assert.equal(find(app.state.layout, tabId({ kind: "pane", pane: "files" })), undefined, "Reset layout closes the tabs of moved panes");
+
+  // A layout made with care comes back with Undo, a pane moved into the editor as its tab again.
+  const toast = app.state.toast!;
+  assert.equal(toast.text, "The panes are back where they started");
+  toast.action!.run();
+  assert.equal(panesOf(app.state).place.files.at, "editor");
+  assert.ok(isShown(panesOf(app.state), "settings"));
+  assert.ok(find(app.state.layout, tabId({ kind: "pane", pane: "files" })), "Files is a tab of the editor again");
+  assert.deepEqual(JSON.parse(storage.getItem("flockdeck.panes")!).place.files, { at: "editor" }, "and kept on this device");
 });
 
 test("before panes could move, the sizes and an open terminal were kept; they carry over", () => {

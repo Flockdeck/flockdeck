@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // The watcher polls the folders a client has looked at. A native watch holds a
@@ -59,8 +60,9 @@ type watched struct {
 	folders map[string]map[string]stamp
 	// missing counts the polls in a row that found dir gone.
 	missing int
-	// holders counts the clients watching; with none it is not polled.
-	holders int
+	// holders are the clients watching, by the context that ends with each,
+	// with what stops waiting for that end. With none it is not polled.
+	holders map[context.Context]func() bool
 	// checked is when its folders were last asked about the state directory.
 	checked time.Time
 }
@@ -84,6 +86,9 @@ type Watcher struct {
 	// held wakes Run when a client holds a checkout. With none held there is
 	// nothing to poll, and Run sleeps until then rather than every second.
 	held chan struct{}
+	// watching is closed while trees has a checkout, held or not (see
+	// Watching).
+	watching chan struct{}
 
 	// now and after are Run's clock; a test gives it its own.
 	now   func() time.Time
@@ -92,7 +97,7 @@ type Watcher struct {
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, held: make(chan struct{}, 1), now: time.Now, after: time.After}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, held: make(chan struct{}, 1), watching: make(chan struct{}), now: time.Now, after: time.After}
 }
 
 // Watch starts watching a checkout's top folder for a client, until held
@@ -102,20 +107,28 @@ func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context
 	w.mu.Lock()
 	t := w.trees[c]
 	if t == nil {
-		t = &watched{params: c, dir: dir, folders: map[string]map[string]stamp{}, checked: time.Now()}
+		t = &watched{params: c, dir: dir, folders: map[string]map[string]stamp{}, holders: map[context.Context]func() bool{}, checked: time.Now()}
+		if len(w.trees) == 0 {
+			close(w.watching)
+		}
 		w.trees[c] = t
 	}
-	t.holders++
+	// A window asks again each time it shows the checkout, and holds it once
+	// until it goes: counted each time, a window open for days held more each
+	// day, and waited on its end once for each.
+	if _, had := t.holders[held]; !had {
+		t.holders[held] = context.AfterFunc(held, func() {
+			defer guard.Recover("letting a window's hold on a checkout go")
+			w.mu.Lock()
+			delete(t.holders, held)
+			w.mu.Unlock()
+		})
+	}
 	w.mu.Unlock()
 	select {
 	case w.held <- struct{}{}:
 	default:
 	}
-	context.AfterFunc(held, func() {
-		w.mu.Lock()
-		t.holders--
-		w.mu.Unlock()
-	})
 	w.Seen(c, "")
 }
 
@@ -169,7 +182,30 @@ func (w *Watcher) Forget(projectID string) {
 	defer w.mu.Unlock()
 	for c := range w.trees {
 		if c.ProjectID == projectID {
-			delete(w.trees, c)
+			w.drop(c)
+		}
+	}
+}
+
+// Watching is closed while Dirs lists a checkout, so that what goes through
+// them can wait on it, and wake for nothing, while there is none.
+func (w *Watcher) Watching() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.watching
+}
+
+// drop stops watching checkout c, and waiting for the end of the clients that
+// held it; with the last one gone, Watching opens again. w.mu is held.
+func (w *Watcher) drop(c proto.CheckoutParams) {
+	if t := w.trees[c]; t != nil {
+		for _, stop := range t.holders {
+			stop()
+		}
+		clear(t.holders)
+		delete(w.trees, c)
+		if len(w.trees) == 0 {
+			w.watching = make(chan struct{})
 		}
 	}
 }
@@ -304,7 +340,7 @@ func (w *Watcher) looks() []*look {
 	defer w.mu.Unlock()
 	var out []*look
 	for key, t := range w.trees {
-		if t.holders == 0 {
+		if len(t.holders) == 0 {
 			continue
 		}
 		l := &look{key: key, t: t, dir: t.dir, recheck: time.Since(t.checked) >= w.recheck, back: t.missing > 0, before: maps.Clone(t.folders)}
@@ -357,7 +393,7 @@ func (w *Watcher) apply(l *look) (proto.FilesChanged, bool) {
 	// is watched from its top folder again, which says it changed.
 	if l.gone {
 		if t.missing++; t.missing >= goneAfter {
-			delete(w.trees, l.key)
+			w.drop(l.key)
 		}
 	}
 	var changed []string
@@ -424,7 +460,7 @@ func (w *Watcher) anyHeld() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, t := range w.trees {
-		if t.holders > 0 {
+		if len(t.holders) > 0 {
 			return true
 		}
 	}

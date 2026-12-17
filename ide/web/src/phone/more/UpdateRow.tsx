@@ -2,12 +2,12 @@
 // version. The confirmation says what the desk's says.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";
-import { StateDot } from "../../app/bits.tsx";
+import { RowDot } from "./RowDot.tsx";
 import { useApp } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { Button, Dialog } from "../../controls/index.ts";
 import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
-import { versionName } from "../../app/text.ts";
+import { sentence, versionName } from "../../app/text.ts";
 
 const phases: Record<string, string> = {
   checking: "Checking...",
@@ -38,10 +38,10 @@ export function UpdateRow() {
   return (
     <>
       <button type="button" class="phone-row" disabled={busy || app.readOnly} onClick={() => setAsking(true)}>
-        <StateDot state="finished" />
+        <RowDot state="finished" />
         <span class="phone-row-text">
           <b>Update and restart</b>
-          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : `${versionName(version)} available`}</span>
+          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : status.error ? `Not updated: ${sentence(status.error)} Nothing was changed. Try again.` : `${versionName(version)} available`}</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

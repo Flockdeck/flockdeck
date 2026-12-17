@@ -34,7 +34,8 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   const missing = claudeBlocker({ installed: false }, "box")!;
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
-  assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
+  // Read on a phone, it says the install goes on the machine.
+  assert.match(missing.text, /Install it on box from https:\/\/code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
   // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
   // The host looks where the installers put it at each check: no restart.
   assert.match(missing.text, /then choose Check again\.$/);
@@ -253,7 +254,7 @@ test("Permission mode starts on your setting, said in one line, with every other
   assert.equal(select()!.value, "", "your setting stays chosen");
 });
 
-test("in a repository with nothing committed, a new session works in the project folder and says why, on the desk and the phone", { timeout: 30000 }, async (t) => {
+test("in a repository with nothing committed, a new session works in the project folder and says why and where to commit, on the desk and the phone", { timeout: 30000 }, async (t) => {
   const { Start } = await import("../src/phone/start/Start.tsx");
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
@@ -263,14 +264,15 @@ test("in a repository with nothing committed, a new session works in the project
   await until(() => typeof app.state.status === "object");
   const deskView = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
   t.after(() => deskView.unmount());
-  await until(() => deskView.root.textContent!.includes(noCommitText));
+  // Each says where its own layout commits.
+  await until(() => deskView.root.textContent!.includes(noCommitText("Changes")));
   assert.ok(![...deskView.root.querySelectorAll("button, label")].some((b) => b.textContent === "New worktree"), "no worktree to choose");
   await settled(() => deskView.root.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
   await until(() => host.calls.some((c) => c.method === "sessions.start"));
   assert.equal(host.calls.find((c) => c.method === "sessions.start")!.params.newBranch, undefined, "no branch made from no commit");
   const phone = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: () => {} })));
   t.after(() => phone.unmount());
-  await until(() => phone.root.textContent!.includes(noCommitText));
+  await until(() => phone.root.textContent!.includes(noCommitText("Review")));
   assert.ok(!phone.root.textContent!.includes("New worktree"));
   // With a commit, both offer one.
   host.head = "1111111";

@@ -5,7 +5,8 @@ import { Button } from "../../controls/index.ts";
 import { matchText, type Held } from "../../term/held.ts";
 import { useApp } from "../../app/ctx.ts";
 
-export function Find(p: { t: Pick<Held, "find" | "onMatches"> }) {
+/** onClose: Escape in the field, which closes Find as pressing Find again does. */
+export function Find(p: { t: Pick<Held, "find" | "onMatches">; onClose: () => void }) {
   const app = useApp();
   const [query, setQuery] = useState("");
   const [count, setCount] = useState<[number, number]>();
@@ -32,6 +33,7 @@ export function Find(p: { t: Pick<Held, "find" | "onMatches"> }) {
           p.t.find(e.currentTarget.value, true);
         }}
         onKeyDown={(e) => {
+          if (e.key === "Escape") return (e.preventDefault(), p.onClose());
           if (e.key !== "Enter") return;
           e.preventDefault();
           find(!e.shiftKey);

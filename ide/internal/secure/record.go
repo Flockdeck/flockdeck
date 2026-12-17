@@ -53,9 +53,8 @@ func readRecord(r io.Reader, limit int) ([]byte, error) {
 	// The buffer grows with what arrives, from readAhead: a peer that
 	// claims a large record and sends little of it gets little memory.
 	want := int64(paddedSize(int(n)) - 4)
-	var buf bytes.Buffer
-	buf.Grow(int(min(want, readAhead)))
-	if got, err := io.CopyN(&buf, r, want); got < want {
+	buf := bytes.NewBuffer(make([]byte, 0, min(want, readAhead)))
+	if got, err := io.CopyN(buf, r, want); got < want {
 		if err == nil || err == io.EOF {
 			err = io.ErrUnexpectedEOF
 		}

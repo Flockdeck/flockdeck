@@ -11,11 +11,13 @@ import { FakeHost } from "../src/net/fake.ts";
 import { SessionTab } from "../src/sessions/SessionTab.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { SettingsTab } from "../src/settings/Settings.tsx";
 import { dot, filterOf, stateLine } from "../src/sessions/model.ts";
 import { continueChoices } from "../src/limits/model.ts";
 import { limitTitle, resetText } from "../src/limits/text.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
+import { said } from "../src/app/spoken.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, isOff, mount, settled, until } from "./dom.ts";
 
@@ -120,14 +122,14 @@ test("once the limit resets, the sessions that moved off Anthropic are offered t
   t.after(() => view.unmount());
   await until(() => host.calls.some((c) => c.method === "limits.get"));
   await settled();
-  assert.ok(!view.root.textContent!.includes("has reset"), "not while it is still limited");
+  assert.ok(!view.root.textContent!.includes("used again"), "not while it is still limited");
 
   await settled(() => host.setLimits({ limited: false }));
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[0]!.provider === "anthropic");
   assert.equal(host.sessions[0]!.movedFrom, undefined);
-  await until(() => !view.root.textContent!.includes("has reset"));
+  await until(() => !view.root.textContent!.includes("used again"));
 });
 
 test("New session warns before starting on Anthropic while it has run out, and not on another provider", async (t) => {
@@ -150,12 +152,12 @@ test("New session warns before starting on Anthropic while it has run out, and n
   assert.ok(!view.root.textContent!.includes("would stop at its first prompt"));
 });
 
-test("a session that runs out is told on the desktop with its reset time, and several together in one notice", { timeout: 20000 }, async (t) => {
+test("a session that runs out is told on the desktop with its reset time and the provider to continue on, and several together in one notice", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const a = host.addSession(p.id, "Fix the form", { state: "working" });
   const b = host.addSession(p.id, "Write the docs", { state: "working" });
-  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  host.providers = [{ id: "svc", name: "OpenRouter", kind: "custom", baseUrl: "https://openrouter.ai/api", model: "qwen3-coder" }];
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.providers?.providers.length ?? 0) === 2);
@@ -167,7 +169,7 @@ test("a session that runs out is told on the desktop with its reset time, and se
   resets.setHours(23, 59, 0, 0);
   host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit", resetsAt: Math.floor(resets.getTime() / 1000) } });
   await until(() => app.state.toast !== undefined);
-  assert.equal(app.state.toast!.text, `Fix the form is out of Claude usage until ${clock(resets)}: continue it locally or wait`);
+  assert.equal(app.state.toast!.text, `Fix the form is out of Claude usage until ${clock(resets)}: continue it on OpenRouter or wait`, "it names the provider its notice offers, which need not be local");
   assert.equal(app.state.toast!.review, undefined);
   assert.equal(shown, 1);
   host.setSession(b.id, { state: "limited", limit: { reason: "rate_limit" } });
@@ -182,14 +184,14 @@ test("a session in a turn is not moved back under it, and is offered once the tu
   host.limits = { limited: false };
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   assert.ok(view.root.textContent!.includes("Add the tests is offered once its turn ends."));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[0]!.provider === "anthropic");
   assert.ok(host.sessions[1]!.provider === "loc", "the session at work was moved");
 
   await settled(() => host.setSession(working.id, { state: "idle" }));
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[1]!.provider === "anthropic");
 });
@@ -201,7 +203,7 @@ test("moving back tries every session, and a refusal names the session it was fo
   host.limits = { limited: false };
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   host.failing.add("sessions.moveTo");
   await settled(() => button(view.root, "Move 2 sessions back").click());
   await until(() => view.root.textContent!.includes("Add the tests was not moved back"));
@@ -266,4 +268,145 @@ test("with no provider but Anthropic, the notice of a session that ran out says 
   host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit" } });
   await until(() => app.state.toast !== undefined);
   assert.equal(app.state.toast!.text, "Fix the form is out of Claude usage: add another provider to continue it meanwhile, or wait");
+});
+
+/** Clicks b with the focus on it, as a person does. */
+const press = (b: HTMLElement) => settled(() => (b.focus(), b.click()));
+/** Whether the focus is on a control still on the page and outside every notice. */
+const focusLeftNotice = () => {
+  const at = document.activeElement;
+  return at instanceof HTMLElement && at !== document.body && at.isConnected && !at.closest(".banner");
+};
+
+test("Wait and its way back each put the focus on the first control of what replaces them", async (t) => {
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await press(button(view.root, "Wait"));
+  assert.ok(document.activeElement === button(view.root, "Continue elsewhere instead"));
+  await press(button(view.root, "Continue elsewhere instead"));
+  assert.ok(document.activeElement === button(view.root, "Continue on Local"));
+});
+
+test("once a session moves, its notice goes with the focus left near it, and a screen reader is told where it went", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await press(button(view.root, "Continue on Local"));
+  await until(() => host.sessions[0]!.provider === "loc" && !view.root.querySelector(".banner"));
+  await until(focusLeftNotice);
+  await until(() => said.get().text === "Fix the form continues on Local");
+});
+
+test("moving back, or Not now, leaves the focus near the notice that goes, and moving back is told", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: false };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+  await press(button(view.root, "Not now"));
+  assert.ok(!view.root.textContent!.includes("used again"));
+  await until(focusLeftNotice);
+  view.unmount();
+
+  const again = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => again.unmount());
+  await until(() => again.root.textContent!.includes("Claude can be used again"));
+  await press(button(again.root, "Move 1 session back"));
+  await until(() => host.sessions[0]!.provider === "anthropic" && !again.root.textContent!.includes("used again"));
+  await until(focusLeftNotice);
+  await until(() => said.get().text === "Fix the form is back on Anthropic");
+});
+
+test("Wait on a session out of credit says to add credit, not to wait for a reset", async (t) => {
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "billing" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's credit has run out"));
+  await settled(() => button(view.root, "Wait").click());
+  assert.ok(view.root.textContent!.includes("Waiting for Claude's credit. Once you've added credit, send the session a message to carry on."));
+  assert.ok(!view.root.textContent!.includes("reset"));
+});
+
+test("credit that ran out ends when the person says it is added, and the sessions moved off are then offered the way back", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's credit has run out"));
+  assert.ok(view.root.textContent!.includes("Fix the form is on another provider meanwhile. Once you've added credit, move it back to Anthropic from here."));
+  await press(button(view.root, "I've added credit"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+  assert.ok(host.calls.some((c) => c.method === "limits.clear"));
+  await until(() => document.activeElement === button(view.root, "Move 1 session back"));
+  await press(button(view.root, "Move 1 session back"));
+  await until(() => host.sessions[0]!.provider === "anthropic");
+});
+
+test("Not now on credit that ran out still offers the way back once Claude can be used again", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("I've added credit"));
+  await press(button(view.root, "Not now"));
+  assert.ok(!view.root.textContent!.includes("I've added credit"));
+  await settled(() => host.setLimits({ limited: false }));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+});
+
+test("a limit with a reset time, or on a host before minor 23, is not offered to end by hand", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  // The notice has loaded: what follows takes it away, not keeps it from loading.
+  await until(() => view.root.textContent!.includes("I've added credit"));
+  await settled(() => host.setLimits({ limited: true, reason: "rate_limit", resetsAt: Math.floor(Date.now() / 1000) + 3600 }));
+  await until(() => !view.root.textContent!.includes("Claude's"));
+  await settled();
+  assert.ok(!view.root.textContent!.includes("Claude's usage limit is reached"), "it ends at its reset time");
+  view.unmount();
+
+  const old = new FakeHost();
+  old.minor = 22;
+  const p = old.addProject("orchard", "/o");
+  old.addSession(p.id, "Fix the form", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "idle" });
+  old.providers = [local];
+  old.limits = { limited: true, reason: "billing" };
+  const client = createClient(old.connect);
+  const oldApp = deskController(client, memoryStorage());
+  t.after(() => (oldApp.dispose(), client.close()));
+  await until(() => oldApp.state.sessions !== undefined);
+  oldApp.store.set({ projectId: p.id });
+  const oldView = await mount(h(App.Provider, { value: oldApp }, h(SessionsTool, {})));
+  t.after(() => oldView.unmount());
+  await until(() => old.calls.some((c) => c.method === "limits.get"));
+  await settled();
+  assert.ok(!oldView.root.textContent!.includes("I've added credit"), "an older host has no limits.clear");
+  // Once it can be used again, the same window offers the way back.
+  await settled(() => old.setLimits({ limited: false }));
+  await until(() => oldView.root.textContent!.includes("Claude can be used again"));
+});
+
+test("Add a provider in a limit's notice opens Settings with the focus on the field a provider is added from", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "billing" } });
+  host.providers = [];
+  await app.readProviders();
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Add a provider in Settings"));
+  await press(button(view.root, "Add a provider"));
+  assert.equal(app.state.settingsPage, "providers");
+  const settings = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => settings.unmount());
+  await until(() => {
+    const label = [...settings.root.querySelectorAll("label")].find((l) => l.textContent === "Add");
+    return !!label && document.activeElement === settings.root.querySelector(`[id="${label.getAttribute("for")}"]`);
+  });
+  settings.unmount();
+  // Settings opened again by other ways goes to no setting.
+  assert.equal(app.state.settingsSeek, undefined);
 });

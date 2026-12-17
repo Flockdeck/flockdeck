@@ -83,7 +83,7 @@ test("on the phone the team lists helpers under their parent, and a helper's bra
   assert.ok(parseInt(fix.style.paddingLeft) > parseInt(lead.style.paddingLeft), "the helper sits under its parent");
   await settled(() => fix.click());
   await settled(() => button(view.root, "Branch and merge").click());
-  await until(() => text().includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(text()));
   assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Ask for changes..."));
 });
 
@@ -93,7 +93,7 @@ test("a push tap with nothing waiting opens the helper that just finished on its
   const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: true })));
   t.after(() => view.unmount());
   await until(() => view.root.querySelector("h1")?.textContent === "fix-flag on its branch");
-  await until(() => (view.root.textContent ?? "").includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent ?? ""));
 });
 
 test("on the phone a helper in a worktree set opens each repository's branch and merge on its own", { timeout: 20000 }, async (t) => {
@@ -114,8 +114,10 @@ test("on the phone a helper in a worktree set opens each repository's branch and
   await settled(() => [...view.root.querySelectorAll<HTMLElement>(".phone-row")].find((r) => r.textContent!.includes("login"))!.click());
   const labels = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
   assert.ok(!labels.includes("Branch and merge"), "the set's folder is no branch");
+  // Each says whose it is, as the single branch's button does, among other helpers' results.
+  assert.equal(button(view.root, "Branch and merge web").getAttribute("aria-label"), "Branch and merge web of login");
   await settled(() => button(view.root, "Branch and merge web").click());
-  await until(() => text().includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(text()));
   assert.ok(host.calls.some((c) => (c.params as { checkout?: string })?.checkout === "/o-login/web"), "the merge card is web's worktree's");
 });
 

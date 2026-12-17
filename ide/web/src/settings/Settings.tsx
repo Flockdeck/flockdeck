@@ -4,6 +4,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
 import { Announce, Banner } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
+import { raiseText } from "../devices/trouble.ts";
 import "./settings.css";
 
 /** The pages that have what query names, in their name or a setting's or its aliases, with the settings it names. */
@@ -33,7 +34,11 @@ export function KeptBy({ keptBy, allProjects, someOnDevice }: { keptBy: "host" |
   return (
     <>
       {line && <p class="muted settings-kept">{line}</p>}
-      {app.watchOnly && <Banner tone="info" title={readOnlyText(app.machine)} />}
+      {app.watchOnly && (
+        <Banner tone="info" title={readOnlyText(app.machine)}>
+          <span>{raiseText(app.machine)}</span>
+        </Banner>
+      )}
     </>
   );
 }
@@ -107,7 +112,7 @@ export const readOnlyText = (machine: string) => `You can see these settings for
 
 export function SettingsTab() {
   const app = useApp();
-  const { settingsPage } = useAppPick("settingsPage");
+  const { settingsPage, settingsSeek } = useAppPick("settingsPage", "settingsSeek");
   const [query, setQuery] = useState("");
   const current = pages.find((p) => p.id === settingsPage) ?? pages[0]!;
   const Page = current.page;
@@ -116,6 +121,12 @@ export function SettingsTab() {
   const [seek, setSeek] = useState<{ name: string; n: number }>();
   const body = useRef<HTMLDivElement>(null);
   useSeek(body, seek);
+  // A setting another view sent Settings to, as a limit notice sends Add a provider.
+  useEffect(() => {
+    if (!settingsSeek) return;
+    app.store.set({ settingsSeek: undefined });
+    setSeek((s) => ({ name: settingsSeek.name, n: (s?.n ?? 0) + 1 }));
+  }, [settingsSeek?.n]);
   const go = (id: string, setting?: string) => {
     app.store.set({ settingsPage: id });
     if (setting) setSeek((s) => ({ name: setting, n: (s?.n ?? 0) + 1 }));

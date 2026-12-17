@@ -205,3 +205,28 @@ func TestARefusalOfGosOwnIsSaidPlainly(t *testing.T) {
 		t.Errorf("refusal = %q, want %q", got, want)
 	}
 }
+
+// A provider removed during its download ends the download, which is not
+// gone on with by the next host, and its server stops without waiting out
+// the idle timeout.
+func TestARemovedProviderEndsItsDownloadAndServer(t *testing.T) {
+	r := newRig(t, func(c *fakeConfig) { c.Models = nil; c.PullHold = true })
+	a := newAdapter(r)
+	if err := a.Download(a.p); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); a.Status(a.p).State != proto.ProviderDownloading; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the download did not start")
+		}
+	}
+	a.Forget(a.p)
+	a.downloaded(t)
+	if left, _ := filepath.Glob(filepath.Join(r.notes, "*")); len(left) != 0 {
+		t.Errorf("notes left for the next host: %v", left)
+	}
+	r.timers.last(t).f()
+	if r.answering() {
+		t.Error("the removed provider's server still answers")
+	}
+}

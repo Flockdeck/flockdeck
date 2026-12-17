@@ -7,9 +7,10 @@ import { Banner, Button, Dialog, Switch } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { Row } from "./Row.tsx";
-import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
+import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine, waitingText } from "./model.ts";
 import { versionName } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
+import { useUnsaved } from "../files/held.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -18,6 +19,7 @@ export function Updates() {
   const { settings, conn } = useAppPick("settings", "conn");
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = useSelect(app.store, (st) => busyCounts(st.sessions ?? []));
+  const unsaved = useUnsaved().length;
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
@@ -85,13 +87,19 @@ export function Updates() {
   return (
     <>
         {status.phase === "waiting" && (
-          <Banner tone="warning" title="Will restart when idle">
-            <Button small onClick={() => call(() => app.transport.call("host.restart", { cancel: true }))}>
-              Cancel
-            </Button>
+          <Banner
+            tone="warning"
+            title="Will restart when idle"
+            actions={
+              <Button small onClick={() => call(() => app.transport.call("host.restart", { cancel: true }))}>
+                Cancel
+              </Button>
+            }
+          >
+            <span>{waitingText(status.staged)}</span>
           </Banner>
         )}
-        {status.phase === "installing" && <Banner tone="info" title={`Downloading and verifying ${chosen}...`} />}
+        {status.phase === "installing" && <Banner tone="info" title={`Downloading and verifying ${versionName(chosen)}...`} />}
         {status.phase === "restarting" && <Banner tone="info" title="Restarting..." />}
         {status.error && (
           <Banner tone="error" title="Update failed">
@@ -196,7 +204,7 @@ export function Updates() {
               </>
             }
           >
-            <p>{quitText(live)}</p>
+            <p>{quitText(live, unsaved)}</p>
           </Dialog>
         )}
     </>

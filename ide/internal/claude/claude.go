@@ -57,13 +57,7 @@ func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
 // hostTerm is a host terminal whose output a session reads.
 type hostTerm struct{ *term.Term }
 
-func (h hostTerm) Output(budget term.Budget) (OutputReader, int, error) {
-	r, replay, err := h.AttachBudget(budget, false)
-	if err != nil {
-		return nil, 0, err
-	}
-	return r, replay, nil
-}
+func (h hostTerm) Output(budget term.Budget) OutputReader { return h.Follow(budget) }
 
 // Hosted is the host's terminal manager as Terminals.
 func Hosted(m *term.Manager) Terminals { return hostTerminals{m} }
@@ -196,6 +190,9 @@ type session struct {
 	// keyed says the launch signs in with an API key, a token for a gateway,
 	// a cloud provider or an apiKeyHelper rather than a subscription.
 	keyed bool
+	// cleared says the person cleared the limit it ran into, so the next host
+	// does not tell the limits of it again.
+	cleared bool
 	// ranOut says Anthropic was known to have run out as the event being
 	// applied came.
 	ranOut bool
@@ -224,6 +221,8 @@ type saved struct {
 	// Keyed says its last launch signed in with an API key, so a limit it
 	// ran into was not the subscription's.
 	Keyed bool `json:"keyed,omitempty"`
+	// Cleared says the person cleared the limit it ran into.
+	Cleared bool `json:"cleared,omitempty"`
 	// InTurn says the session was working, or asking the user, as it was
 	// saved: a host that stopped then cut its turn short.
 	InTurn bool `json:"inTurn,omitempty"`
@@ -241,6 +240,9 @@ type Manager struct {
 	stats    sampler
 	// processes reads the process trees of quiet sessions, for checkStuck.
 	processes ProcessSampler
+	// working has a mark when a session is told of as working, to wake
+	// WatchStuck, which sleeps while none is.
+	working chan struct{}
 	// stuckChecked is when checkStuck last ran, to tell a computer that
 	// slept between two checks.
 	stuckChecked time.Time
@@ -293,14 +295,11 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}, working: make(chan struct{}, 1)}
 	var list []saved
-	found, _, err := statefile.Recover(m.savedPath(), &list)
+	_, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
 		return nil, err
-	}
-	if !found {
-		return m, nil
 	}
 	for _, x := range list {
 		s := x.Session
@@ -317,8 +316,9 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed, cleared: x.Cleared})
 	}
+	m.dropLeftSettings()
 	m.restoreLimit()
 	return m, nil
 }
@@ -331,12 +331,27 @@ func (m *Manager) restoreLimit() {
 	}
 	var last *proto.SessionLimit
 	for _, s := range m.sessions {
-		if s.Limit != nil && !s.keyed && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
+		if s.Limit != nil && !s.keyed && !s.cleared && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
 			last = s.Limit
 		}
 	}
 	if last != nil {
 		m.o.Limits.Restore(last.Reason, last.ResetsAt)
+	}
+}
+
+// LimitCleared says the person cleared the subscription's limit. The sessions
+// that ran into it stay as they are, but the next host does not bring the
+// limit back from them: credit that ran out has no reset time, so it came
+// back with every restart until a turn on Anthropic ended well.
+func (m *Manager) LimitCleared() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.Limit != nil && !s.cleared {
+			s.cleared = true
+			m.save()
+		}
 	}
 }
 
@@ -410,7 +425,7 @@ func (m *Manager) snapshot() []saved {
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
 		inTurn := s.cut || s.term != nil && (s.State == proto.StateWorking || s.State == proto.StateWaiting)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed, InTurn: live && inTurn})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed, Cleared: s.cleared, InTurn: live && inTurn})
 	}
 	return list
 }
@@ -461,6 +476,12 @@ func (m *Manager) changed(s *session) {
 		x.FilesTouched, s.filesSent = slices.Clone(s.FilesTouched), len(s.FilesTouched)
 	}
 	m.o.Broadcast("session.changed", x)
+	if s.State == proto.StateWorking {
+		select {
+		case m.working <- struct{}{}:
+		default:
+		}
+	}
 	m.typeQueued(s)
 }
 

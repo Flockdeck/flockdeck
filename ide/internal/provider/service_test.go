@@ -7,9 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
@@ -46,7 +49,7 @@ func openWith(t *testing.T, o provider.Options) *provider.Service {
 
 // fakeOllama is a runtime that runs servers: it is ready once something has
 // been downloaded, and says it is not otherwise.
-type fakeOllama struct{ downloaded []string }
+type fakeOllama struct{ downloaded, forgot []string }
 
 func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider, _ string) (string, error) {
 	if len(f.downloaded) == 0 {
@@ -56,6 +59,8 @@ func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider, _ string) (
 }
 
 func (f *fakeOllama) Release(provider.Provider) {}
+
+func (f *fakeOllama) Forget(p provider.Provider) { f.forgot = append(f.forgot, p.ID) }
 
 func (f *fakeOllama) Status(p provider.Provider) proto.ProviderStatus {
 	if len(f.downloaded) == 0 {
@@ -71,7 +76,8 @@ func (f *fakeOllama) Download(p provider.Provider) error {
 
 func (f *fakeOllama) CancelDownload(p provider.Provider) error {
 	if len(f.downloaded) == 0 {
-		return errors.New(p.Model + " is not being downloaded")
+		// As the Ollama runtime says it.
+		return api.Errorf(proto.CodeConflict, "%s is not being downloaded", p.Model)
 	}
 	f.downloaded = f.downloaded[:len(f.downloaded)-1]
 	return nil
@@ -319,5 +325,100 @@ func TestModelsAreReadThroughTheHost(t *testing.T) {
 	models, err := s.Models(context.Background(), p.ID)
 	if err != nil || strings.Join(models, ",") != "glm,qwen" {
 		t.Errorf("models %v %v", models, err)
+	}
+}
+
+// refusingRuntime refuses every start with a reason the user can fix.
+type refusingRuntime struct{}
+
+func (refusingRuntime) Prepare(context.Context, provider.Provider, string) (string, error) {
+	return "", &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
+}
+
+func (refusingRuntime) Release(provider.Provider) {}
+
+// A runtime's refusal reaches Test's caller as a coded error with its fix,
+// not as an internal error the API words "something went wrong".
+func TestATestTheRuntimeRefusesSaysWhatFixesIt(t *testing.T) {
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: refusingRuntime{}})
+	p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Test(context.Background(), p.ID)
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then test it again." {
+		t.Fatalf("test: %#v", err)
+	}
+}
+
+// The runtime that ran a provider's server lets go of it when the provider
+// is removed, or becomes another kind, and not on an edit of its settings.
+func TestARemovedProviderIsForgottenByItsRuntime(t *testing.T) {
+	ollama := &fakeOllama{}
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: ollama})
+	add := func(name string) provider.Provider {
+		t.Helper()
+		p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: name, Kind: proto.ProviderOllama, Model: "qwen"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	removed, changed := add("Removed"), add("Changed")
+	edit := changed.View()
+	edit.Model = "qwen-big"
+	if _, err := s.Set(proto.ProviderSetParams{Provider: edit}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ollama.forgot) != 0 {
+		t.Fatalf("an edit forgot %v", ollama.forgot)
+	}
+	if _, err := s.Remove(removed.ID); err != nil {
+		t.Fatal(err)
+	}
+	edit.Kind, edit.BaseURL = proto.ProviderCustom, "https://example.test"
+	if _, err := s.Set(proto.ProviderSetParams{Provider: edit}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{removed.ID, changed.ID}; !slices.Equal(ollama.forgot, want) {
+		t.Errorf("forgot %v, want %v", ollama.forgot, want)
+	}
+}
+
+// failingRuntime fails every start with what went wrong.
+type failingRuntime struct{ said string }
+
+func (f failingRuntime) Prepare(context.Context, provider.Provider, string) (string, error) {
+	return "", errors.New(f.said)
+}
+
+func (failingRuntime) Release(provider.Provider) {}
+
+// A start that fails without a refusal reaches Test's caller with what went
+// wrong, as it reaches a session start, not as "something went wrong".
+func TestATestThatFailsSaysWhatWentWrong(t *testing.T) {
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: failingRuntime{"port 11434 is already in use by another program. Choose another port for this provider in Settings > Providers"}})
+	p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Test(context.Background(), p.ID)
+	want := "Local could not be made ready: port 11434 is already in use by another program. Choose another port for this provider in Settings > Providers. Then test it again."
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != want {
+		t.Fatalf("test: %#v", err)
+	}
+	// A path under the home folder is said from ~, as a status says it.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	s = openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: failingRuntime{"could not start ollama: fork/exec " + filepath.Join(home, "bin", "ollama") + ": bad file"}})
+	if p, err = s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Test(context.Background(), p.ID); err == nil || strings.Contains(err.Error(), home) {
+		t.Errorf("the home folder is named: %v", err)
 	}
 }

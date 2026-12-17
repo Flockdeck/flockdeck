@@ -9,6 +9,7 @@ import { sharedTeam } from "./state.ts";
 import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import type { Controller } from "../app/controller.ts";
+import { modeName } from "../sessions/model.ts";
 
 /** Starts the helper asked for, or refuses it. */
 const answerSpawn = (app: Controller, id: string, allow: boolean) => app.transport.call("team.approveSpawn", { id, allow });
@@ -120,7 +121,7 @@ export function Ask({ ask, waiting }: { ask: SpawnRequest; waiting: readonly Spa
         <dt>Role</dt>
         <dd>{ask.role}</dd>
         <dt>Permission mode</dt>
-        <dd>{ask.mode || "your setting"}</dd>
+        <dd>{modeName(ask.mode)}</dd>
       </dl>
       {more > 0 && (
         <div class="actions">

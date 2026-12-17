@@ -226,16 +226,20 @@ func (p *Projects) Get(id string) (proto.Project, error) {
 func (p *Projects) Open(path string) (proto.Project, error) {
 	root := userPath(path)
 	if !filepath.IsAbs(root) {
-		return proto.Project{}, api.Errorf(proto.CodeInvalid, "give the folder's full path")
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "give the folder's full path, such as ~/code/app")
 	}
+	// Each names the path as the machine read it, with ~ filled in, and says
+	// what to do: the person may have typed a path from another device.
 	fi, err := os.Stat(root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return proto.Project{}, api.Errorf(proto.CodeNotFound, "there is no folder at that path")
+		return proto.Project{}, api.Errorf(proto.CodeNotFound, "there is no folder at %s. Check the path, or use Choose folder... to pick it", root)
+	case errors.Is(err, fs.ErrPermission):
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "Flockdeck is not allowed to read %s. Choose a folder your account can read", root)
 	case err != nil:
-		return proto.Project{}, api.Errorf(proto.CodeInvalid, "that folder cannot be opened")
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "%s cannot be opened. Check the path, or use Choose folder... to pick it", root)
 	case !fi.IsDir():
-		return proto.Project{}, api.Errorf(proto.CodeInvalid, "that path is a file, not a folder")
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "%s is a file. Give the folder it is in", root)
 	}
 	if Protected(root) {
 		return proto.Project{}, errProtected

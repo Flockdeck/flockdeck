@@ -2,7 +2,7 @@
 // opened to test, download its model, edit or remove it, one added from a
 // preset. The same calls as the desk's settings. What the project runs on is
 // in its own section, RunsOn.
-import { useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Provider } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Status } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -13,6 +13,7 @@ import { AddProvider, DownloadButton, askRemove, useProviderTests, whyNoProvider
 import { ProviderDialog } from "../../providers/ProviderForm.tsx";
 import { ProviderStatusLine } from "../../providers/ProviderStatusLine.tsx";
 import { useProviderList } from "../../providers/state.ts";
+import { PhoneNav } from "../app/navContext.ts";
 
 /** Nothing on a Watch device, which cannot list or change providers. */
 export function Providers() {
@@ -22,8 +23,18 @@ export function Providers() {
   const tests = useProviderTests();
   const [picked, setPicked] = useState<string>();
   const [editing, setEditing] = useState<Provider>();
-  if (app.watchOnly) return null;
   const cannot = whyNoProviders(app);
+  // Sent here to add a provider, as a limit's notice does: the field takes the focus.
+  const nav = useContext(PhoneNav);
+  const add = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const field = add.current?.querySelector<HTMLElement>("select");
+    if (nav?.get().moreSeek !== "addProvider" || !field) return;
+    nav.set({ moreSeek: undefined });
+    field.focus();
+    field.scrollIntoView?.({ block: "center" });
+  }, [!!cannot, app.watchOnly]);
+  if (app.watchOnly) return null;
   const providers = list.value?.providers ?? [];
   const open = providers.find((x) => x.id === picked);
   // One dialog at a time: an action that opens its own closes the provider's.
@@ -60,7 +71,7 @@ export function Providers() {
               </div>
             ),
           )}
-          <div class="more-pad">
+          <div class="more-pad" ref={add}>
             <AddProvider presets={list.value?.presets ?? []} onAdd={setEditing} />
             {list.error && <ErrorText>{list.error}</ErrorText>}
           </div>

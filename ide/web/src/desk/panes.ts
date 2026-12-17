@@ -101,10 +101,19 @@ export class DeskPanes {
     if (place.at === "editor") this.#h.open(paneTab(p));
   }
 
-  /** Puts every pane back where it started, with Files showing, and closes the tabs of panes moved into the editor. */
-  reset(): void {
+  /**
+   * Puts every pane back where it started, with Files showing, and closes the
+   * tabs of panes moved into the editor. Returns what puts them back as they were.
+   */
+  reset(): () => void {
+    const was = this.#panes;
+    const tabs = paneIds.filter((p) => this.#inEditor(p) && this.shown(p));
     for (const p of paneIds) if (paneTab(p).kind === "pane") this.#h.closeIfOpen(tabId(paneTab(p)));
     this.#set(defaultPanes(isSmall(this.#h.store.get().width) ? [] : ["files"]));
+    return () => {
+      this.#set(was);
+      for (const p of tabs) this.#h.open(paneTab(p));
+    };
   }
 
   setSize(area: Area, px: number | undefined): void {

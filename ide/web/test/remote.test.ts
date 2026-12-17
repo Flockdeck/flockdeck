@@ -657,7 +657,7 @@ test("an open window that the machine turns away, or a relay limit holds back, s
   assert.equal(lostText("pc", "refused", 2), "pc isn't available right now. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", "refused_long", 9), `pc isn't available right now. ${refusedLongText("pc")} Reconnecting, attempt 9.`);
   assert.equal(lostText("pc", "relay", 3), "Could not reach Flockdeck Remote. Check that this device is online. Reconnecting, attempt 3.");
-  assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
+  assert.equal(lostText("pc", undefined, undefined), "Your sessions keep running there. If Flockdeck restarted, they start again with it. Reconnecting.");
   assert.equal(lostText("pc", "limit", 4), "Too many connections right now. Reconnecting, attempt 4.");
   assert.equal(
     lostText("pc", "lapsed", 2),

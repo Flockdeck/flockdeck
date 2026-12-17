@@ -238,6 +238,14 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("default model"), [{ id: "project", matched: ["Model for new sessions"] }]);
   assert.deepEqual(findSettings("default provider"), [{ id: "project", matched: ["Provider for new sessions"] }]);
   assert.deepEqual(findSettings("sound"), [{ id: "notifications", matched: ["System notification"] }]);
+  // And the other words people use for settings that are there.
+  assert.deepEqual(findSettings("log out"), [{ id: "claude", matched: ["Sign-in"] }]);
+  assert.deepEqual(findSettings("token"), [{ id: "claude", matched: ["API keys"] }]);
+  assert.deepEqual(findSettings("disk space"), [{ id: "general", matched: ["Space for versions"] }]);
+  assert.deepEqual(findSettings("subagents"), [{ id: "project", matched: ["Ask before a session starts a helper"] }]);
+  assert.deepEqual(findSettings("read only"), [{ id: "devices", matched: ["Make Watch"] }]);
+  assert.deepEqual(findSettings("permissions"), [{ id: "devices", matched: ["Make Owner"] }]);
+  assert.deepEqual(findSettings("security"), [{ id: "audit", matched: ["Audit log"] }]);
 
   const { app } = await desk(t);
   const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
@@ -493,4 +501,25 @@ test("a remote window's tab is titled with its machine, and its Remote chip says
   assert.equal(chip.title, "Leave build-01 and choose another machine");
   chip.click();
   assert.equal(left, 1);
+});
+
+test("a first connection that fails says so until one works, not Connecting again at each retry", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.down = true;
+  const app = deskController(createClient(host.connect, { backoff: [0.05] }), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Shell, {})));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("Cannot reach Flockdeck on"));
+  // Each retry passes through connecting; what is said, and Try again, stay.
+  const seen: string[] = [];
+  const watch = new window.MutationObserver(() => seen.push(text() + (view.root.querySelector("button") ? "" : " (no button)")));
+  watch.observe(view.root as unknown as Parameters<typeof watch.observe>[0], { subtree: true, childList: true, characterData: true, attributes: true });
+  await new Promise((r) => setTimeout(r, 600));
+  watch.disconnect();
+  assert.ok(seen.length > 0, "retries changed the page");
+  assert.deepEqual(seen.filter((s) => !s.includes("Cannot reach Flockdeck on") || s.includes("(no button)")), []);
+  host.down = false;
+  await until(() => !text().includes("Cannot reach Flockdeck on"));
 });

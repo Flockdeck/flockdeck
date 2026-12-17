@@ -8,6 +8,10 @@ import (
 
 var procGetProcessHandleCount = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessHandleCount")
 
+// threadHandles is how many handles Windows counts for each thread the Go
+// runtime starts. The runtime keeps its threads, so these are not leaks.
+const threadHandles = 8
+
 // Handles is how many handles this process holds, or -1.
 func Handles() int {
 	var n uint32

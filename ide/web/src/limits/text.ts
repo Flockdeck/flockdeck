@@ -9,12 +9,25 @@ export function resetText(at: number, now = new Date()): string {
   return when.toDateString() === now.toDateString() ? clock(when) : `${day(when)} ${clock(when)}`;
 }
 
+/**
+ * What Wait says happens next. Credit comes back when it is added, not at a
+ * reset, so a billing limit says to add it.
+ */
+export function waitText(l: Pick<Limits, "reason" | "resetsAt"> | undefined): string {
+  if (l?.reason === "billing") return "Waiting for Claude's credit. Once you've added credit, send the session a message to carry on.";
+  return `Waiting for Claude's usage to reset${l?.resetsAt ? ` at ${resetText(l.resetsAt)}` : ""}. Send the session a message then to carry on.`;
+}
+
 /** The headline of a limit: what ran out and, when known, until when. */
 export function limitTitle(l: Pick<Limits, "reason" | "resetsAt">, now = new Date()): string {
   const what = l.reason === "billing" ? "Claude's credit has run out" : "Claude's usage limit is reached";
   return l.resetsAt ? `${what} until ${resetText(l.resetsAt, now)}` : what;
 }
 
-/** What a notice says of a session that ran out: with no other provider, it cannot continue elsewhere until one is added. */
-export const limitedText = (s: Pick<Session, "name" | "limit">, elsewhere: boolean) =>
-  `${s.name} is out of Claude usage${s.limit?.resetsAt ? ` until ${resetText(s.limit.resetsAt)}` : ""}: ${elsewhere ? "continue it locally or wait" : "add another provider to continue it meanwhile, or wait"}`;
+/**
+ * What a notice says of a session that ran out. elsewhere names the provider
+ * its notice offers to continue on; with none, it cannot continue elsewhere
+ * until one is added.
+ */
+export const limitedText = (s: Pick<Session, "name" | "limit">, elsewhere: string | undefined) =>
+  `${s.name} is out of Claude usage${s.limit?.resetsAt ? ` until ${resetText(s.limit.resetsAt)}` : ""}: ${elsewhere ? `continue it on ${elsewhere} or wait` : "add another provider to continue it meanwhile, or wait"}`;

@@ -41,8 +41,9 @@ type hostKeeper struct {
 	mu sync.Mutex
 	// told says the failed start was said, until the host is back.
 	told bool
-	// silentSince is when the host stopped answering, zero while it answers.
-	silentSince time.Time
+	// silentSince is when the host stopped answering, zero while it answers;
+	// answered is the last look it answered.
+	silentSince, answered time.Time
 	// offered is the hung host the tray offers to restart, nil for none.
 	offered *desk.Hung
 }
@@ -75,6 +76,42 @@ func newHostKeeper(dir string, w *appWindow, notify func(attention.Notice), offe
 	}
 }
 
+// How often the keeper looks at the host. Each look reads host.json and asks
+// the host to prove it is the one named, which wakes both programs. While the
+// app's link to the host is up, the link ends the moment the host does, and
+// the keeper looks at once; until then it looks only now and then, for a host
+// that hangs with the link open. With no link, or once a look goes
+// unanswered, it looks often: to start a host that went soon after it goes,
+// and to offer a restart of a hung one hungAfter after it last answered.
+const (
+	keepLook       = 2 * time.Second
+	keepLookLinked = 30 * time.Second
+)
+
+// link is the app's connection to the host, as the keeper follows it.
+type link interface {
+	// linked reports whether the connection is up.
+	linked() bool
+	// changes has a mark each time it comes up or goes down.
+	changes() <-chan struct{}
+}
+
+// run looks at the host until step says the app is quitting: after each look,
+// once its wait is over or once the link comes up or goes down. now and after
+// are its clock.
+func (k *hostKeeper) run(l link, now func() time.Time, after func(time.Duration) <-chan time.Time) {
+	for !k.step(now()) {
+		wait := keepLook
+		if l.linked() && k.answering() {
+			wait = keepLookLinked
+		}
+		select {
+		case <-after(wait):
+		case <-l.changes():
+		}
+	}
+}
+
 // step looks at the host now, and reports whether the app is to stop
 // keeping it, as it is quitting.
 func (k *hostKeeper) step(now time.Time) bool {
@@ -102,11 +139,21 @@ func (k *hostKeeper) step(now time.Time) bool {
 	return false
 }
 
+// answering says whether the host answered the last look.
+func (k *hostKeeper) answering() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.silentSince.IsZero()
+}
+
 // followSilence offers a restart of a host silent for hungAfter, once, and
-// takes the offer away when it answers. k.mu is held.
+// takes the offer away when it answers. Its silence counts from the last look
+// it answered, as it may have stopped just after: up to keepLookLinked
+// before, and no further, as a computer that slept between two looks was
+// not waiting on the host. k.mu is held.
 func (k *hostKeeper) followSilence(now time.Time, ok bool) {
 	if ok {
-		k.silentSince = time.Time{}
+		k.silentSince, k.answered = time.Time{}, now
 		if k.offered != nil {
 			k.offered = nil
 			k.offer(false)
@@ -115,6 +162,12 @@ func (k *hostKeeper) followSilence(now time.Time, ok bool) {
 	}
 	if k.silentSince.IsZero() {
 		k.silentSince = now
+		if earliest := now.Add(-keepLookLinked); !k.answered.IsZero() {
+			k.silentSince = k.answered
+			if k.answered.Before(earliest) {
+				k.silentSince = earliest
+			}
+		}
 	}
 	if k.offered != nil || now.Sub(k.silentSince) < hungAfter {
 		return
@@ -168,7 +221,7 @@ func (k *hostKeeper) restart() {
 		k.notify(attention.Notice{Title: failedStart, Body: err.Error() + "."})
 		return
 	}
-	k.silentSince, k.told = time.Time{}, false
+	k.silentSince, k.answered, k.told = time.Time{}, time.Time{}, false
 	k.window.SetURL(desk.AppURL(next))
 }
 

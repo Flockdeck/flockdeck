@@ -7,7 +7,7 @@
 // when it cannot load its model.
 //
 // It never starts a process, and it refuses to run unless the test that built
-// it asked for it (FLOCKDECK_FAKE_MLXASM=1) and fewer than maxStarts copies
+// it asked for it (FLOCKDECK_FAKE_MLXASM=1) and fewer than fakestart.Max copies
 // have started in the folder FAKE_MLXASM_STARTS.
 package main
 
@@ -19,16 +19,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-)
 
-const maxStarts = 50
+	"github.com/jmwri/flockdeck/ide/internal/provider/internal/fakestart"
+)
 
 func main() {
 	if os.Getenv("FLOCKDECK_FAKE_MLXASM") != "1" {
 		fmt.Fprintln(os.Stderr, "fakemlxasm: not started by its test")
 		os.Exit(3)
 	}
-	if !countStart(os.Getenv("FAKE_MLXASM_STARTS")) {
+	if !fakestart.Claim(os.Getenv("FAKE_MLXASM_STARTS")) {
 		fmt.Fprintln(os.Stderr, "fakemlxasm: started too many times")
 		os.Exit(4)
 	}
@@ -94,17 +94,4 @@ func record(args []string) {
 	}
 	b, _ := json.Marshal(map[string]any{"args": args, "env": env})
 	_ = os.WriteFile(os.Getenv("FAKE_MLXASM_RECORD"), b, 0o600)
-}
-
-// countStart claims the next free start file in dir, and reports false once
-// maxStarts are taken.
-func countStart(dir string) bool {
-	for i := 0; i < maxStarts; i++ {
-		f, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("start-%d", i)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			f.Close()
-			return true
-		}
-	}
-	return false
 }

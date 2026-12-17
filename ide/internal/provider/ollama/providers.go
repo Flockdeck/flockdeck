@@ -196,6 +196,13 @@ func (a *Providers) downloadDone(id string) <-chan struct{} {
 	return a.pulling[id]
 }
 
+// Forget ends the download of p's model under way, as nobody wants it now,
+// and lets go of its server once no session uses it.
+func (a *Providers) Forget(p provider.Provider) {
+	_ = a.rt.CancelPull(p.ID)
+	a.rt.Forget(p.ID)
+}
+
 // Close ends downloads and stops every server, for the host's shutdown.
 func (a *Providers) Close() {
 	a.cancel()

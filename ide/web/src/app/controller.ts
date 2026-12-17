@@ -10,6 +10,7 @@ import { ordered } from "./latest.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import { announce } from "./spoken.ts";
 import { limitedText } from "../limits/text.ts";
+import { continueChoices } from "../limits/model.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -89,6 +90,8 @@ export type DialogSpec =
   // A breakpoint's condition, hit count and log message, set from its dot.
   | { kind: "breakpoint"; path: string; line: number }
   | { kind: "newScratch" }
+  // Recent notices and their settings, opened from a notice.
+  | { kind: "notifications" }
   | { kind: "help" };
 
 export interface Cursor {
@@ -185,6 +188,8 @@ export interface State {
   settings: Settings;
   /** The section the settings tab shows. */
   settingsPage: string;
+  /** A setting to go to as the settings tab next draws, as Search goes to one; n tells one ask from the next. */
+  settingsSeek?: { name: string; n: number };
   /** A shortcut is being recorded, so keys are not actions. */
   recording: boolean;
   /** The session whose Queue prompt form is open, from its header, menu or Search. */
@@ -830,6 +835,13 @@ export class Controller {
     this.store.set({ toast: { ...toast, text: one ? `${left.names[0]} has finished` : burstText(left), sessionId: left.ids[0], burst: left.ids, review: undefined } });
   }
 
+  /** The name of the provider session s's limit notice offers to continue on, if any. */
+  #continueOn(s: Session): string | undefined {
+    const list = this.state.providers?.providers ?? [];
+    const { first } = continueChoices(list, this.state.projects?.find((p) => p.id === s.projectId)?.provider);
+    return list.find((p) => p.id === first)?.name;
+  }
+
   /** Tells of session s that it waits, ran out or finished: a notice, or a screen reader when it is on screen, and the system's notification when away. */
   #tell(s: Session, kind: Burst["kind"]): void {
     const { notify } = this.state;
@@ -842,7 +854,7 @@ export class Controller {
     const projects = this.state.projects ?? [];
     const where = projects.length > 1 && projects.find((p) => p.id === s.projectId)?.name;
     const t = where ? { ...s, name: `${s.name} in ${where}` } : s;
-    const text = waiting ? waitingText(t) : limited ? limitedText(t, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
+    const text = waiting ? waitingText(t) : limited ? limitedText(t, this.#continueOn(s)) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
       // Joins the notice on screen if it is one of the same kind from moments ago.
@@ -1266,8 +1278,10 @@ export class Controller {
     this.openSettings(on ? "devices" : "remote");
   }
 
-  openSettings(page?: string): void {
+  /** Opens Settings, on page if given, with the focus on its setting named setting if given. */
+  openSettings(page?: string, setting?: string): void {
     if (page) this.store.set({ settingsPage: page });
+    if (setting) this.store.set({ settingsSeek: { name: setting, n: (this.state.settingsSeek?.n ?? 0) + 1 } });
     this.open({ kind: "settings" });
     this.#desk?.panes.settingsOpened();
   }
@@ -1770,7 +1784,7 @@ export class Controller {
 
   /** Puts every pane back where it started, with Files showing, and closes the tabs of panes moved into the editor. */
   resetLayout(): void {
-    this.desk.panes.reset();
+    this.say("The panes are back where they started", { label: "Undo", run: this.desk.panes.reset() });
   }
 
   setPaneSize(area: Area, px: number | undefined): void {

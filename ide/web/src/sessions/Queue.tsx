@@ -1,8 +1,7 @@
 // The prompt queued for a session: the host types it once Claude waits at its
-// prompt, so the next instruction can be written while Claude works.
-import { useState } from "preact/hooks";
+// prompt, so the next instruction can be written while Claude works. The
+// form that writes it is QueueForm.tsx, loaded when it opens.
 import type { Session } from "../../../proto/ts/proto.ts";
-import { Button, TextArea } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { visible } from "../app/text.ts";
@@ -20,28 +19,5 @@ export function QueuedLine(p: { session: Session }) {
         Clear
       </OwnerButton>
     </div>
-  );
-}
-
-/** Writes the prompt to queue, in place of one queued before. */
-export function QueueForm(p: { session: Session; onDone: () => void }) {
-  const app = useApp();
-  const [text, setText] = useState(() => (p.session.queued ?? "").replace(/\r/g, "\n"));
-  return (
-    <form
-      class="queue-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void queuePrompt(app, p.session, text).then((ok) => ok && p.onDone());
-      }}
-    >
-      <TextArea label="Next prompt, sent when Claude waits" rows={2} value={text} onInput={setText} />
-      <div class="actions">
-        <OwnerButton submit variant="primary" disabledReason={text.trim() ? undefined : "Write the prompt to queue"}>
-          Queue
-        </OwnerButton>
-        <Button onClick={p.onDone}>Cancel</Button>
-      </div>
-    </form>
   );
 }

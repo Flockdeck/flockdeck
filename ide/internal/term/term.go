@@ -257,6 +257,10 @@ func (t *Term) AttachBudget(budget Budget, remote bool) (*Reader, int, error) {
 	return t.out.attach(budget, remote)
 }
 
+// Follow returns a reader of the terminal's output from what it writes next,
+// without the replay. What the reader holds counts against budget.
+func (t *Term) Follow(budget Budget) *Reader { return t.out.follow(budget) }
+
 // Rename gives the terminal the title clients show for it. The host keeps it
 // in memory, as long as the terminal: a shell does not outlive the host.
 func (t *Term) Rename(title string) proto.Terminal {

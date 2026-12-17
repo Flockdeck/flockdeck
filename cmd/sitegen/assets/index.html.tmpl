@@ -224,7 +224,7 @@
       <span class="g">providers · local models</span>
       <h3>Run sessions on a local model</h3>
       <p>Point a session, a role or a project at a model on your own GPU
-         through Ollama, which Flockdeck starts and stops for you, or at
+         through Ollama, or mlx-asm on a Mac, which Flockdeck starts and stops for you, or at
          another Anthropic-compatible server. When Claude's usage runs out,
          a session can carry on there and resume its conversation, and move
          back once the limit resets.</p>
@@ -506,15 +506,15 @@ make app        <span class="c"># the desktop app</span></code></pre>
       <summary>Which agents does it work with?</summary>
       <p>Claude Code only, version 2.1.269 or later, with git. Flockdeck
          doesn't install Claude Code. Claude Code can run against Anthropic,
-         a local model through Ollama, or another Anthropic-compatible
+         a local model through Ollama, or mlx-asm on a Mac, or another Anthropic-compatible
          server, chosen for each session, role or project.</p>
     </details>
     <details>
       <summary>Does my code leave my machine?</summary>
       <p>Flockdeck runs on your computer and doesn't collect your code. Claude
          Code talks to Anthropic, just as it would in a terminal. A session on
-         a local model sends its requests to the Ollama server Flockdeck runs
-         on your computer, and one on another server you add sends them
+         a local model sends its requests to the Ollama or mlx-asm server
+         Flockdeck runs on your computer, and one on another server you add sends them
          there.
          Flockdeck's own connections are dl.flockdeck.ai to check for updates,
          with GitHub as a mirror; the relay, if you turn on Flockdeck Remote;
