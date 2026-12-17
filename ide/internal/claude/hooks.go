@@ -47,6 +47,7 @@ type Event struct {
 	LastMessage    string `json:"last_assistant_message"`
 	// Error is what a StopFailure ended on, such as rate_limit.
 	Error          string `json:"error"`
+	ErrorDetails   string `json:"error_details"`
 	BackgroundTask []struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -314,10 +315,16 @@ func (s *session) follow(e Event) bool {
 			s.rest(proto.StateLimited)
 			s.Limit = &proto.SessionLimit{Reason: reason}
 			s.cleared = false
-		} else if s.Background == 0 {
-			s.rest(proto.StateFinished)
 		} else {
-			s.rest(proto.StateIdle)
+			// Without a notice, a turn that failed read as one that finished.
+			if e.Name == "StopFailure" && !s.screenLost {
+				s.Notice = failedTurnNotice(e, provider.IsDefaultID(s.Provider))
+			}
+			if s.Background == 0 {
+				s.rest(proto.StateFinished)
+			} else {
+				s.rest(proto.StateIdle)
+			}
 		}
 	case "SubagentStart", "SubagentStop":
 		s.subagent(e)

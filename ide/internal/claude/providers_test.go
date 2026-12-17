@@ -636,3 +636,56 @@ func TestAMoveAfterTheTurnWaitsForItToEnd(t *testing.T) {
 		t.Fatalf("between turns: %+v", back)
 	}
 }
+
+// A turn that ended on an error that is not a limit says so, with what to do
+// and Claude Code's own words, where it would otherwise read as finished.
+// Telling the session something next clears it, and a limit has none: the
+// session's limit says it.
+func TestATurnThatFailedSaysWhyAndWhatToDo(t *testing.T) {
+	long := strings.Repeat("x", detailLimit+10)
+	cases := []struct {
+		payload  string
+		provider string
+		want     []string
+	}{
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed","error_details":"401 {\"type\":\"error\"}\n invalid x-api-key"}`, "", []string{"refused Claude Code's sign-in", "Settings > Claude and API keys", `Claude Code said: 401 {"type":"error"} invalid x-api-key`}},
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "local", []string{"refused its key", "Settings > Providers"}},
+		{`{"hook_event_name":"StopFailure","error":"invalid_request","error_details":"model: claude-nope"}`, "", []string{"model name it does not know", "/model", "Claude Code said: model: claude-nope"}},
+		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", []string{"at the API's end", "in a moment"}},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", []string{"too many requests"}},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "local", []string{"the account's billing"}},
+		{`{"hook_event_name":"StopFailure","error":"max_output_tokens"}`, "", []string{"the most Claude Code can write at once"}},
+		{`{"hook_event_name":"StopFailure","error":"something_new"}`, "", []string{"stopped on an error", "terminal shows what Claude Code said"}},
+		{`{"hook_event_name":"StopFailure","error":"unknown","error_details":"` + long + `"}`, "", []string{"Claude Code said: " + long[:detailLimit] + "…"}},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", nil},
+		{`{"hook_event_name":"Stop"}`, "", nil},
+	}
+	for _, c := range cases {
+		f := newFixture(t)
+		noKeyInTheEnvironment(t)
+		f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+		s := f.start(t, proto.SessionStartParams{Provider: c.provider})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(c.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		got := f.get(t, s.ID).Notice
+		if c.want == nil && got != "" {
+			t.Errorf("%s on %q: notice %q, want none", c.payload, c.provider, got)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s on %q: notice %q does not say %q", c.payload, c.provider, got, w)
+			}
+		}
+		if strings.Contains(got, long) {
+			t.Errorf("notice %q repeats more than %d characters of Claude Code's words", got, detailLimit)
+		}
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+		if n := f.get(t, s.ID).Notice; n != "" {
+			t.Errorf("%s: the next prompt left the notice %q", c.payload, n)
+		}
+	}
+}
