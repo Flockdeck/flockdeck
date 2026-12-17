@@ -267,7 +267,7 @@ func TestTheForecastTakesTheHeadsFromTheList(t *testing.T) {
 			k.drop(c, r)
 		}
 	})
-	trees, read, err := worktreesKeyed(ctx, main, nil)
+	trees, read, err := worktreesKeyed(ctx, main, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestTheNextForecastTakesTheLandingsItMade(t *testing.T) {
 	})
 	forecast := func() ([]proto.MergeOrder, []string) {
 		t.Helper()
-		trees, read, err := worktreesKeyed(ctx, work, nil)
+		trees, read, err := worktreesKeyed(ctx, work, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}

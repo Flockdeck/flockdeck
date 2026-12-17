@@ -675,7 +675,12 @@ var worktreeStatus = StatusKeyed
 // a dozen worktrees or more behind, and a whole-tree git status started for
 // every one of them in the same instant contends with the agents working in
 // them for answers that arrive no sooner.
-func ListDetailed(dir string) ([]Worktree, error) {
+func ListDetailed(dir string) ([]Worktree, error) { return ListDetailedOf(dir, nil) }
+
+// ListDetailedOf is ListDetailed with the status read only of the worktrees
+// read says to, by path, or of all when read is nil: one statuses a
+// repository's every tree.
+func ListDetailedOf(dir string, read func(path string) bool) ([]Worktree, error) {
 	wts, err := List(dir)
 	if err != nil {
 		return nil, err
@@ -685,7 +690,7 @@ func ListDetailed(dir string) ([]Worktree, error) {
 	for i := range wts {
 		// A worktree whose directory is gone has no status to read; asking
 		// only spends a process on an error.
-		if wts[i].Bare || wts[i].Prunable {
+		if wts[i].Bare || wts[i].Prunable || read != nil && !read(wts[i].Path) {
 			continue
 		}
 		wg.Add(1)
