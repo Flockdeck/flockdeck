@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -154,7 +155,7 @@ func runVerbose(dir string, args ...string) (string, error) {
 	errText, err := runToEnv(context.Background(), networkTimeout, dir, batchSSH(dir), nil, &outb, args...)
 	out := outb.String()
 	if err != nil {
-		msg := err.Error()
+		msg := withoutLogin(err.Error())
 		// A remote that wants a login, on a machine with no credential helper
 		// to supply one, is refused a prompt here because there is no terminal
 		// to type into, and git says only that it "could not read Username ...
@@ -177,10 +178,31 @@ func runVerbose(dir string, args ...string) (string, error) {
 				"add it to your ssh agent (ssh-add) and try again. Otherwise the remote does not know this key; git fetch from a terminal in " +
 				dir + " says more."}
 		}
+		if msg != err.Error() {
+			return "", &loginHidden{msg, err}
+		}
 		return "", err
 	}
-	return cleanProgress(errText + out), nil
+	return withoutLogin(cleanProgress(errText + out)), nil
 }
+
+// loginInURL is the user, or user and password, in an address such as
+// https://user:token@host.
+var loginInURL = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@'"]+@`)
+
+// withoutLogin is git's message with the logins taken out of the addresses
+// it names. git hides a remote's password, but names its user when it cannot
+// ask for the password, and a token is often given as the user.
+func withoutLogin(msg string) string { return loginInURL.ReplaceAllString(msg, "${1}") }
+
+// loginHidden is an error whose message had a login taken out.
+type loginHidden struct {
+	msg string
+	err error
+}
+
+func (e *loginHidden) Error() string { return e.msg }
+func (e *loginHidden) Unwrap() error { return e.err }
 
 // batchSSH is the environment push, pull and fetch are given so that ssh
 // cannot stop to ask a question.
