@@ -93,7 +93,7 @@ test("Team on the phone says what 5 helpers are doing, marks the one that waits,
   const reviewed: [string, string][] = [];
   const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: (p, c) => reviewed.push([p, c]), onBack: () => {} })));
   t.after(() => view.unmount());
-  await until(() => !!rowOf(view.root, ".phone-row", "h1"));
+  await until(() => [...view.root.querySelectorAll("p")].some((p) => p.textContent === "5 helpers: 1 waiting, 2 working, 2 finished"));
   assert.ok(rowOf(view.root, ".phone-row", "h0")!.querySelector(".phone-row-text > .is-waiting"), "the one waiting stands out");
   assert.ok(!rowOf(view.root, ".phone-row", "h3")!.querySelector(".phone-row-text > .is-waiting"));
   await until(() => /merges cleanly now/.test(rowOf(view.root, ".phone-row", "h1")?.textContent ?? ""));
@@ -112,7 +112,7 @@ test("Team with 1 helper says so, and offers no merge order before one has finis
   assert.equal(desk.root.querySelectorAll(".team-summary").length, 1, "no Can land first");
   const phone = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
   t.after(() => phone.unmount());
-  await until(() => !!rowOf(phone.root, ".phone-row", "Lead"));
+  await until(() => [...phone.root.querySelectorAll("p")].some((p) => p.textContent === "1 helper: 1 waiting"));
   assert.ok(![...phone.root.querySelectorAll("p")].some((p) => p.textContent!.startsWith("Can land first")));
 });
 

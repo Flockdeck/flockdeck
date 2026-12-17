@@ -5,7 +5,7 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { managerOf, nodeLine, parentOf, sameNodes, tree, worktreeName, type Node } from "../../team/model.ts";
+import { managerOf, nodeLine, parentOf, sameNodes, teamSummary, tree, worktreeName, type Node } from "../../team/model.ts";
 import { useCurrent, useSelect } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import type { Dot } from "../../sessions/row.ts";
@@ -164,6 +164,8 @@ export function Team(p: {
       {groups.map((g) => (
         <section key={g.project.id} aria-label={g.project.name}>
           <h2 class="phone-heading">{g.project.name}</h2>
+          {/* With many helpers, what they are doing in a line, as on the desk. */}
+          <p class="muted phone-page">{teamSummary(g.nodes)}</p>
           {g.project.id === projectId && teamLandFirst(g.nodes, worktrees) && <p class="muted phone-page">{teamLandFirst(g.nodes, worktrees)}</p>}
           {g.nodes.map(row)}
         </section>
