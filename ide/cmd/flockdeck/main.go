@@ -226,8 +226,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	_ = desk.ClearQuit(dir)
 	// No other host can be writing: what a crash cut short goes.
 	state.SweepTemps(dir, time.Hour)
-	// And what one left of git's scratch work in the temporary folder.
-	gitx.SweepTemp(time.Hour)
 	kept, restarted := takeHandover(dir)
 	if restarted {
 		*addr = kept.Addr
@@ -235,9 +233,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Signing out or shutting down stops the host as a signal does.
 	ctx, endSession := context.WithCancel(ctx)
 	defer endSession()
-	if err := endsession.Watch(endSession, stopped); err != nil {
-		sayError(stderr, err)
-	}
+	// Its hidden window takes a while to make, and is not needed to answer.
+	go func() {
+		if err := endsession.Watch(endSession, stopped); err != nil {
+			sayError(stderr, err)
+		}
+	}()
 	// Run after the host has stopped: a window leaves a signalled host
 	// stopped, as it does one quit from Settings.
 	defer quitIfSignalled(ctx, dir)
@@ -578,6 +579,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	// Once hooks can reach the host.
 	go sessions.StartAgain(ctx)
+	// What another host left of git's scratch work in the temporary folder,
+	// which may hold thousands of entries: read once the host answers.
+	go func() {
+		defer guard.Recover("sweeping git's temporary folders")
+		sweepGitTemp(time.Hour)
+	}()
 	go guard.Loop(ctx, "watching for stuck sessions", sessions.WatchStuck)
 	// Old uploads go once a window has had time to read its first screen,
 	// whose git runs the sweep's would slow, then once a day while the host
@@ -646,6 +653,10 @@ func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.L
 		}
 	}
 }
+
+// sweepGitTemp is gitx.SweepTemp, which a test holds back to see that the
+// host answers before it runs.
+var sweepGitTemp = gitx.SweepTemp
 
 // sweepUploadsAfter is how long after the host starts it first removes old
 // uploads and the other leftovers it removes daily.
