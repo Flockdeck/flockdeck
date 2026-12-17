@@ -20,9 +20,11 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/diskroom"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/guard"
@@ -127,6 +129,13 @@ type Team struct {
 	askFor   time.Duration
 	timedOut func()         // if set, called when a question times out; for a test
 	bg       sync.WaitGroup // answers being stored
+
+	// disk is told of results the disk refused. unsaved holds the helpers
+	// whose record is still to be written, tried again every retryEvery.
+	disk       *diskroom.Watch
+	unsaved    map[string]bool
+	retry      *time.Timer
+	retryEvery time.Duration
 }
 
 // Options configures a Team.
@@ -144,6 +153,8 @@ type Options struct {
 	// Providers finds the provider a helper is asked to run on. It may be
 	// nil: helpers then run on Anthropic.
 	Providers Providers
+	// Disk is told of results the disk refused to keep. It may be nil.
+	Disk *diskroom.Watch
 }
 
 // Providers finds a provider by its id or name.
@@ -166,6 +177,7 @@ func Open(o Options) (*Team, error) {
 		dir: filepath.Join(o.StateDir, "results"), roles: o.Roles, project: o.Project,
 		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, made: o.Made, providers: o.Providers, children: map[string]*child{}, starting: map[string]int{},
 		moved: make(chan struct{}), now: time.Now, askFor: askFor,
+		disk: o.Disk, unsaved: map[string]bool{}, retryEvery: retrySave,
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
 		return nil, err
@@ -181,7 +193,11 @@ func Open(o Options) (*Team, error) {
 			err = json.Unmarshal(data, &r)
 		}
 		if err != nil || r.SessionID == "" {
-			o.Log.Printf("spawn: %s is not a result", f)
+			// Moved aside, so the host's notice names it and it is not read
+			// again at every start.
+			if _, err := statefile.MoveAside(f); err != nil {
+				o.Log.Printf("spawn: %s is not a result: %v", f, err)
+			}
 			continue
 		}
 		t.children[r.SessionID] = &child{record: r, state: proto.StateUnknown, begun: r.FinishedAt == "" && !r.Stopping}
@@ -262,6 +278,7 @@ func (t *Team) forget(id string) {
 		return
 	}
 	delete(t.children, id)
+	delete(t.unsaved, id)
 }
 
 // MaySpawn says whether a role's sessions get the tools.
@@ -279,8 +296,39 @@ func (t *Team) save(c *child) {
 	if err == nil {
 		err = store.WriteAtomic(filepath.Join(t.dir, filepath.Base(c.SessionID)+".json"), data)
 	}
-	if err != nil {
+	if err == nil {
+		if t.unsaved[c.SessionID] {
+			delete(t.unsaved, c.SessionID)
+			t.disk.Wrote()
+		}
+		return
+	}
+	// Tried again until the disk takes it: a helper's answer kept only in
+	// memory would be gone at the next start.
+	if !t.disk.Refused("a helper's result", err) && !t.unsaved[c.SessionID] {
 		t.log.Printf("spawn: saving a result: %v", err)
+	}
+	t.unsaved[c.SessionID] = true
+	if t.retry == nil {
+		t.retry = time.AfterFunc(t.retryEvery, t.saveAgain)
+	}
+}
+
+// retrySave is how often results the disk refused are tried again.
+const retrySave = 5 * time.Second
+
+// saveAgain writes the results still unsaved.
+func (t *Team) saveAgain() {
+	defer guard.Recover("saving helpers' results again")
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.retry = nil
+	for id := range t.unsaved {
+		if c, ok := t.children[id]; ok {
+			t.save(c)
+		} else {
+			delete(t.unsaved, id)
+		}
 	}
 }
 
