@@ -162,6 +162,7 @@ test("a project with no sessions offers Resume only when it has an earlier conve
   const resume = () => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Resume");
   assert.ok(!resume(), "Resume with nothing to resume");
   assert.match(view.root.textContent!, /Start Claude, or open a file\./);
+  assert.match(view.root.textContent!, /F1 lists the keyboard shortcuts\./, "where a new user learns what the keys do");
   host.earlier = [{ conversationId: "c1", title: "Fix the login", updatedAt: "2026-12-01T10:00:00Z" }];
   await settled(() => app.switchProject(p.id));
   view.unmount();
@@ -306,4 +307,22 @@ test("New session says in a line what a team is, beside Start a team instead", {
   await until(() => !!button(view.root, "Start a team instead"));
   assert.ok(view.root.textContent!.includes(teamLine));
   assert.match(teamLine, /helpers, each on a branch of its own/);
+});
+
+test("Worktrees says what a worktree is and where one comes from until there is one", { timeout: 20000 }, async (t) => {
+  const { Trees, firstWorktreeText } = await import("../src/trees/Trees.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projectId);
+  const v = await mount(h(App.Provider, { value: app }, h(Trees, {})));
+  t.after(() => v.unmount());
+  await until(() => v.root.textContent!.includes("Create worktree"));
+  assert.ok(v.root.textContent!.includes(firstWorktreeText));
+  // With one, the table shows what a worktree is: the line goes.
+  host.worktrees.push({ path: "/work/orchard-wt/next", branch: "next" });
+  await settled(() => app.forecast.load(app.state.projectId!));
+  await until(() => v.root.textContent!.includes("next"));
+  await until(() => !v.root.textContent!.includes(firstWorktreeText));
 });

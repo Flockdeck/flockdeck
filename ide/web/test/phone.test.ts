@@ -15,6 +15,8 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { createNav } from "../src/phone/app/nav.ts";
+import { PhoneNav } from "../src/phone/app/navContext.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
 import { effortHint, permissionModes, queueHelps } from "../src/sessions/model.ts";
@@ -48,16 +50,21 @@ async function phoneControls(t: { after(f: () => unknown): void }, role: "owner"
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
   const term = new FakeTerm();
   const sent: string[] = [];
+  const nav = createNav();
   const view = await mount(
     h(
       App.Provider,
       { value: app },
-      h(Latest, { term: term.term }),
-      h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
+      h(
+        PhoneNav.Provider,
+        { value: nav },
+        h(Latest, { term: term.term }),
+        h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
+      ),
     ),
   );
   t.after(() => view.unmount());
-  return { app, host, session: s, term, sent, root: view.root };
+  return { app, host, session: s, term, sent, nav, root: view.root };
 }
 
 /** Types into a field as a keyboard does: the value changes, then input fires. */
@@ -231,8 +238,8 @@ test("a key or a prompt sent goes to the newest output, and Latest shows only wh
   assert.equal(bottom(), 100, "after a prompt");
 });
 
-test("find in the phone's terminal goes back from the newest output, both ways, and says when nothing matches", { timeout: 20000 }, async (t) => {
-  const { root, term } = await phoneControls(t);
+test("find in the phone's terminal goes back from the newest output, both ways, and says when nothing matches, with the whole conversation to search", { timeout: 20000 }, async (t) => {
+  const { root, term, nav, session } = await phoneControls(t);
   term.lines = ["$ ls", "orchard one", "orchard two"];
   await settled(() => button(root, "Find").click());
   const field = root.querySelector<HTMLInputElement>('input[aria-label="Find in terminal"]')!;
@@ -248,6 +255,10 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   await typeInto(field, "quince");
   // It says how far back it looked: the lines the terminal keeps.
   assert.equal(said(), "No matches in the last 10,000 lines");
+  // What the terminal no longer keeps, the session's conversation has: it opens on the first message that says it.
+  await settled(() => button(root, "Search the whole conversation").click());
+  assert.deepEqual(nav.get().screen, { kind: "conversation", projectId: session.projectId, conversationId: session.conversationId, title: "Moves", find: "quince" });
+  assert.equal(nav.get().tab, "start");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
   assert.ok(root.querySelector(".phone-find") === null);
@@ -953,6 +964,24 @@ test("More says which settings are the desktop layout's, and its All settings ro
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
 });
 
+test("More's Help and logs row says what is there and opens Settings on Help and logs in the desktop layout", { timeout: 20000 }, async (t) => {
+  const { More, helpText } = await import("../src/phone/more/More.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  const row = [...more.root.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Help and logs"))!;
+  assert.ok(row, "More has the row");
+  assert.ok(row.textContent!.includes(helpText));
+  await settled(() => row.click());
+  assert.equal(app.state.fullIde, true);
+  assert.equal(app.state.settingsPage, "help");
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
+});
+
 test("More has screen reader mode, the phone's own, so a screen reader user need not open the desktop layout", { timeout: 20000 }, async (t) => {
   const { More } = await import("../src/phone/more/More.tsx");
   const { screenReaderHint } = await import("../src/settings/Row.tsx");
@@ -1397,4 +1426,11 @@ test("the phone's update row says an update failed and that nothing changed, in 
   t.after(() => view.unmount());
   await until(() => /Update and restart/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Not updated: The download was cut off\. Nothing was changed\. Try again\./);
+});
+
+test("a long session name in the list takes two lines before it is cut, so names that start alike are told apart", () => {
+  const rule = ruleOf("src/phone/sessions/sessions.css", ".phone-row-pair .phone-row-text > b");
+  assert.match(rule, /white-space: normal/);
+  assert.match(rule, /-webkit-line-clamp: 2/);
+  assert.match(rule, /-webkit-box-orient: vertical/);
 });

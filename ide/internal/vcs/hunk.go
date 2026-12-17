@@ -176,7 +176,7 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	if err := checkPath(p.Path); err != nil {
 		return err
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -304,7 +304,7 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if head != p.Commit {
 		return again
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return err
 	}

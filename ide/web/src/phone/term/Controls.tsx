@@ -1,7 +1,7 @@
 // What goes with a session's terminal on the phone: Claude's choices, the key
 // row, the field to type in and the tools.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { copyOrSay } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -14,6 +14,7 @@ import { QueuedLine } from "../../sessions/Queue.tsx";
 import type { Held } from "../../term/held.ts";
 import { dialogChoices, type DialogChoice } from "../cards/model.ts";
 import { Find } from "./Find.tsx";
+import { PhoneNav } from "../app/navContext.ts";
 import { draftKey, useDraft } from "../../app/draft.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes, typedChar, withCtrl } from "./keys.ts";
 import { errorText } from "../../app/errors.ts";
@@ -55,6 +56,7 @@ export function Controls(p: {
   tools?: ComponentChildren;
 }) {
   const app = useApp();
+  const nav = useContext(PhoneNav);
   const photo = useSessionAttach();
   const { conn } = useAppPick("conn");
   const { t } = p;
@@ -244,7 +246,15 @@ export function Controls(p: {
           <QueuedLine session={p.session} />
         </>
       )}
-      {finding && <Find t={t} onClose={closeFind} />}
+      {finding && (
+        <Find
+          t={t}
+          onClose={closeFind}
+          session={p.session}
+          // Read over Start's Earlier list; Open session there comes back.
+          open={(find) => nav?.set({ tab: "start", screen: { kind: "conversation", projectId: p.session.projectId, conversationId: p.session.conversationId, title: p.session.name, find } })}
+        />
+      )}
       <div class="phone-term-tools" ref={tools}>
         <Button variant="link" pressed={finding} onClick={() => setFinding(!finding)}>
           Find
@@ -274,17 +284,18 @@ export function Controls(p: {
         {!app.watchOnly && (
           <>
             <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>
-              Attach photo
+              Attach photos
             </Button>
             <input
               ref={picker}
               type="file"
               hidden
+              multiple
               accept={imageTypes.join(",")}
               onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
+                const files = [...(e.currentTarget.files ?? [])];
                 e.currentTarget.value = "";
-                if (file) photo.attach(p.session, file);
+                photo.attach(p.session, files);
               }}
             />
           </>

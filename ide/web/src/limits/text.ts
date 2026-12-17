@@ -1,27 +1,13 @@
-// What the window says when Claude's usage has run out. Apart from the
-// rest of the limits code, as the first paint needs only these lines.
-import type { Limits, Session } from "../../../proto/ts/proto.ts";
+// What the window says when Claude's usage has run out: a session's notice
+// and the reset time. Apart from the rest of the limits' words (words.ts), as
+// the first paint needs only these lines.
+import type { Session } from "../../../proto/ts/proto.ts";
 import { clock, day } from "../app/time.ts";
 
 /** A reset time in Unix seconds as people read it: 18:00 today, else with its day. */
 export function resetText(at: number, now = new Date()): string {
   const when = new Date(at * 1000);
   return when.toDateString() === now.toDateString() ? clock(when) : `${day(when)} ${clock(when)}`;
-}
-
-/**
- * What Wait says happens next. Credit comes back when it is added, not at a
- * reset, so a billing limit says to add it.
- */
-export function waitText(l: Pick<Limits, "reason" | "resetsAt"> | undefined): string {
-  if (l?.reason === "billing") return "Waiting for Claude's credit. Once you've added credit, send the session a message to carry on.";
-  return `Waiting for Claude's usage to reset${l?.resetsAt ? ` at ${resetText(l.resetsAt)}` : ""}. Send the session a message then to carry on.`;
-}
-
-/** The headline of a limit: what ran out and, when known, until when. */
-export function limitTitle(l: Pick<Limits, "reason" | "resetsAt">, now = new Date()): string {
-  const what = l.reason === "billing" ? "Claude's credit has run out" : "Claude's usage limit is reached";
-  return l.resetsAt ? `${what} until ${resetText(l.resetsAt, now)}` : what;
 }
 
 /**

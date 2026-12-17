@@ -14,7 +14,7 @@ export type Screen =
   | { kind: "team" }
   | { kind: "whatsNew" }
   /** An earlier conversation, read over Start; title heads it until it loads. */
-  | { kind: "conversation"; projectId: string; conversationId: string; title: string }
+  | { kind: "conversation"; projectId: string; conversationId: string; title: string; find?: string }
   | { kind: "file"; path: string; line?: number | undefined; checkout?: string };
 
 export interface Nav {

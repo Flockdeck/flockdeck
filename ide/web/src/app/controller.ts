@@ -37,7 +37,6 @@ import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, holdViews, releaseViews, type Store } from "./store.ts";
 import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
-import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { versionName } from "./text.ts";
@@ -57,6 +56,13 @@ export type Tool = Extract<PaneId, "files" | "sessions" | "needs" | "changes" | 
 export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookmarks";
 /** A view of the panes that were at the bottom: the Problems pane's views, and the panes of their own. */
 export type DockView = ResultsView | Extract<PaneId, "terminal" | "debug" | "tests">;
+
+/** A terminal's next step once its process ends: a sentence said after its end, and the button that takes it. */
+export interface NextStep {
+  said: string;
+  label: string;
+  run: () => void;
+}
 
 export interface Toast {
   title: string;
@@ -372,9 +378,16 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    this.#offs.push(this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    // The tab's mark, title and the app's badge follow the sessions from just after the first paint.
+    void import("./favicon.ts").then(({ followBadge, followFavicon, followTitle }) => {
+      if (this.#disposed) return;
+      this.#offs.push(followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)));
+    });
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
+
+  #disposed = false;
 
   /** Whether the window is hidden and has gone quiet (whileHidden). */
   #quiet = false;
@@ -423,6 +436,7 @@ export class Controller {
   }
 
   dispose(): void {
+    this.#disposed = true;
     if (this.#quiet) releaseViews();
     void this.#gitLoaded?.then((g) => g.dispose());
     this.forecast.dispose();
@@ -1252,6 +1266,14 @@ export class Controller {
   saveSettings(patch: SettingsPatch): Promise<boolean> {
     return this.#settings.save(patch);
   }
+
+  /**
+   * What a person can do once a terminal's process has ended, by its id: what
+   * is said after "<name> has ended.", and the button that takes it. The dock
+   * names it for each of its terminals, shown or not; a session's terminal has
+   * none, as the session says its own state.
+   */
+  nextStep: (id: string) => NextStep | undefined = () => undefined;
 
   #quitAsked = false;
 

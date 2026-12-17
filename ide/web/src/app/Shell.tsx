@@ -1,6 +1,7 @@
 // The window: toolbar, stripe, the dock areas around the editor groups, the
 // floating panes and status bar.
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { RenderableProps } from "preact";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Announce, Button, Chip, Logo } from "../controls/index.ts";
 import { escapesToEditor, focusEditor } from "./dockfocus.ts";
 import { perform } from "./perform.ts";
@@ -26,14 +27,17 @@ import { inDesktopWindow } from "../devices/model.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { DiskFull } from "./DiskFull.tsx";
 import { StateNotices } from "./StateNotices.tsx";
-import { Sealed, ViewOnly } from "../devices/Remote.tsx";
+import { RemoteContext, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { RemoteChip } from "../devices/RemoteChip.tsx";
 import { checkoutName } from "../sessions/model.ts";
 import { SpawnAsk } from "../team/SpawnQuestion.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
-import { plural, visible } from "./text.ts";
+import { plural, projectLabel, visible } from "./text.ts";
 import { useSelect, useStore } from "./store.ts";
 import { lazy } from "./lazy.tsx";
+import type { Controller } from "./controller.ts";
+import { usePushTap } from "../phone/app/pushTap.ts";
+import type { TapTarget } from "../phone/app/tapTarget.ts";
 
 // Shown only on demand, or before any project is open, so loaded then.
 const CommandBox = lazy(() => import("../search/CommandBox.tsx").then((m) => m.CommandBox));
@@ -95,7 +99,7 @@ function Toolbar() {
     ...projects.map((p) => {
       const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
       const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
-      return { label: p.name, hint, run: () => app.switchProject(p.id) };
+      return { label: projectLabel(p, projects), hint, run: () => app.switchProject(p.id) };
     }),
     { label: "Projects", run: () => app.open({ kind: "projects" }), separated: true },
     { label: "Team and roles", run: () => app.open({ kind: "team" }) },
@@ -149,10 +153,23 @@ function Toolbar() {
   );
 }
 
-/** The desktop window. Its models (src/desk) come with its code and are attached as it first draws. */
-export function Shell() {
+/** What a tap on a push notification opens here, as the phone opens it. With nothing to open, the window stays as it was. */
+function openTapped(app: Controller, t: TapTarget | undefined): void {
+  if (t?.kind === "session") app.showSession(t.sessionId);
+  else if (t?.kind === "branch") app.reviewSession(t.sessionId);
+  else if (t?.kind === "team") app.open({ kind: "team" });
+  else if (t?.kind === "devices") app.openSettings("devices");
+}
+
+/**
+ * The desktop window. Its models (src/desk) come with its code and are
+ * attached as it first draws. fromPush: the page was opened by a tap on a
+ * notification, as on a laptop paired as a device.
+ */
+export function Shell(p: RenderableProps<{ fromPush?: boolean }>) {
   const app = useApp();
   useState(() => app.attachDesk((host) => new Desk(host)));
+  usePushTap(!!p.fromPush, useContext(RemoteContext)?.machineId, (t) => openTapped(app, t));
   return <DeskWindow />;
 }
 
@@ -189,7 +206,7 @@ function DeskWindow() {
   if (!everConnected) {
     return (
       <div class="centre full">
-        <Loading text={failed.current ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Still trying.` : "Connecting..."} />
+        <Loading text={failed.current ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Still trying.` : "Connecting..."} waits={false} />
         {failed.current && (
           <Button busyLabel={conn.status === "connecting" ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
             Try again

@@ -168,6 +168,8 @@ export class FakeHost {
   /** Where the server of each Ollama provider is; one not here is stopped. */
   providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
+  /** What checks.output gives for any check. */
+  checkOutput = "ok\n";
   /** As the machine starts with them, before the user changes any (internal/spawn/roles.go). */
   roles: AgentRole[] = [
     { id: "manager", name: "manager", maySpawn: true, briefing: "Plan the work and delegate it to helpers with the flockdeck spawn tool. Wait for their answers and check them." },
@@ -418,9 +420,9 @@ export class FakeHost {
           ? [
               {
                 id: "mlxasm",
-                name: "mlx-asm (local)",
+                name: "Local (mlx-asm)",
                 ...(this.mlxasmUnavailable && { unavailable: this.mlxasmUnavailable }),
-                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
+                provider: { id: "", name: "Local (mlx-asm)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
               },
             ]
           : []),
@@ -499,7 +501,17 @@ export class FakeHost {
   setSession(id: string, patch: Partial<Session>): void {
     const s = this.sessions.find((x) => x.id === id)!;
     Object.assign(s, patch, { stateSince: new Date().toISOString() });
+    // A move waiting for the turn happens once the session is at its prompt.
+    const to = s.movingTo === "anthropic" ? { id: "anthropic" } : this.providers.find((x) => x.id === s.movingTo);
+    if (to && (s.state === "idle" || s.state === "finished")) this.#move(s, to);
     this.emit("session.changed", { ...s });
+  }
+
+  /** Moves s onto the provider to, starting it again, as sessions.moveTo does. */
+  #move(s: Session, to: { id: string; model?: string }): void {
+    const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
+    const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
+    Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom, movingTo: undefined });
   }
 
   output(termId: string, data: string): void {
@@ -612,11 +624,16 @@ export class FakeHost {
     if (q.length === 0 && link.ending.delete(id)) this.#deliver(link, encodeFrame(FrameClose, id));
   }
 
+  /** Ends a terminal's process: its streams end, and the terminal stays until it is closed. */
+  exit(termId: string): void {
+    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
+  }
+
   /** Closes a terminal as the host does: its streams end and it is forgotten. */
   #closeTerminal(termId: string | undefined): void {
     if (!termId) return;
     this.terminals.delete(termId);
-    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
+    this.exit(termId);
   }
 
   #end(link: Link, id: number): void {
@@ -1059,6 +1076,7 @@ export class FakeHost {
       case "lsp.restart":
         return {};
       case "files.find": {
+        if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         // The letters of the query in order, whatever their case.
         const inOrder = (path: string) => {
           let at = 0;
@@ -1404,7 +1422,7 @@ export class FakeHost {
         after.push(() => this.checks.runs.forEach((r) => this.emit("check.changed", r)));
         return {};
       case "checks.output":
-        return { text: "ok\n", truncated: false };
+        return { text: this.checkOutput, truncated: false };
       case "team.roles.list":
         return { roles: this.roles };
       case "team.roles.save": {
@@ -1488,7 +1506,7 @@ export class FakeHost {
       case "providers.cancelPull": {
         const x = this.providers.find((q) => q.id === p.id);
         if (!x || this.providerStatus(p.id).state !== "downloading") throw new HostError("conflict", `${x?.model ?? "The model"} is not being downloaded`);
-        after.push(() => this.setProviderStatus({ id: p.id, state: "refused", code: "model_missing", reason: `The download of ${x.model} was cancelled. What came down is kept, so downloading it again goes on from there.` }));
+        after.push(() => this.setProviderStatus({ id: p.id, state: "refused", code: "model_missing", reason: `The download of ${x.model} is paused. What came down is kept, so Download model goes on from there.` }));
         return {};
       }
       case "providers.test":
@@ -1596,9 +1614,9 @@ export class FakeHost {
         const to = p.provider === "anthropic" ? { id: "anthropic", model: undefined as string | undefined } : this.providers.find((x) => x.id === p.provider);
         if (!to) throw new HostError("not_found", "that provider is gone; choose another");
         if (to.id !== "anthropic") this.checkProvider(to.id);
-        const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
-        const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
-        Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom });
+        // As the host does from minor 24: one in a turn moves once it ends.
+        if (p.afterTurn && this.minor >= 24 && (s.state === "working" || s.state === "waiting")) s.movingTo = to.id;
+        else this.#move(s, to);
         after.push(() => this.emit("session.changed", { ...s }));
         return { ...s };
       }

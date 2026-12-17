@@ -60,6 +60,16 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A session's name takes two lines before it is cut, so two long names that
+   start alike are told apart, and its provider and (pinned) after it show. */
+.phone-row-pair .phone-row-text > b {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 .phone-row-pair {
   display: flex;
   align-items: stretch;

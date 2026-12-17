@@ -10,12 +10,13 @@ import { keepRequests, settledKept } from "../src/sessions/requests.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { attachToSession, resume, whyNoAttach } from "../src/sessions/actions.ts";
+import { attachToSession, resume, sessionMenu, whyNoAttach } from "../src/sessions/actions.ts";
 import { efforts } from "../src/sessions/model.ts";
 import { body, browserNotifier, title, type Notifier } from "../src/notify/notify.ts";
 import { confirmDialog, fakeDesk } from "./fakedesk.ts";
 import { request } from "./request.ts";
 import { holdNext } from "./hold.ts";
+import { window } from "./dom.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -486,4 +487,27 @@ test("a list read before a session ended does not bring it back when its answer 
   await reading;
   assert.deepEqual(app.state.sessions?.map((s) => s.name), ["Stays"]);
   app.dispose();
+});
+
+test("the session menu's Attach images... takes several, and types their paths in the order picked", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Live");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settle();
+  let picker: HTMLInputElement | undefined;
+  const proto = window.HTMLInputElement.prototype;
+  const click = proto.click;
+  proto.click = function (this: HTMLInputElement) {
+    picker = this;
+  } as typeof click;
+  t.after(() => (proto.click = click));
+  sessionMenu(app, app.state.sessions!.find((x) => x.id === s.id)!).find((m) => m.label === "Attach images...")!.run();
+  assert.ok(picker?.multiple, "the picker takes several images");
+  const png = (name: string) => new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
+  Object.defineProperty(picker, "files", { value: [png("one.png"), png("two.png")] });
+  await (picker!.onchange as () => Promise<void>)();
+  const typed = host.terminals.get(s.termId!)!.input;
+  assert.ok(typed.indexOf("one.png") >= 0 && typed.indexOf("one.png") < typed.indexOf("two.png"), typed);
 });

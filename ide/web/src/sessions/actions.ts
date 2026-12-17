@@ -176,8 +176,8 @@ export function exportTranscript(app: Controller, projectId: string, conversatio
 }
 
 /** Opens an earlier conversation in a tab to read, without resuming it. */
-export function readConversation(app: Pick<Controller, "open">, projectId: string, c: { conversationId: string; title: string }): void {
-  app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title });
+export function readConversation(app: Pick<Controller, "open">, projectId: string, c: { conversationId: string; title: string }, find?: string): void {
+  app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title, ...(find && { find }) });
 }
 
 /** Opens an earlier conversation, or with fork a new session on a copy of it, then opens the session with open. */
@@ -242,12 +242,15 @@ export async function sendEscape(app: Controller, s: Session): Promise<void> {
   });
 }
 
-/** Opens the system file picker for an image to attach. */
-function pickImage(app: Controller, s: Session): void {
+/** Opens the system file picker for images to attach, sent in the order picked. */
+function pickImages(app: Controller, s: Session): void {
   const input = document.createElement("input");
   input.type = "file";
+  input.multiple = true;
   input.accept = imageTypes.join();
-  input.onchange = () => input.files?.[0] && void attachToSession(app, s, input.files[0]);
+  input.onchange = async () => {
+    for (const f of [...(input.files ?? [])]) await attachToSession(app, s, f);
+  };
   input.click();
 }
 
@@ -289,7 +292,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     // Opens the form in the session's header, which a queued prompt is typed in.
     { label: "Queue prompt...", run: () => (app.openSession(s.id), app.store.set({ queueing: s.id })), disabled, owner: true },
     { label: "Interrupt", run: () => void sendEscape(app, s), disabled: disabled || !!whyNoInterrupt(s), owner: true },
-    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
+    { label: "Attach images...", run: () => pickImages(app, s), disabled: disabled || !!whyNoAttach(s), owner: true },
     { label: "Export transcript", run: () => void exportTranscript(app, s.projectId, s.conversationId), disabled, owner: true },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     // The keyboard's way to the Worktrees page the row's mark opens.

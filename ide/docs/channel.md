@@ -495,7 +495,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `providers.models` | Owner | The model ids the provider's server lists, read by the host |
 | `providers.status` | Owner | Where the server Flockdeck runs for an Ollama provider, or from minor 22 an mlx-asm provider, is: stopped, starting, downloading (with bytes done of total), loading, ready (with the GPU memory the model uses) or refused (with the reason), and a warning when the Ollama app has a model loaded too. Another provider has no state |
 | `providers.pull` | Owner | Starts downloading an Ollama provider's model and returns; `provider.status` events, which go to Owner connections only, follow the download. Only the Download button calls it |
-| `providers.cancelPull` | Owner | From minor 15. Ends the download `providers.pull` started; its status then says it was cancelled, with `model_missing`, and Ollama keeps what came down, so a download again goes on from there. With no download under way, `conflict` |
+| `providers.cancelPull` | Owner | From minor 15. Ends the download `providers.pull` started; its status then says it is paused, with `model_missing`, and Ollama keeps what came down, so a download again goes on from there. With no download under way, `conflict` |
 | `claude.status` | Owner | |
 | `host.status` | Owner | |
 | `host.updateStatus` | Owner | |

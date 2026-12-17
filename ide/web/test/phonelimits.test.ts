@@ -105,8 +105,8 @@ test("once the limit resets, the phone's list offers to move the sessions back t
   host.limits = { limited: true };
   const view = await mount(h(App.Provider, { value: app }, h(Roster, { onOpen: () => {}, onBranch: () => {}, onStart: () => {}, onTeam: () => {} })));
   t.after(() => view.unmount());
-  await until(() => !!view.root.querySelector("section"));
-  await settled();
+  // Until it ends, the notice asks the person to say when it has.
+  await until(() => text(view.root).includes("Claude's usage is back"));
   assert.ok(!text(view.root).includes("used again"), "not while it has not");
   await settled(() => host.setLimits({ limited: false }));
   await until(() => text(view.root).includes("Claude can be used again"));

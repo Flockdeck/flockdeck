@@ -3,7 +3,7 @@ import { ModeField } from "../../sessions/ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { roleOptions, useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/roles.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick, useLatest } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText, Status } from "../../controls/index.ts";
@@ -14,7 +14,7 @@ import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, canBranch, noCommitText, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
-import { visible } from "../../app/text.ts";
+import { projectLabel, visible } from "../../app/text.ts";
 import { withDetail } from "../../app/errors.ts";
 import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
@@ -70,7 +70,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
           { value: "resume", label: "Earlier" },
         ]}
       />
-      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: x.name }))} onInput={(id) => app.switchProject(id)} />
+      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: projectLabel(x, projects) }))} onInput={(id) => app.switchProject(id)} />
       {/* Keyed by project: a photo belongs to the project it was sent to. */}
       {mode === "new" ? <NewForm key={projectId} onStarted={p.onStarted} /> : <Earlier key={projectId} onStarted={p.onStarted} />}
     </div>
@@ -250,8 +250,9 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const nav = useContext(PhoneNav);
   // Read over this list, which Back returns to.
+  // Read from a search, it opens on the first message that says it.
   const read = (projectId: string, c: EarlierConversation) =>
-    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title }, lastRead: c.conversationId });
+    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title, ...(searching(query) && { find: query.trim() }) }, lastRead: c.conversationId });
   const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.

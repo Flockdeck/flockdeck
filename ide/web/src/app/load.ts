@@ -15,7 +15,7 @@ export interface Loaded<T> {
   /** Whether the read under way has waited the window's stillWaiting with no answer. It goes on: Try again starts another. */
   slow: boolean;
   setError(error: string | undefined): void;
-  /** Puts in a value the view already has, such as the list an action replied with. */
+  /** Puts in a value the view already has, such as the list an action replied with. A read already out is dropped. */
   set(value: T | ((was: T | undefined) => T)): void;
   /** Reads now. A reply to an earlier read that comes after it is dropped. */
   again(): Promise<void>;
@@ -93,5 +93,12 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
     missed.current = false;
     void again();
   }, [options.paused]);
-  return { value, error, failed, slow, setError, set: (v) => setValue(v as T), again };
+  // A value put in, as from an event or an action's reply, is newer than the
+  // answer to a read already out, which is then dropped.
+  const set = (v: T | ((was: T | undefined) => T)) => {
+    ask();
+    setSlow(false);
+    setValue(v as T);
+  };
+  return { value, error, failed, slow, setError, set, again };
 }

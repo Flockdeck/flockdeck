@@ -57,7 +57,7 @@ export const pages: {
       "js-debug path": ["debugger", "node debugging"],
       "Fold markers beside the line numbers": ["folding", "gutter", "collapse"],
       "Sticky lines": ["sticky scroll", "scope", "function name at the top"],
-      "Inlay hints": ["parameter names", "type hints"],
+      "Inlay hints": ["parameter names", "type hints", "LSP"],
       "TODO words": ["FIXME", "HACK", "comments"],
     },
   },
@@ -93,7 +93,7 @@ export const pages: {
     keptBy: "project",
     settings: ["Provider for new sessions", "Model for new sessions", "Ask before a session starts a helper", "Reformat files with the language server when they are saved", "Run the latest tests again when a file is saved"],
     aliases: {
-      "Reformat files with the language server when they are saved": ["format on save", "formatter"],
+      "Reformat files with the language server when they are saved": ["format on save", "formatter", "LSP", "prettier", "gofmt"],
       "Run the latest tests again when a file is saved": ["rerun on save", "watch tests"],
       "Ask before a session starts a helper": ["spawn", "team", "helpers", "subagents"],
       "Model for new sessions": ["default model", "opus", "sonnet", "haiku"],
@@ -115,7 +115,7 @@ export const pages: {
     page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)),
     keptBy: "host",
     settings: ["Sign-in", "Claude Code", "Install Claude Code", "Update Claude Code", "API keys"],
-    aliases: { "Sign-in": ["sign in", "log in", "login", "sign out", "log out", "switch account", "Claude account", "subscription"], "API keys": ["token", "secret", "ANTHROPIC_API_KEY"] },
+    aliases: { "Sign-in": ["sign in", "log in", "login", "sign out", "log out", "logout", "switch account", "Claude account", "subscription"], "API keys": ["token", "secret", "ANTHROPIC_API_KEY"] },
   },
   {
     id: "providers",
@@ -123,7 +123,7 @@ export const pages: {
     page: lazy(() => import("../providers/ProviderSettings.tsx").then((m) => m.ProviderSettings)),
     keptBy: "host",
     allProjects: true,
-    settings: ["Providers", "Add provider", "Local (Ollama)", "Anthropic-compatible service", "Test"],
+    settings: ["Providers", "Add provider", "Local (Ollama)", "Local (mlx-asm)", "Anthropic-compatible service", "Test"],
     aliases: { Providers: ["local model", "Ollama", "base URL", "offline model", "self-hosted"] },
   },
   {

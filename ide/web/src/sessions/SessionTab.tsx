@@ -19,12 +19,13 @@ import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { HelpersLine, LimitNotice, StuckNotice } from "./lateNotices.ts";
+import { HelpersLine, LimitNotice, MovingNotice, StuckNotice } from "./lateNotices.ts";
+import { quietOnActivity } from "./quiet.ts";
 import { lazy } from "../app/lazy.tsx";
 
 // The desktop's other lines over a session, loaded as lateNotices.ts loads its.
-const FinishedLine = lazy(() => import("./Helpers.tsx").then((m) => m.FinishedLine), "");
-const QueuedLine = lazy(() => import("./Queue.tsx").then((m) => m.QueuedLine), "");
+const FinishedLine = quietOnActivity(lazy(() => import("./Helpers.tsx").then((m) => m.FinishedLine), ""));
+const QueuedLine = quietOnActivity(lazy(() => import("./Queue.tsx").then((m) => m.QueuedLine), ""));
 const QueueForm = lazy(() => import("./QueueForm.tsx").then((m) => m.QueueForm), "");
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
@@ -94,21 +95,22 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             busyLabel={image.attaching ? "Uploading..." : undefined}
             onClick={() => picker.current?.click()}
           >
-            Attach image
+            Attach images
           </OwnerButton>
           <input
             ref={picker}
             type="file"
             hidden
+            multiple
             accept={imageTypes.join(",")}
             onChange={(e) => {
-              const f = e.currentTarget.files?.[0];
-              if (f) image.attach(s, f);
+              image.attach(s, [...(e.currentTarget.files ?? [])]);
               e.currentTarget.value = "";
             }}
           />
         </div>
         <LimitNotice session={s} />
+        <MovingNotice session={s} />
         <StuckNotice session={s} />
         <HelpersLine session={s} />
         <FinishedLine session={s} />

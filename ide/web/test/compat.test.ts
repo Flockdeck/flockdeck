@@ -183,9 +183,9 @@ test("minor 15: a download is offered Cancel only by a host that can end one", {
     t.after(() => view.unmount());
     await until(() => view.root.textContent!.includes("Not running"));
     await settled(() => button(view.root, "Download model").click());
-    await until(() => view.root.textContent!.includes("Downloading") || [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
+    await until(() => view.root.textContent!.includes("Downloading") || [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Pause download"));
     await settled();
-    assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"), minor >= 15, String(minor));
+    assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Pause download"), minor >= 15, String(minor));
     assert.ok(!host.calls.some((c) => c.method === "providers.cancelPull"));
   }
 });

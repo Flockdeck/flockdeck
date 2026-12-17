@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // A session's queued prompt is typed into it, as a paste and then Enter, once
@@ -78,7 +80,8 @@ func (s *session) atPrompt() bool {
 // typeQueued types the queued prompt a moment after the session comes to its
 // prompt, if it is still there then. The caller holds m.mu.
 func (m *Manager) typeQueued(s *session) {
-	if s.Queued == "" || s.typing || !s.atPrompt() {
+	// A move waiting for the turn goes first; the prompt is typed after it.
+	if s.Queued == "" || s.typing || s.MovingTo != "" || !s.atPrompt() {
 		return
 	}
 	s.typing = true
@@ -107,4 +110,49 @@ func (m *Manager) typeNow(s *session, launch, text string) {
 	if err != nil {
 		m.o.Log.Printf("claude: typing the queued prompt of %s: %v", s.ID, err)
 	}
+}
+
+// queuedDropped is what a session says when it drops the prompt queued for a
+// conversation it no longer holds, after /clear or a restart that could not
+// resume it.
+const queuedDropped = "The prompt queued for its earlier conversation was not sent."
+
+// moveAfterTurn notes that the session with id moves to the provider with id
+// to once its turn ends, when it is working or asking the user, and gives it
+// then. It is false for a session between turns, which moves at once.
+func (m *Manager) moveAfterTurn(id, to string) (proto.Session, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil || s.term == nil || s.busy || s.State != proto.StateWorking && s.State != proto.StateWaiting {
+		return proto.Session{}, false
+	}
+	s.MovingTo = to
+	m.save()
+	m.changed(s)
+	return s.view(), true
+}
+
+// moveQueued starts the move a session waits for once its turn has ended.
+// A move refused then is said in its notice. The caller holds m.mu.
+func (m *Manager) moveQueued(s *session) {
+	if s.MovingTo == "" || s.moving || !s.atPrompt() {
+		return
+	}
+	s.moving = true
+	id, to := s.ID, s.MovingTo
+	go func() {
+		defer guard.Recover("moving a session once its turn ended")
+		// A turn begun meanwhile is waited for again.
+		_, err := m.MoveTo(context.Background(), proto.SessionMoveParams{ID: id, Provider: to, AfterTurn: true})
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		s.moving = false
+		if err != nil && s.MovingTo == to {
+			s.MovingTo = ""
+			s.Notice = "It was not moved once its turn ended: " + reason(err)
+			m.save()
+			m.changed(s)
+		}
+	}()
 }

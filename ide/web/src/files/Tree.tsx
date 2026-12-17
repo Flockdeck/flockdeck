@@ -20,7 +20,7 @@ import { memo } from "../app/memo.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
-import { unsavedPaths } from "./buffers.ts";
+import { goneText, unsavedPaths } from "./buffers.ts";
 import { copyName, typeTag, droppable, folderPath, nameError, renamedIn, treeCopyKey } from "./ops.ts";
 import { baseOf, dirOf, join } from "./paths.ts";
 import { moveEntry, unsavedUnder } from "./move.ts";
@@ -28,11 +28,14 @@ import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving, type AllRows } from "../app/roving.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
-import { goneText, lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
+import { lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
 import { HostError } from "../net/transport.ts";
 import { plural, visible } from "../app/text.ts";
 import { folderMask } from "../search/mask.ts";
-import { Scratches } from "../scratch/Scratches.tsx";
+import { lazy } from "../app/lazy.tsx";
+
+// Closed until opened, at the foot of the tree: its code loads after the tree is drawn.
+const Scratches = lazy(() => import("../scratch/Scratches.tsx").then((m) => m.Scratches), "");
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";

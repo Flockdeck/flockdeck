@@ -8,7 +8,7 @@ export const kindNames: Record<ProviderKind, string> = {
   anthropic: "Anthropic",
   custom: "Anthropic-compatible service",
   ollama: "Local (Ollama)",
-  mlxasm: "mlx-asm (local)",
+  mlxasm: "Local (mlx-asm)",
 };
 
 /** The program Flockdeck runs for a provider of a kind whose server runs on the machine. */

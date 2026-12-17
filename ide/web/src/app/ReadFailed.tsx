@@ -6,7 +6,7 @@ import { ErrorText } from "../controls/Notes.tsx";
 import { useState } from "preact/hooks";
 import type { FailKind } from "./errors.ts";
 import { NotARepo } from "../changes/MakeRepo.tsx";
-import { Loading } from "./loading.tsx";
+import { Loading, stillWaitingText } from "./loading.tsx";
 
 /** The part of a load that a failure needs: why it failed, and how to read again. */
 export interface Failed {
@@ -45,7 +45,7 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
   if (waiting)
     return (
       <div class="read-failed" role="status">
-        <p>Still waiting for the machine.</p>
+        <p>{stillWaitingText}</p>
         {again}
       </div>
     );
@@ -72,7 +72,7 @@ export function ReadFailed(p: { load: Failed; title?: string }) {
 export function Waiting(p: { text: string; load: Failed }) {
   return (
     <>
-      <Loading text={p.text} />
+      <Loading text={p.text} waits={false} />
       {p.load.slow && <ReadFailed load={p.load} />}
     </>
   );

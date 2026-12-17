@@ -74,7 +74,7 @@ func Shelve(ctx context.Context, dir string, store ShelfStore, project, repo str
 	if _, err := startsOperation(ctx, dir); err != nil {
 		return none, err
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return none, err
 	}

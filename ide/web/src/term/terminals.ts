@@ -25,6 +25,7 @@ import { terminalKey, zoomAfter, zoomsBy } from "./zoom.ts";
 import { copyOrSay, pasteOrSay } from "../app/bits.tsx";
 import { pastable } from "./paste.ts";
 import { errorText } from "../app/errors.ts";
+import { endedText } from "./Ended.tsx";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 // xterm.js draws these itself, so they are the tokens' values, not var().
@@ -98,6 +99,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   let stream: HostStream | undefined;
   const readies = new Set<() => void>();
+  const endings = new Set<() => void>();
+  let ended = false;
   // The PTY's size, and the window that chose it. The window that typed last
   // sizes a terminal; the others show its columns without sending a size.
   let size: { cols: number; rows: number } | undefined;
@@ -300,7 +303,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
           // a session's end is said by its state.
           ended: () => {
             term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n");
-            if (sayEnd) announce(`${t.title || "The terminal"} has ended`);
+            ended = true;
+            endings.forEach((l) => l());
+            if (sayEnd) announce(endedText(t.title, app.nextStep(id)));
           },
           // Attaching again starts from the replay, so the screen is cleared
           // once what was already given to xterm has been written.
@@ -403,6 +408,11 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       readies.add(listener);
       if (stream) listener();
       return () => void readies.delete(listener);
+    },
+    onEnded(listener) {
+      endings.add(listener);
+      if (ended) listener();
+      return () => void endings.delete(listener);
     },
     reattach() {
       if (disposed) return;

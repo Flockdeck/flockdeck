@@ -84,10 +84,10 @@ func (s *share[T]) start(key string, r *shareRun[T]) {
 	close(r.done)
 }
 
-// statusShare shares git status runs for each folder. Every window, the
-// phone and the diff, stage and commit checks ask for the status of the
-// checkout a session is changing, and on a large repository each run takes a
-// second or more of CPU for the same answer.
+// statusShare shares git status runs for each folder. Every window and the
+// phone ask for the status of the checkout a session is changing, as the
+// diff, stage and commit checks ask for its changes, and on a large
+// repository each run takes a second or more of CPU for the same answer.
 type statusShare struct{ share[proto.StatusResult] }
 
 func newStatusShare() *statusShare { return &statusShare{} }

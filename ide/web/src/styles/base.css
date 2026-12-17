@@ -42,7 +42,10 @@ textarea {
 .command-row.is-selected:focus-visible,
 .debug-frames button.on:focus-visible,
 .settings-nav button[aria-current="page"]:focus-visible,
-.diff-num.is-picked:focus-visible {
+.diff-num.is-picked:focus-visible,
+.check input:checked:focus-visible,
+.phone-filter button[aria-pressed="true"]:focus-visible,
+.phone-keys .phone-key-ctrl[aria-pressed="true"]:focus-visible {
   outline-color: var(--tx-hi);
 }
 .card-waiting :focus-visible {

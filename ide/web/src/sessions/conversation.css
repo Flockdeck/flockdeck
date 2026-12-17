@@ -27,6 +27,19 @@
   overflow-wrap: anywhere;
   max-width: 80ch;
 }
+/* The message a search found: laid out whatever its place, so that it can be scrolled to. */
+.conversation-turn.is-found {
+  content-visibility: visible;
+  box-shadow: inset 3px 0 0 var(--bl);
+  padding-left: var(--s-8);
+}
+/* The words it says, in the theme's colours: the browser's own yellow is for its own find. */
+.conversation-text mark {
+  background: none;
+  color: inherit;
+  font-weight: var(--fw-strong);
+  text-decoration: underline 2px var(--bl);
+}
 .conversation-end {
   padding: var(--s-8) 0;
 }

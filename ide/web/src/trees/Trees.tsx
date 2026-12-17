@@ -14,6 +14,9 @@ import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { NotARepo, notARepo } from "../changes/MakeRepo.tsx";
 
+/** Said while the project has no worktree but its own folder. */
+export const firstWorktreeText = "A worktree is another folder of the project with its own branch, so a session can change files there without touching the ones you have open. Create one below, or choose New worktree when you start a session.";
+
 export function Trees() {
   const app = useApp();
   const { projectId, status, repos } = useAppPick("projectId", "conn", "projects", "status", "repos");
@@ -32,7 +35,7 @@ export function Trees() {
   // git's own refusal is no help: what the folder needs is said, with the way on.
   if (notARepo({ status, repos })) return <NotARepo />;
   const { list, act } = trees;
-  if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
+  if (!list || !act) return trees.error ? <div class="page"><ErrorText>{trees.error}</ErrorText></div> : <Loading text="Loading worktrees..." />;
   // A read that failed keeps the list it had: said quietly, since the rows
   // are still those last read.
   const error = action.error;
@@ -80,6 +83,8 @@ export function Trees() {
       ))}
       {menu.node}
       <h2 class="page-title">Worktrees</h2>
+      {/* Before the first one, what a worktree is and where one comes from. */}
+      {list.worktrees.length <= 1 && <p class="muted">{firstWorktreeText}</p>}
       {landFirstText(list, nameOf) && <p class="muted">{landFirstText(list, nameOf)}</p>}
       <table class="table">
         <thead>

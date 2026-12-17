@@ -8,6 +8,98 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.41 (17 December 2026)
+
+Sessions:
+
+- Move back moves a working session once its turn ends (protocol
+  minor 24); Move now asks first.
+- A move during a turn says the turn stopped part way.
+- A queued prompt dropped for a new conversation is said in the
+  session's notice.
+- Attach photos and Attach images take several pictures at once.
+- A long session name takes two lines in the phone's list.
+- Read from a conversation search opens on the message with the words.
+- Find in a session's terminal with no match offers "Search the whole
+  conversation".
+
+Review:
+
+- A failed check's output links the files and lines it names.
+- The checks' count names the failed ones.
+- Review of main says where work to review comes from, with New
+  session; Worktrees says what a worktree is before the first.
+
+Local models:
+
+- The mlx-asm kind is "Local (mlx-asm)".
+- Cancel download is Pause download, and says what came down is kept.
+
+Settings:
+
+- Start at sign-in and the daily update check say "On by default."
+- Search finds logout, prettier, gofmt and LSP.
+- A Watch device's General and Terminal say which settings it can
+  change.
+
+Notifications:
+
+- Tapping a push opens what it is about in the desktop layout too.
+
+Help and logs:
+
+- The log's row says tokens and keys are hidden in it.
+- Check this machine has Copy report.
+- The phone's More has a Help and logs row.
+
+Projects:
+
+- Two projects of one name read "web (in shop)" and "web (in blog)".
+- The phone's Files says when a project's folder is gone.
+
+Devices:
+
+- Revoke and Make Watch on the device in use say the way back.
+- Turning remote access off says devices stay paired.
+
+Terminal:
+
+- A dock terminal whose process ended offers Rerun or New shell.
+- "Sized by another window" says what it means for the lines.
+
+Search:
+
+- Settings are found by their other words, as in Settings.
+- New shell, and more first words: hotkeys, new chat, file tree.
+- Actions and settings are ranked by words, not scattered letters.
+- The empty editor names F1 for the keyboard shortcuts.
+
+Accessibility:
+
+- The focus ring shows on a ticked box, a pressed filter and held Ctrl.
+- Five views' errors are read out.
+- Commit, fetch, pull and push say they are done.
+
+Performance:
+
+- First loads, compressed: the phone 2,538 bytes smaller, the desktop
+  window 1,734 and the entry 1,093.
+- The working-tree check is remembered per folder, and a diff, the
+  last commit, the branches, the refs and the worktree list each run
+  git once or twice less.
+- Flockdeck answers its first window in about 45 ms, not 85, and
+  sweeps git's temporary folders after.
+- A working session's tools redraw only its head; Team redraws only
+  the lines that change.
+
+Fixes:
+
+- A state file held for a moment on Windows no longer stops the start.
+- A helper's answer that cannot be read is moved aside and named; one
+  the disk refused is saved again until it lands.
+- A view loading for 10 s adds "Still waiting for the machine."
+- A limit that ends during the limits read no longer stays shown.
+
 ## v1.0.40 (17 December 2026)
 
 Sessions:

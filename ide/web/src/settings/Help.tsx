@@ -54,6 +54,7 @@ export function Help() {
   const { lines, load } = useLog(true);
   const [status, setStatus] = useState<HostStatus>();
   useEffect(() => void app.transport.call("host.status", {}).then(setStatus, () => {}), []);
+  const version = status && `Flockdeck ${status.version}, ${status.os} ${status.arch}`;
   const download = () =>
     void app.attempt(async () => {
       const { stream } = await app.transport.call("host.logsDownload", {});
@@ -72,7 +73,7 @@ export function Help() {
           Open
         </Button>
       </Row>
-      <Row label="Flockdeck log">
+      <Row label="Flockdeck log" help="Tokens and keys are hidden in it as it is written. It still names your projects and files, so look it over before you share it.">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open
         </Button>
@@ -84,7 +85,7 @@ export function Help() {
         <summary>Last lines of the Flockdeck log</summary>
         <LogLines lines={lines} last={8} />
       </details>
-      <CheckComputer />
+      <CheckComputer version={version} />
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">
           Install Flockdeck on another machine

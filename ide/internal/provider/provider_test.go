@@ -237,3 +237,14 @@ func TestTheMLXASMPresetSaysWhyItCannotRun(t *testing.T) {
 		t.Errorf("on Linux the preset says %q", got)
 	}
 }
+
+// The kinds whose server runs on the machine read alike, "Local (...)", so
+// they are found together when choosing what to add.
+func TestLocalPresetsAreNamedAlike(t *testing.T) {
+	for _, p := range Presets() {
+		local := p.Provider.Kind == proto.ProviderOllama || p.Provider.Kind == proto.ProviderMLXASM
+		if local != strings.HasPrefix(p.Name, "Local (") || p.Name != p.Provider.Name {
+			t.Errorf("preset %q (kind %s, provider named %q)", p.Name, p.Provider.Kind, p.Provider.Name)
+		}
+	}
+}

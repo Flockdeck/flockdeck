@@ -15,6 +15,7 @@ import { behindRemote } from "./remotefail.ts";
 import { hasStaged } from "./diff.ts";
 import { hostHas } from "../app/hostcaps.ts";
 import { ordered } from "../app/latest.ts";
+import { announce } from "../app/spoken.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
 const committedWhole = (s: StatusResult): boolean => {
@@ -104,6 +105,12 @@ export interface GitWindow {
   open(tab: Tab): void;
 }
 
+/** What a screen reader is told when a commit is made, since the box and the list empty under the focus. */
+export const committedText = (files: number, amended: boolean) => (amended ? "Amended the last commit." : `Committed ${plural(files, "file")}.`);
+
+/** What a screen reader is told when a fetch, pull or push is done: the page shows it only in the counts. */
+export const ranText: Record<GitAction, string> = { fetch: "Fetched.", pull: "Pulled.", push: "Pushed." };
+
 export class Git {
   #w: GitWindow;
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,18 +199,22 @@ export class Git {
     const here = this.#here();
     store.set({ gitBusy: what, gitError: undefined });
     let done = false;
+    // A pull that stopped for conflicts says so itself.
+    let stopped = false;
     try {
       if (what === "pull") {
         // With no way named, the host uses the one the project keeps; it fast-forwards when it can.
         const res = await transport.call("vcs.pull", { ...base, ...(opts.mode ? { mode: opts.mode } : {}) });
         const conflicts = res.conflicts ?? [];
         if (conflicts.length > 0 && here()) {
+          stopped = true;
           this.#w.open({ kind: "conflict", path: conflicts[0]!.path, checkout: base.checkout });
           this.#w.say(`The pull stopped with ${plural(conflicts.length, "conflict")} to resolve.`);
         }
       } else await transport.call(`vcs.${what}`, what === "push" ? { ...base, ...opts } : base);
       done = true;
       if (what !== "fetch" && here()) store.set({ pushRejected: undefined });
+      if (here() && !stopped) announce(ranText[what]);
     } catch (e) {
       const err = e as HostError;
       const text = withDetail(err, this.#w.machine());
@@ -297,7 +308,11 @@ export class Git {
         staged: !whole && commitWay(checked, { state: store.get(), machine: this.#w.machine() }).stagedParts ? true : undefined,
       });
       rememberMessage(storage, projectId, message);
-      if (here()) store.set({ commitMessage: "", unchecked: new Set(), amending: undefined });
+      if (here()) {
+        store.set({ commitMessage: "", unchecked: new Set(), amending: undefined });
+        // The box and the list empty under the focus: a screen reader is told why.
+        announce(committedText(checked.length, !!amending));
+      }
     } catch (e) {
       const err = e as HostError;
       const text =

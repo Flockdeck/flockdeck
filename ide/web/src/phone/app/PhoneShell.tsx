@@ -17,8 +17,8 @@ import { SpawnAsk } from "../../team/SpawnQuestion.tsx";
 import { useSelect, useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/Button.tsx";
 import { Announce } from "../../controls/Announce.tsx";
-import { refocus } from "../../controls/opener.ts";
-import { Logo } from "../../controls/Icon.tsx";
+import { refocus } from "../../controls/refocus.ts";
+import { Logo } from "../../controls/Logo.tsx";
 import { checkoutName, waitingCount } from "../../sessions/order.ts";
 import { branchTitle, editedPath, stateLine } from "../../sessions/row.ts";
 import { versionText } from "../../devices/trouble.ts";
@@ -27,8 +27,7 @@ import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
 import { LateDialogs, Notice } from "../../app/lateOverlays.tsx";
-import { HelpersLine, LimitNotice, StuckNotice } from "../../sessions/lateNotices.ts";
-import { useNewAddress } from "../../app/newAddress.tsx";
+import { HelpersLine, LimitNotice, MovingNotice, StuckNotice } from "../../sessions/lateNotices.ts";
 import { openCount } from "../cards/count.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { PhoneNav } from "./navContext.ts";
@@ -36,8 +35,8 @@ import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/paths.ts";
-import { onPushTap, tapIsFor } from "./pushTap.ts";
-import { tapTarget, type TapTarget } from "./tapTarget.ts";
+import { usePushTap } from "./pushTap.ts";
+import type { TapTarget } from "./tapTarget.ts";
 import { roster } from "../sessions/groups.ts";
 import { followBack } from "./back.ts";
 import { visible } from "../../app/text.ts";
@@ -76,6 +75,8 @@ const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
 const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
 const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
+// Shown only once the host refuses this page's token.
+const NewToken = lazy(() => import("./NewToken.tsx").then((m) => m.NewToken));
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   const app = useApp();
@@ -148,23 +149,8 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     };
   }, []);
   // A push notification tapped: acted on once the sessions are known.
-  const [tapped, setTapped] = useState(!!fromPush);
+  usePushTap(!!fromPush, useContext(RemoteContext)?.machineId, (target) => go(target));
   const [compared, setCompared] = useState<HistoryView>();
-  // A tap for another machine is the remote window's to open.
-  const machineId = useContext(RemoteContext)?.machineId;
-  useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
-  // With the requests read too, so that a session waiting on one opens on its cards.
-  const { requestsRead } = useAppPick("requestsRead");
-  useEffect(() => {
-    const sessions = app.state.sessions;
-    if (!tapped || !sessions || !requestsRead) return;
-    setTapped(false);
-    // A Watch device, or a host without remote, has no devices to show.
-    void app.transport.call("devices.list", {}).then(
-      (l) => go(tapTarget(sessions, Date.now(), l.devices ?? [])),
-      () => go(tapTarget(sessions)),
-    );
-  }, [tapped, known, requestsRead]);
   const go = (target: TapTarget | undefined) => {
     if (target?.kind === "devices") nav.set({ tab: "more", screen: undefined });
     else if (target?.kind === "session") openSession(target.sessionId);
@@ -271,6 +257,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           </div>
           {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
           <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined, moreSeek: "addProvider" }) }} />
+          <MovingNotice session={open} />
           <StuckNotice session={open} />
           <HelpersLine session={open} onOpen={openSession} onTeam={showTeam} />
           </>
@@ -310,7 +297,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} onStartTeam={(startRole) => nav.set({ tab: "start", screen: undefined, startMode: "new", startRole })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} onReview={() => nav.set({ tab: "review", screen: undefined, reviewFile: undefined })} />;
   else if (screen?.kind === "conversation" && !app.watchOnly)
-    body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;
+    body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} find={screen.find} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} show={reviewFile} />;
   else if (screen?.kind === "whatsNew")
@@ -354,22 +341,6 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
         }}
       />
     </Frame>
-  );
-}
-
-/** A token the host no longer takes: paste the address it printed since, as on the desk. */
-function NewToken() {
-  const app = useApp();
-  const { connect, field } = useNewAddress(app);
-  return (
-    <form class="phone-page" onSubmit={(e) => (e.preventDefault(), connect())}>
-      <h2>This page's access token no longer works</h2>
-      <p>Paste the new address Flockdeck printed on the machine, or run flockdeck there with no command.</p>
-      {field}
-      <Button variant="primary" submit>
-        Connect
-      </Button>
-    </form>
   );
 }
 

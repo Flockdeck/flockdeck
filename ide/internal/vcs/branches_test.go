@@ -191,3 +191,24 @@ func TestABranchInAnotherWorktreeIsRefusedByName(t *testing.T) {
 		t.Errorf("on %q after the refusals", st.Checkout.Branch)
 	}
 }
+
+// The current branch is the one the list marks. A branch with no commit yet,
+// which the list leaves out, is still current, and a detached HEAD has none.
+func TestTheCurrentBranchHasNoCommitYetOrNoneWhenDetached(t *testing.T) {
+	work, _ := repos(t)
+	current := func() (string, string) {
+		b, err := Branches(ctx, work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Current, refs(t, work).Current
+	}
+	git(t, work, "switch", "-q", "--orphan", "fresh")
+	if b, r := current(); b != "fresh" || r != "fresh" {
+		t.Errorf("with no commit yet: branches say %q, refs %q, want fresh", b, r)
+	}
+	git(t, work, "switch", "-q", "--detach", "main")
+	if b, r := current(); b != "" || r != "" {
+		t.Errorf("detached: branches say %q, refs %q, want none", b, r)
+	}
+}

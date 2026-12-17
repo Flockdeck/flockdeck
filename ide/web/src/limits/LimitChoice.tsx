@@ -10,7 +10,7 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useProviders } from "../providers/state.ts";
 import { continueChoices } from "./model.ts";
-import { limitTitle, waitText } from "./text.ts";
+import { limitTitle, waitText } from "./words.ts";
 import { useProviderStatus } from "../providers/status.ts";
 import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";

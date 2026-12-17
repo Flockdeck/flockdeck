@@ -14,7 +14,8 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SettingsTab } from "../src/settings/Settings.tsx";
 import { dot, filterOf, stateLine } from "../src/sessions/model.ts";
 import { continueChoices } from "../src/limits/model.ts";
-import { limitTitle, resetText } from "../src/limits/text.ts";
+import { resetText } from "../src/limits/text.ts";
+import { limitTitle } from "../src/limits/words.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
 import { said } from "../src/app/spoken.ts";
@@ -24,9 +25,10 @@ import { button, isOff, mount, settled, until } from "./dom.ts";
 const local: Provider = { id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 };
 const service: Provider = { id: "svc", name: "Service", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "glm" };
 
-/** A desk on a fake host whose one project has one session, with no terminal so none is drawn. */
-async function desk(t: { after(f: () => void): void }, session: Parameters<FakeHost["addSession"]>[2]) {
+/** A desk on a fake host of minor, the newest when left out, whose one project has one session, with no terminal so none is drawn. */
+async function desk(t: { after(f: () => void): void }, session: Parameters<FakeHost["addSession"]>[2], minor?: number) {
   const host = new FakeHost();
+  if (minor !== undefined) host.minor = minor;
   const p = host.addProject("orchard", "/o");
   host.providers = [local, service];
   const s = host.addSession(p.id, "Fix the form", { termId: undefined, provider: "anthropic", ...session });
@@ -177,8 +179,30 @@ test("a session that runs out is told on the desktop with its reset time and the
   assert.equal(app.state.toast!.text, "2 sessions are out of Claude usage: Fix the form and Write the docs");
 });
 
-test("a session in a turn is not moved back under it, and is offered once the turn ends", async (t) => {
+test("Move back moves a session at its prompt at once, and one in a turn once the turn ends", async (t) => {
   const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  const working = host.addSession(p.id, "Add the tests", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "working" });
+  await app.loadSessions();
+  host.limits = { limited: false };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+  assert.ok(view.root.textContent!.includes("Add the tests is in the middle of a turn, so it moves once it ends."));
+  await settled(() => button(view.root, "Move 2 sessions back").click());
+  await until(() => host.sessions[0]!.provider === "anthropic");
+  const asked = host.calls.filter((c) => c.method === "sessions.moveTo").map((c) => c.params);
+  assert.deepEqual(asked, [{ id: host.sessions[0]!.id, provider: "anthropic" }, { id: working.id, provider: "anthropic", afterTurn: true }]);
+  assert.ok(host.sessions[1]!.provider === "loc" && host.sessions[1]!.movingTo === "anthropic", "the session at work waits for its turn");
+  await until(() => said.get().text === "Fix the form is back on Anthropic. Add the tests is in the middle of a turn, so it moves once it ends.");
+  await until(() => !view.root.textContent!.includes("Claude can be used again"));
+
+  await settled(() => host.setSession(working.id, { state: "idle" }));
+  await until(() => host.sessions[1]!.provider === "anthropic");
+  assert.equal(host.sessions[1]!.movingTo, undefined);
+});
+
+test("an older host's Move back leaves a session in a turn and offers it once the turn ends", async (t) => {
+  const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" }, 23);
   const working = host.addSession(p.id, "Add the tests", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "working" });
   await app.loadSessions();
   host.limits = { limited: false };
@@ -195,6 +219,24 @@ test("a session in a turn is not moved back under it, and is offered once the tu
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[1]!.provider === "anthropic");
 });
+
+test("a session waiting to move says so, and Move now asks before it cuts the turn short", async (t) => {
+  const { host, app, s } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "working", movingTo: "anthropic" });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Waiting to move to Anthropic"));
+  assert.ok(view.root.textContent!.includes("It moves once its turn ends, so the turn is not cut short."));
+  assert.equal(stateLine(app.state.sessions!.find((x) => x.id === s.id)!), "working, moves once the turn ends", "its row says so too");
+  await settled(() => button(view.root, "Move now...").click());
+  const dialog = app.state.dialog;
+  assert.ok(dialog?.kind === "confirm" && dialog.danger);
+  assert.ok(dialog.text.includes("Its turn stops part way"));
+  assert.ok(!host.calls.some((c) => c.method === "sessions.moveTo"), "nothing moves before it is confirmed");
+  await dialog.run();
+  assert.deepEqual(host.calls.find((c) => c.method === "sessions.moveTo")!.params, { id: s.id, provider: "anthropic" });
+  await until(() => !view.root.textContent!.includes("Waiting to move"));
+});
+
 
 test("moving back tries every session, and a refusal names the session it was for", async (t) => {
   const { host, app, p } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
@@ -317,7 +359,7 @@ test("moving back, or Not now, leaves the focus near the notice that goes, and m
   await press(button(again.root, "Move 1 session back"));
   await until(() => host.sessions[0]!.provider === "anthropic" && !again.root.textContent!.includes("used again"));
   await until(focusLeftNotice);
-  await until(() => said.get().text === "Fix the form is back on Anthropic");
+  await until(() => said.get().text === "Fix the form is back on Anthropic.");
 });
 
 test("Wait on a session out of credit says to add credit, not to wait for a reset", async (t) => {

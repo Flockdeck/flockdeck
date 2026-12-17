@@ -70,7 +70,7 @@ func Stash(ctx context.Context, dir, message string, untracked bool, paths []str
 		}
 		picked[p] = true
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return err
 	}

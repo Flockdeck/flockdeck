@@ -1,8 +1,7 @@
 import { useEffect } from "preact/hooks";
 import { createStore, useStore } from "../app/store.ts";
-import type { AgentRole, TeamState } from "../../../proto/ts/proto.ts";
+import type { TeamState } from "../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { useLoad } from "../app/load.ts";
 import type { Transport } from "../net/transport.ts";
 
 /**
@@ -73,13 +72,4 @@ export function useTeam(): TeamState | undefined {
     return team.use(app.transport);
   }, [conn.status]);
   return state;
-}
-
-/** The roles a new session may take: none when they cannot be read, undefined until the read is answered. */
-/** A new session's choice of role: none, or one of the project's. */
-export const roleOptions = (roles: readonly AgentRole[]) => [{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))];
-
-export function useRoles(deps: unknown[] = [], skip = false): AgentRole[] | undefined {
-  const app = useApp();
-  return useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles, () => []), deps, { skip }).value;
 }

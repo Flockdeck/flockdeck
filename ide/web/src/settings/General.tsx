@@ -195,6 +195,8 @@ function StartAtSignIn() {
       <p class="muted">Flockdeck starts in the background with no window, and the sessions that were running start again.</p>
       <Switch
         label="Start Flockdeck when you sign in"
+        // An installed release turns it on at its first start.
+        byDefault
         checked={status.on}
         saving={!!saving.busy}
         disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? turnOnAtComputer : undefined)}

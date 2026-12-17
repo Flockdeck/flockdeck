@@ -36,7 +36,7 @@ import {
 } from "../src/dock/model.ts";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { readFileSync } from "node:fs";
-import { mount, settled, until, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 import { panesOf } from "../src/desk/panes.ts";
 
 test("a pane shows in its half of an area in place of the one there, and two halves split the area", () => {
@@ -511,4 +511,27 @@ test("a large paste into a terminal asks first, then reaches it whole, in pieces
   // A small paste goes at once.
   await settled(() => paste("echo hi\n"));
   await until(() => sent().at(-1) === "echo hi\r");
+});
+
+test("Find in a session's terminal that finds nothing offers its whole conversation, opened on the first message that says it", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  const s = host.addSession(app.state.projectId!, "Upload form");
+  await settled(() => host.emit("session.changed", s));
+  await until(() => !!app.state.sessions?.some((x) => x.id === s.id));
+  const held = terminal(app, s.termId!, "claude");
+  let told: (i: number, n: number) => void = () => {};
+  held.onMatches = (l) => ((told = l), () => {});
+  held.find = () => {};
+  app.store.set({ command: { chip: "Everything", find: true, term: s.termId! } });
+  const box = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => box.unmount());
+  const field = box.root.querySelector<HTMLInputElement>("#find-term")!;
+  await settled(() => ((field.value = " retry "), field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)));
+  await settled(() => told(0, 3));
+  assert.ok(![...box.root.querySelectorAll("button")].some((b) => b.textContent === "Search the whole conversation"), "not while the terminal has it");
+  await settled(() => told(-1, 0));
+  await settled(() => button(box.root, "Search the whole conversation").click());
+  assert.equal(app.state.command, undefined, "the box closes");
+  const tab = app.state.layout.groups.flatMap((g) => g.tabs).find((x) => x.kind === "conversation");
+  assert.deepEqual(tab, { kind: "conversation", projectId: s.projectId, conversationId: s.conversationId, title: "Upload form", find: "retry" });
 });

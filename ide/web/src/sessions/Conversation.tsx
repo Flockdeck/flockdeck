@@ -31,13 +31,37 @@ export const speakerChanges = (turns: readonly Pick<Turn, "claude">[]): boolean[
 /** The tools a message used, in a line. */
 export const usedLine = (tools: readonly string[] | undefined) => (tools?.length ? `Used ${tools.join(", ")}.` : "");
 
-export function ConversationTab(p: { projectId: string; conversationId: string }) {
+/** The first of turns whose text says find, case aside, as a search of conversations matches it; -1 for none. */
+export const firstSaying = (turns: readonly Pick<Turn, "text">[], find: string): number => {
+  const q = find.toLowerCase();
+  return turns.findIndex((t) => t.text.toLowerCase().includes(q));
+};
+
+/** text with its first stretch that says find marked, as the place a search found. */
+function Marked(p: { text: string; find: string }) {
+  const at = p.text.toLowerCase().indexOf(p.find.toLowerCase());
+  if (at < 0) return <>{p.text}</>;
+  const end = at + p.find.length;
+  return (
+    <>
+      {p.text.slice(0, at)}
+      <mark>{p.text.slice(at, end)}</mark>
+      {p.text.slice(end)}
+    </>
+  );
+}
+
+export function ConversationTab(p: { projectId: string; conversationId: string; find?: string }) {
   const app = useApp();
   return <ConversationView {...p} open={(id) => app.openSession(id)} />;
 }
 
-/** The conversation, opening a session it resumes, or that holds it, with open. On the phone its buttons are full size. */
-export function ConversationView(p: { projectId: string; conversationId: string; open: (sessionId: string) => void; phone?: boolean }) {
+/**
+ * The conversation, opening a session it resumes, or that holds it, with
+ * open. On the phone its buttons are full size. With find, the words of a
+ * search, it reads on until a message says them, and shows that one.
+ */
+export function ConversationView(p: { projectId: string; conversationId: string; find?: string; open: (sessionId: string) => void; phone?: boolean }) {
   const app = useApp();
   const small = !p.phone;
   const { conn } = useAppPick("conn");
@@ -46,7 +70,11 @@ export function ConversationView(p: { projectId: string; conversationId: string;
   const [loading, setLoading] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const held = useSelect(app.store, (st) => st.sessions?.find((s) => s.projectId === p.projectId && s.conversationId === p.conversationId), Object.is);
+  // A page is read one at a time: a search reading on and the end coming into view can ask at once.
+  const reading = useRef(false);
   const read = async (after?: number) => {
+    if (reading.current) return;
+    reading.current = true;
     setLoading(true);
     try {
       const r = await app.transport.call("sessions.turns", { projectId: p.projectId, conversationId: p.conversationId, after });
@@ -55,6 +83,7 @@ export function ConversationView(p: { projectId: string; conversationId: string;
     } catch (e) {
       setError(errorText(e, app.machine));
     } finally {
+      reading.current = false;
       setLoading(false);
     }
   };
@@ -72,6 +101,19 @@ export function ConversationView(p: { projectId: string; conversationId: string;
     seen.observe(el);
     return () => seen.disconnect();
   }, [!!more, !!pages]);
+  // The message a search found, once a page holding it is read.
+  const find = p.find?.trim() ?? "";
+  const foundAt = find && pages ? firstSaying(pages.turns, find) : -1;
+  const seeking = !!find && foundAt < 0 && pages?.next !== undefined && !error;
+  useEffect(() => {
+    if (seeking && !loading) void read(pages!.next);
+  }, [seeking, loading, pages]);
+  const foundTurn = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Taken to it, with the focus, so the keyboard and a screen reader start there.
+    foundTurn.current?.scrollIntoView?.({ block: "center" });
+    foundTurn.current?.focus({ preventScroll: true });
+  }, [foundAt, find]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   if (!pages)
     return error ? (
@@ -109,13 +151,19 @@ export function ConversationView(p: { projectId: string; conversationId: string;
           Export
         </OwnerButton>
       </div>
+      {find && foundAt < 0 && (seeking ? <Loading text={`Finding "${visible(find)}"...`} /> : !error && <Placeholder status>{`No message here says "${visible(find)}".`}</Placeholder>)}
       {/* On the desk the turns scroll in their own box, which the keyboard can scroll. */}
       <div class="conversation-turns" tabIndex={p.phone ? undefined : 0} role={p.phone ? undefined : "region"} aria-label={p.phone ? undefined : "What was said"}>
         {pages.turns.length === 0 && pages.next === undefined && <Placeholder>Nothing was said in this conversation.</Placeholder>}
         {pages.turns.map((t, i) => (
-          <div class={"conversation-turn" + (t.claude ? " is-claude" : "")} key={i}>
+          <div
+            class={"conversation-turn" + (t.claude ? " is-claude" : "") + (i === foundAt ? " is-found" : "")}
+            key={i}
+            ref={i === foundAt ? foundTurn : undefined}
+            tabIndex={i === foundAt ? -1 : undefined}
+          >
             {heads[i] && <h3 class="conversation-who">{t.claude ? "Claude" : "You"}</h3>}
-            {t.text && <div class="conversation-text">{visible(t.text)}</div>}
+            {t.text && <div class="conversation-text">{i === foundAt ? <Marked text={visible(t.text)} find={find} /> : visible(t.text)}</div>}
             {t.tools?.length ? <div class="muted conversation-tools">{usedLine(t.tools)}</div> : null}
           </div>
         ))}

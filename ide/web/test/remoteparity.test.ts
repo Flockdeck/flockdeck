@@ -132,7 +132,7 @@ test("the phone's session tools have Interrupt, which sends Esc to the session's
   assert.match(again.root.textContent!, /Claude is not working/);
 });
 
-test("the phone's Attach photo says Uploading... until the photo is in Claude's input", { timeout: 20000 }, async (t) => {
+test("the phone's Attach photos takes several at once, says Uploading... until they are all in Claude's input, and puts them in the order picked", { timeout: 20000 }, async (t) => {
   const { PhoneTerminal } = await import("../src/phone/term/PhoneTerminal.tsx");
   const { host, s, app } = await phoneWithSession(t);
   const view = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
@@ -140,15 +140,19 @@ test("the phone's Attach photo says Uploading... until the photo is in Claude's 
   await until(() => !!view.root.querySelector("input[type=file]"));
   host.holding.add("sessions.attachImage");
   const picker = view.root.querySelector<HTMLInputElement>("input[type=file]")!;
-  Object.defineProperty(picker, "files", { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" })] });
+  assert.ok(picker.multiple, "the picker takes several photos");
+  const png = (name: string) => new File([new Uint8Array([137, 80, 78, 71])], name, { type: "image/png" });
+  Object.defineProperty(picker, "files", { configurable: true, value: [png("shot.png"), png("next.png")] });
   await settled(() => picker.dispatchEvent(new window.Event("change", { bubbles: true }) as unknown as Event));
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Uploading..."));
   await settled(() => host.release());
-  await until(() => host.terminals.get(s.termId!)!.input.includes("/tmp/images/shot.png"));
-  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Attach photo"));
+  await until(() => host.terminals.get(s.termId!)!.input.includes("/tmp/images/next.png"));
+  const typed = host.terminals.get(s.termId!)!.input;
+  assert.ok(typed.indexOf("/tmp/images/shot.png") >= 0 && typed.indexOf("/tmp/images/shot.png") < typed.indexOf("/tmp/images/next.png"), typed);
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Attach photos"));
   // The path shows only in the terminal: a screen reader is told it went in.
   const { said } = await import("../src/app/spoken.ts");
-  await until(() => said.get().text === "shot.png attached: its path is in Claude's prompt");
+  await until(() => said.get().text === "next.png attached: its path is in Claude's prompt");
 });
 
 test("the phone's search takes the project's file mask, and shows file names spelled out", { timeout: 20000 }, async (t) => {
@@ -252,4 +256,18 @@ test("a key the phone could not send says why above the terminal, and a screen r
   await until(() => !!view.root.querySelector(".phone-term .placeholder"));
   const shown = view.root.querySelector(".phone-term .placeholder")!.textContent!;
   await until(() => said.get().text === shown);
+});
+
+test("the phone's Files says when the project's folder is not there any more, and what to do", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "" });
+  host.gone.add(p.id);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "", onQuery: () => {}, onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("is not there any more"));
+  assert.match(view.root.textContent!, /\/work\/orchard is not there any more\. Put the folder back, or close the project in Projects on the machine\./);
 });

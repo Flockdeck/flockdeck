@@ -1,7 +1,7 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
 // "Confirm merge" tab.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Fragment } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { memo } from "preact/compat";
 import { useCurrent } from "../app/store.ts";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
@@ -33,6 +33,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { errorText } from "../app/errors.ts";
 import { HostError } from "../net/transport.ts";
+import { pathsIn } from "../term/links.ts";
 
 /** What Checks says with none: what a check is, and where checks are listed. */
 export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.";
@@ -55,6 +56,42 @@ export function ReviewTool() {
   );
 }
 
+/**
+ * A check's output with the files it names as links that open them at their
+ * lines, in the checkout the check ran on. A check runs at the top of that
+ * checkout, so a relative path is one of its files; an absolute path is left
+ * as text.
+ */
+function Linked({ text, checkout }: { text: string; checkout: string }) {
+  const app = useApp();
+  return (
+    <>
+      {text.split("\n").map((line, i) => {
+        const parts: ComponentChildren[] = [];
+        let at = 0;
+        for (const p of pathsIn(line)) {
+          if (p.path.startsWith("/") || /^[A-Za-z]:/.test(p.path)) continue;
+          const path = p.path.replace(/^\.\//, "");
+          parts.push(visible(line.slice(at, p.start)));
+          parts.push(
+            <a key={p.start} href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path, checkout, ...(p.line && { line: p.line }) }))}>
+              {visible(p.url)}
+            </a>,
+          );
+          at = p.end;
+        }
+        parts.push(visible(line.slice(at)));
+        return (
+          <Fragment key={i}>
+            {i > 0 && "\n"}
+            {parts}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
 function Checks({ checkout }: { checkout: string }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId", "conn", "projects");
@@ -67,7 +104,7 @@ function Checks({ checkout }: { checkout: string }) {
   if (!checks) {
     return (
       <div class="review-pad">
-        {error ? <div class="field-error">{error}</div> : <Loading text="Loading checks..." />}
+        {error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading checks..." />}
         <MergeCard key="merge" checkout={checkout} />
       </div>
     );
@@ -172,7 +209,7 @@ function Checks({ checkout }: { checkout: string }) {
         <>
           <b>Output of {shown.name}</b>
           {shown.output.truncated && <span class="muted">Only the end is shown.</span>}
-          <pre class="output">{shown.output.text || "No output."}</pre>
+          <pre class="output">{shown.output.text ? <Linked text={shown.output.text} checkout={checkout} /> : "No output."}</pre>
         </>
       )}
       <MergeCard key="merge" checkout={checkout} />
@@ -495,7 +532,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     (head ?? rows.current.querySelector<HTMLElement>('[tabindex="0"]') ?? rows.current).focus();
   }, [focusing, !!merge]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
+  if (!merge) return error ? <div class="page"><ErrorText>{error}</ErrorText></div> : <Loading text="Opening..." />;
   return (
     <CommentsProvider value={commenting}>
       <div class="diff">
@@ -527,7 +564,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
         )}
         <div class="diff-rows" ref={rows} tabIndex={-1} onKeyDown={(e) => moveInDiff(e, moves.current)}>
           {selfMerge(merge) ? (
-            <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
+            <SelfMerge into={merge.into} />
           ) : (
             merge.diffFiles.length === 0 &&
             // The agent may have work in its worktree that it has not committed.
@@ -581,14 +618,24 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   );
 }
 
+/** Review of the branch others merge into: there is nothing to merge, and this is where work to review comes from. */
+export const selfMergeText = (into: string) =>
+  `This is ${into}, the branch work is merged into, so there is nothing to merge. Start a session in a new worktree, and its branch is reviewed and merged here.`;
+
+/** Review of the branch work is merged into: what is reviewed here, and the way to some. */
+function SelfMerge(p: { into: string }) {
+  const app = useApp();
+  return <Placeholder action={app.watchOnly ? undefined : { label: "New session", run: () => app.open({ kind: "newSession" }) }}>{selfMergeText(visible(p.into))}</Placeholder>;
+}
+
 export function MergeTab({ checkout }: { checkout: string }) {
   const remote = useContext(RemoteContext);
   const app = useApp();
   useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
-  if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
+  if (!merge) return error ? <div class="page"><ErrorText>{error}</ErrorText></div> : <Loading text="Opening..." />;
+  if (selfMerge(merge)) return <SelfMerge into={merge.into} />;
   return (
     <div class="page">
       <h2 class="page-title">

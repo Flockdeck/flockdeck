@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -21,6 +22,10 @@ import (
 var git = gittest.Run
 
 func TestMain(m *testing.M) {
+	// A blame or line history that runs longer than its limit is refused as
+	// too large. On a machine busy with other tests a small one passed 10 s,
+	// so the tests allow a minute; the ones that test the refusal shorten it.
+	blameTimeout, lineLogTimeout = time.Minute, time.Minute
 	// Before testiso, which moves the home folders and keeps GIT_CONFIG_GLOBAL.
 	restore, err := gitxtest.Isolate()
 	if err != nil {

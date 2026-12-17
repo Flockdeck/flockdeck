@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/internal/heldfile"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -24,8 +25,14 @@ var ErrDamaged = errors.New("damaged")
 // Load reads the JSON file at path into v and reports whether it was there.
 // A file that is not there leaves v as it is. A file that cannot be parsed is
 // ErrDamaged, named but not quoted: the parser's message can quote the file.
+// A file another program holds open for a moment is waited for, as a save
+// waits for it: at start, one refused read would stop the host.
 func Load(path string, v any) (bool, error) {
-	data, err := os.ReadFile(path)
+	var data []byte
+	err := heldfile.Retry(func() (err error) {
+		data, err = os.ReadFile(path)
+		return err
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -71,7 +78,7 @@ const damagedTag = ".damaged-"
 // returns the new path, for a caller that found the damage after Load.
 func MoveAside(path string) (string, error) {
 	aside := path + damagedTag + time.Now().UTC().Format("20060102-150405.000")
-	if err := os.Rename(path, aside); err != nil {
+	if err := heldfile.Retry(func() error { return os.Rename(path, aside) }); err != nil {
 		return "", fmt.Errorf("%s is damaged and could not be moved aside: %w", filepath.Base(path), err)
 	}
 	setAsideMu.Lock()

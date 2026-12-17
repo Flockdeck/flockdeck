@@ -238,6 +238,10 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("default model"), [{ id: "project", matched: ["Model for new sessions"] }]);
   assert.deepEqual(findSettings("default provider"), [{ id: "project", matched: ["Provider for new sessions"] }]);
   assert.deepEqual(findSettings("sound"), [{ id: "notifications", matched: ["System notification"] }]);
+  // A tool's own name, and a word written as one.
+  assert.deepEqual(findSettings("logout"), [{ id: "claude", matched: ["Sign-in"] }]);
+  for (const tool of ["prettier", "gofmt"]) assert.deepEqual(findSettings(tool), [{ id: "project", matched: ["Reformat files with the language server when they are saved"] }], tool);
+  assert.deepEqual(findSettings("LSP").map((f) => f.id), ["editor", "project"]);
   // And the other words people use for settings that are there.
   assert.deepEqual(findSettings("log out"), [{ id: "claude", matched: ["Sign-in"] }]);
   assert.deepEqual(findSettings("token"), [{ id: "claude", matched: ["API keys"] }]);
@@ -522,4 +526,40 @@ test("a first connection that fails says so until one works, not Connecting agai
   assert.deepEqual(seen.filter((s) => !s.includes("Cannot reach Flockdeck on") || s.includes("(no button)")), []);
   host.down = false;
   await until(() => !text().includes("Cannot reach Flockdeck on"));
+});
+
+test("a session tab's Attach images picks several at once, as the phone's does", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const m = host.addSession(p.id, "Moves", { state: "idle" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions !== undefined);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: m.id })));
+  assert.match(html, />Attach images</);
+  assert.match(html, /<input type="file" hidden multiple accept=/);
+});
+
+test("a push tap on a laptop paired as a device opens on the desk what the phone opens: the one waiting session, then the team", { timeout: 30000 }, async (t) => {
+  const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
+  Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
+  t.after(() => Object.defineProperty(navigator, "serviceWorker", { value: undefined, configurable: true }));
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "one\n" });
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  // Drawn before the sessions are known, as a page a tap opened is.
+  const view = await mount(h(App.Provider, { value: app }, h(Shell, { fromPush: true })));
+  t.after(() => view.unmount());
+  const front = () => app.state.layout.groups.flatMap((g) => g.tabs.filter((_, i) => i === g.active));
+  await until(() => front().some((x) => x.kind === "session" && x.sessionId === s.id));
+  // With the window open, a tap comes from the worker: two helpers just finished.
+  await settled(() => host.setSession(s.id, { state: "idle" }));
+  const now = new Date().toISOString();
+  host.emit("session.changed", host.addSession(p.id, "Lint", { state: "finished", parentId: s.id, stateSince: now }));
+  host.emit("session.changed", host.addSession(p.id, "Docs", { state: "finished", parentId: s.id, stateSince: now }));
+  await until(() => app.state.sessions?.length === 3);
+  await settled(() => sw.dispatchEvent(new window.MessageEvent("message", { data: "flockdeck-push-tap" }) as unknown as Event));
+  await until(() => front().some((x) => x.kind === "team"));
 });

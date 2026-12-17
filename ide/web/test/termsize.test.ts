@@ -73,12 +73,12 @@ test("under a terminal another window sized, Fit to this window takes the size w
   const held = { takeSize: () => void took++ };
   const owner = await mount(h(SizedElsewhere, { held, canType: true }));
   t.after(() => owner.unmount());
-  assert.match(owner.root.textContent!, /^Sized by another window\./);
+  assert.match(owner.root.textContent!, /^Sized by another window, so its lines may wrap early or run past the edge here\./);
   await settled(() => button(owner.root, "Fit to this window").click());
   assert.equal(took, 1);
   const watcher = await mount(h(SizedElsewhere, { held, canType: false }));
   t.after(() => watcher.unmount());
-  assert.equal(watcher.root.textContent, "Sized by another window.");
+  assert.equal(watcher.root.textContent, "Sized by another window, so its lines may wrap early or run past the edge here.");
   assert.ok(watcher.root.querySelector("button") === null);
 });
 
