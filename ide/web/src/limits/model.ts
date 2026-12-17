@@ -14,7 +14,7 @@ export function continueChoices(providers: readonly Provider[], projectProvider:
   return { list, first: first?.id };
 }
 
-/** The sessions that left Anthropic when it ran out, to offer the way back once it has reset. */
+/** The sessions that left Anthropic when it ran out, to offer the way back once Claude can be used again. */
 export const movedOff = (sessions: readonly Session[]) => sessions.filter((s) => s.movedFrom === anthropicId && s.state !== "exited");
 
 /** Whether a move cuts nothing short: a move starts the session again, so one at work or asking would lose its turn. */

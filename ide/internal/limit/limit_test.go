@@ -158,3 +158,28 @@ func TestALimitEndsSoonAfterWakingPastItsReset(t *testing.T) {
 		t.Errorf("told %+v", c.calls)
 	}
 }
+
+// Credit that ran out has no reset time, and with every session moved off
+// Anthropic no turn ends well to clear it: an Owner ends it, and every
+// window hears so. A Watch window may not.
+func TestAnOwnerEndsALimitWithNoResetTime(t *testing.T) {
+	tr, c := newTracker()
+	tr.Hit(proto.LimitBilling)
+	srv := api.New(api.Options{})
+	Register(srv, tr)
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var got proto.Limits
+	if e := watch.Call("limits.clear", proto.Empty{}, &got); e == nil {
+		t.Fatalf("a Watch window ended the limit: %+v", got)
+	}
+	if !tr.State().Limited {
+		t.Fatal("the limit ended on a Watch window's call")
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("limits.clear", proto.Empty{}, &got); e != nil || got.Limited {
+		t.Fatalf("limits.clear from an Owner: %+v %v", got, e)
+	}
+	if last := c.calls[len(c.calls)-1]; last.Limited {
+		t.Errorf("windows were last told %+v", last)
+	}
+}

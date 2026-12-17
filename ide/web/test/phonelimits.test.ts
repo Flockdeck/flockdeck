@@ -95,9 +95,9 @@ test("once the limit resets, the phone's list offers to move the sessions back t
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector("section"));
   await settled();
-  assert.ok(!text(view.root).includes("limit has reset"), "not while it has not");
+  assert.ok(!text(view.root).includes("used again"), "not while it has not");
   await settled(() => host.setLimits({ limited: false }));
-  await until(() => text(view.root).includes("Claude's usage limit has reset"));
+  await until(() => text(view.root).includes("Claude can be used again"));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.calls.some((c) => c.method === "sessions.moveTo"));
   assert.deepEqual(host.calls.find((c) => c.method === "sessions.moveTo")!.params, { id: s.id, provider: "anthropic" });

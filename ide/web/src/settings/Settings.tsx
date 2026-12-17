@@ -107,7 +107,7 @@ export const readOnlyText = (machine: string) => `You can see these settings for
 
 export function SettingsTab() {
   const app = useApp();
-  const { settingsPage } = useAppPick("settingsPage");
+  const { settingsPage, settingsSeek } = useAppPick("settingsPage", "settingsSeek");
   const [query, setQuery] = useState("");
   const current = pages.find((p) => p.id === settingsPage) ?? pages[0]!;
   const Page = current.page;
@@ -116,6 +116,12 @@ export function SettingsTab() {
   const [seek, setSeek] = useState<{ name: string; n: number }>();
   const body = useRef<HTMLDivElement>(null);
   useSeek(body, seek);
+  // A setting another view sent Settings to, as a limit notice sends Add a provider.
+  useEffect(() => {
+    if (!settingsSeek) return;
+    app.store.set({ settingsSeek: undefined });
+    setSeek((s) => ({ name: settingsSeek.name, n: (s?.n ?? 0) + 1 }));
+  }, [settingsSeek?.n]);
   const go = (id: string, setting?: string) => {
     app.store.set({ settingsPage: id });
     if (setting) setSeek((s) => ({ name: setting, n: (s?.n ?? 0) + 1 }));
