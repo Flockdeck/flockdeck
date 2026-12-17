@@ -388,7 +388,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	provider.Register(host, providers, projects, devices.Record)
 	ollamaServers.Resume(providers.Find)
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers})
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy, Providers: providers, Disk: room})
 	if err != nil {
 		return fail(err)
 	}
