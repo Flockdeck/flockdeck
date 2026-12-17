@@ -574,3 +574,30 @@ func TestAClearedLimitStaysClearedAfterARestart(t *testing.T) {
 		t.Errorf("running out again, after the restart: %v", hits)
 	}
 }
+
+// A session moved in the middle of its turn says the turn stopped part way,
+// as Move back moves every moved session whatever each is doing. One moved
+// between turns says nothing of it.
+func TestAMoveDuringATurnSaysTheTurnStopped(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(moved.Notice, "during its turn") {
+		t.Fatalf("moved during a turn, the notice is %q", moved.Notice)
+	}
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "Stop"})
+	back, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(back.Notice, "during its turn") {
+		t.Fatalf("moved between turns, the notice is %q", back.Notice)
+	}
+}

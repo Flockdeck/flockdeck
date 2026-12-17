@@ -108,3 +108,8 @@ func (m *Manager) typeNow(s *session, launch, text string) {
 		m.o.Log.Printf("claude: typing the queued prompt of %s: %v", s.ID, err)
 	}
 }
+
+// queuedDropped is what a session says when it drops the prompt queued for a
+// conversation it no longer holds, after /clear or a restart that could not
+// resume it.
+const queuedDropped = "The prompt queued for its earlier conversation was not sent."

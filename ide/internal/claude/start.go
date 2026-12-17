@@ -741,11 +741,18 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 		s.MovedFrom = provider.DefaultID
 	}
 	s.Provider, s.Model, s.Limit = to.ID, model, nil
+	// Its turn ends with the process, and the conversation resumed on the
+	// other provider waits to be told to go on: Move back moves every moved
+	// session at once, whatever each is doing.
+	if old != nil && (s.State == proto.StateWorking || s.State == proto.StateWaiting) {
+		s.launchNotice = movedNotice(to.Name)
+	}
 	m.mu.Unlock()
 	moved, err := m.restart(ctx, s, old, 0, 0, againMove)
 	if err != nil {
 		m.mu.Lock()
 		s.Provider, s.Model, s.MovedFrom, s.Limit = was.Provider, was.Model, was.MovedFrom, was.Limit
+		s.launchNotice = ""
 		m.changed(s)
 		m.mu.Unlock()
 	}

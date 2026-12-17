@@ -465,8 +465,10 @@ func (s *session) brief() proto.Session {
 // it is at its prompt. The caller holds m.mu.
 func (m *Manager) changed(s *session) {
 	if s.Queued != "" && s.queuedIn != s.ConversationID {
-		// Written for a conversation the session no longer holds.
+		// Written for a conversation the session no longer holds, and said,
+		// so that it is not gone without a word.
 		s.Queued = ""
+		s.Notice = strings.TrimSpace(s.Notice + " " + queuedDropped)
 		m.save()
 	}
 	// The files touched only grow: the devices keep the list they have
