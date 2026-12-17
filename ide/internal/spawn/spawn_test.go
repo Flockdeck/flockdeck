@@ -102,7 +102,9 @@ func (f *fakeSessions) StartHelper(_ context.Context, p proto.SessionStartParams
 
 var lead = proto.Session{ID: "lead", LaunchID: "L", RoleID: "manager", Name: "Lead", ProjectID: "p", State: proto.StateWorking, PID: 1}
 
-func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
+// newTeam opens a team in dir and binds it, once, to sessions listing the lead
+// and those given.
+func newTeam(t *testing.T, dir string, unasked bool, listed ...proto.Session) (*Team, *fakeSessions) {
 	t.Helper()
 	roles, err := OpenRoles(dir)
 	if err != nil {
@@ -114,7 +116,7 @@ func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSessions{list: []proto.Session{lead}}
+	f := &fakeSessions{list: append([]proto.Session{lead}, listed...)}
 	team.Bind(f)
 	return team, f
 }

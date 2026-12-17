@@ -73,9 +73,7 @@ func TestAnAnswerAHostStoppedOnIsStoredWhenItStarts(t *testing.T) {
 	team.checkout.(*fakeCheckout).hold = hold
 	team.Event(proto.Session{ID: id, Name: "helper", State: proto.StateFinished}, "the answer")
 
-	again, f := newTeam(t, dir, true)
-	f.list = append(f.list, proto.Session{ID: id, ParentID: lead.ID, State: proto.StateExited})
-	again.Bind(f)
+	again, _ := newTeam(t, dir, true, proto.Session{ID: id, ParentID: lead.ID, State: proto.StateExited})
 	again.bg.Wait()
 	got, err := again.Wait(context.Background(), lead.ID, nil, time.Second)
 	if err != nil || !strings.Contains(got, "final answer:\nthe answer") {
@@ -123,9 +121,7 @@ func TestAHelperStoppedPartWayIsReported(t *testing.T) {
 	}
 
 	// The host restarts: the helper comes back idle, its turn cut short.
-	again, g := newTeam(t, dir, true)
-	g.list = append(g.list, idle(id))
-	again.Bind(g)
+	again, _ := newTeam(t, dir, true, idle(id))
 	again.Event(idle(id), "")
 	got, err = again.Wait(context.Background(), lead.ID, nil, time.Minute)
 	if err != nil || !strings.Contains(got, "stopped part way through its turn") {
