@@ -1068,3 +1068,30 @@ func TestAProjectNamedForItsFolderHoldsNothingHidden(t *testing.T) {
 		}
 	}
 }
+
+// A whole word stands apart from the letters of any script: \b knows only
+// ASCII's, so a whole-word "über" was found in "Hinüber", "test" in "testé"
+// and "café" in "cafés". A letter written with a combining accent is one
+// letter too.
+func TestAWholeWordIsWholeInAnyScript(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	put(t, dir, "u.txt", "Hinüber über\ntesté test\ncafés café.\ncafés\n")
+	for _, c := range []struct {
+		q    Query
+		want []string
+	}{
+		{Query{Text: "über", WholeWord: true}, []string{"u.txt:1:9"}},
+		{Query{Text: "test", WholeWord: true}, []string{"u.txt:2:7"}},
+		{Query{Text: "café", WholeWord: true}, []string{"u.txt:3:7"}},
+		{Query{Text: "cafe", WholeWord: true}, nil},
+		// The group is of the match taken, not of the first, which was refused.
+		{Query{Text: `(t)(\w+)`, Regex: true, WholeWord: true, Group: 2}, []string{"u.txt:2:8"}},
+	} {
+		var out bytes.Buffer
+		err := Search(context.Background(), dir, c.q, &out)
+		if got := hits(t, out.Bytes()); err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %v %v, want %v", c.q, got, err, c.want)
+		}
+	}
+}

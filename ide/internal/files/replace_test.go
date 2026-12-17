@@ -337,3 +337,18 @@ func TestTheVersionsAReplaceNamesAreItsOwn(t *testing.T) {
 		t.Errorf("the replace named versions %q and %q", version(h, f.Before), version(h, f.After))
 	}
 }
+
+// A whole word is replaced only where it stands apart in any script: "über"
+// in "Hinüber" is part of a word, as \b did not see.
+func TestAWholeWordIsReplacedOnlyWhereItIsWholeInAnyScript(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.txt": "Hinüber über\n"})
+	r := Replacement{Query: Query{Text: "über", CaseSensitive: true, WholeWord: true}, With: "x"}
+	if _, err := Replace(context.Background(), dir, r, pickAll(preview(t, dir, r)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := onDisk(t, dir, "a.txt"); got != "Hinüber x\n" {
+		t.Fatalf("a.txt is %q", got)
+	}
+}
