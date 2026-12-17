@@ -1380,3 +1380,21 @@ test("on the phone each merge card says which branch merges into which, and its 
   const labels = [...view.root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).filter(Boolean);
   for (const want of ["Merge moves into main...", "Merge fonts into main...", "Show the diff of moves", "Show the diff of fonts"]) assert.ok(labels.includes(want), `${want} in ${labels.join(", ")}`);
 });
+
+test("the phone's update row says an update failed and that nothing changed, in place of offering it as if new", { timeout: 20000 }, async (t) => {
+  const { UpdateRow } = await import("../src/phone/more/UpdateRow.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((m: never, p: never) =>
+    m === "host.updateStatus"
+      ? Promise.resolve({ current: "ide-v0.10.2", versions: ["ide-v0.11.0"], latest: "ide-v0.11.0", available: true, phase: "idle", error: "the download was cut off", working: 0, open: 0, local: false })
+      : call(m, p)) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(UpdateRow, null)));
+  t.after(() => view.unmount());
+  await until(() => /Update and restart/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Not updated: The download was cut off\. Nothing was changed\. Try again\./);
+});

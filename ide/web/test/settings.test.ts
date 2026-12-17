@@ -14,7 +14,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, billingTabs, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
+import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, billingTabs, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, waitingText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -204,9 +204,15 @@ test("a desktop says whether it is online, and when it was last seen", () => {
   assert.match(desktopState({ ...d, lastSeen: "2026-12-01T09:00:00Z" }), /^Last seen /);
 });
 
-test("a failed update reads as two sentences", () => {
-  assert.equal(updateFailedText("the release list could not be reached"), "The release list could not be reached. Nothing was changed.");
-  assert.equal(updateFailedText("The signature did not match."), "The signature did not match. Nothing was changed.");
+test("a failed update says what failed, that nothing changed, and what to do next", () => {
+  const next = "Nothing was changed, and this version keeps running. Try again later. If it fails again, the Flockdeck log, under Settings, Help and logs, says why.";
+  assert.equal(updateFailedText("the release list could not be reached"), `The release list could not be reached. ${next}`);
+  assert.equal(updateFailedText("The signature did not match."), `The signature did not match. ${next}`);
+});
+
+test("a restart put off until idle says when it comes, and what goes in with it", () => {
+  assert.equal(waitingText("v1.0.30"), "Flockdeck restarts into 1.0.30 as soon as no session is working. Sessions waiting on you do not hold it up.");
+  assert.equal(waitingText(undefined), "Flockdeck restarts as soon as no session is working. Sessions waiting on you do not hold it up.");
 });
 
 test("a swap that would give a terminal shortcut keys without Alt is refused", () => {

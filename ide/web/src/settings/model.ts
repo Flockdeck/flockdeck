@@ -176,4 +176,9 @@ export function desktopState(d: Desktop): string {
 }
 
 
-export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;
+export const updateFailedText = (error: string) =>
+  `${sentence(error)} Nothing was changed, and this version keeps running. Try again later. If it fails again, the Flockdeck log, under Settings, Help and logs, says why.`;
+
+/** What a restart put off until no session works says: when it comes, and what goes in with it. */
+export const waitingText = (staged: string | undefined) =>
+  `Flockdeck restarts${staged ? ` into ${versionName(staged)}` : ""} as soon as no session is working. Sessions waiting on you do not hold it up.`;

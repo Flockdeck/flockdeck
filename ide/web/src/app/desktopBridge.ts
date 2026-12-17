@@ -21,7 +21,7 @@ export function useDesktopApp(): void {
 /**
  * Posts the Notifications settings as they change, the macOS menu's actions
  * as the shortcuts change, and that the page is ready once it has its
- * sessions; does the commands dispatched on target; and sends links to other
+ * sessions, and whether it has unsaved edits; does the commands dispatched on target; and sends links to other
  * sites, which would open in a window of the app's own or not at all, to the
  * browser. Returns what stops it.
  */
@@ -29,6 +29,11 @@ export function connectDesktop(app: Controller, post: Post, target: EventTarget,
   let ready = false;
   let notify: unknown;
   let settings: unknown;
+  let unsaved = false;
+  const held = () => {
+    const now = app.buffers.dirty().length > 0;
+    if (now !== unsaved) post(desktopMessages.unsaved + (unsaved = now));
+  };
   const sync = () => {
     const s = app.state;
     if (s.notify !== notify) {
@@ -45,7 +50,7 @@ export function connectDesktop(app: Controller, post: Post, target: EventTarget,
     }
   };
   sync();
-  const off = app.store.subscribe(sync);
+  const offs = [app.store.subscribe(sync), app.buffers.store.subscribe(held)];
   const onCommand = (e: Event) => {
     const c = commandOf((e as CustomEvent).detail);
     if (c?.kind === "session") app.openSession(c.id);
@@ -67,7 +72,7 @@ export function connectDesktop(app: Controller, post: Post, target: EventTarget,
   target.addEventListener(commandEvent, onCommand);
   for (const kind of ["click", "auxclick"]) target.addEventListener(kind, onClick, true);
   return () => {
-    off();
+    for (const off of offs) off();
     target.removeEventListener(commandEvent, onCommand);
     for (const kind of ["click", "auxclick"]) target.removeEventListener(kind, onClick, true);
   };

@@ -19,6 +19,7 @@ const (
 	notifyTestMessage = "flockdeck:notifyTest"
 	menuMessage       = "flockdeck:menu:"
 	openMessage       = "flockdeck:open:"
+	unsavedMessage    = "flockdeck:unsaved:"
 )
 
 // pageMessage is one message from the page, read.
@@ -27,6 +28,7 @@ type pageMessage struct {
 	prefs attention.Prefs
 	menu  []menuAction
 	url   string // a web address to open in the browser
+	on    bool   // whether the page has unsaved edits
 }
 
 // menuAction is one of the page's actions for the macOS menu: the menu it
@@ -67,6 +69,12 @@ func readMessage(message string) (pageMessage, bool) {
 			return pageMessage{}, false
 		}
 		return pageMessage{kind: openMessage, url: u}, true
+	case strings.HasPrefix(message, unsavedMessage):
+		var on bool
+		if json.Unmarshal([]byte(message[len(unsavedMessage):]), &on) != nil {
+			return pageMessage{}, false
+		}
+		return pageMessage{kind: unsavedMessage, on: on}, true
 	}
 	return pageMessage{}, false
 }

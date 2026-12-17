@@ -12,6 +12,7 @@ import { accelerator, commandEvent, desktopMessages, menuActions } from "../src/
 import { connectDesktop } from "../src/app/desktopBridge.ts";
 import { appNotifier, readSettings } from "../src/notify/notify.ts";
 import { leavingFor, openLink } from "../src/app/links.ts";
+import { fileKey } from "../src/files/buffers.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -174,4 +175,17 @@ test("a click on a link to another site asks the app to open it, and the window 
     posted.filter((m) => m.startsWith(desktopMessages.open)),
     [desktopMessages.open + '"https://flockdeck.ai/docs"'],
   );
+});
+
+test("the window tells the app when it has unsaved edits and when they are saved, so an update's restart waits for them", async (t) => {
+  const { app, p, posted } = await desktop(t);
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  await app.buffers.open(ref);
+  const key = fileKey(ref);
+  const said = () => posted.filter((m) => m.startsWith("flockdeck:unsaved:"));
+  app.buffers.edit(key, "two\n");
+  app.buffers.edit(key, "three\n");
+  assert.deepEqual(said(), ["flockdeck:unsaved:true"], "said once, as it starts");
+  assert.ok(await app.buffers.save(key));
+  assert.deepEqual(said(), ["flockdeck:unsaved:true", "flockdeck:unsaved:false"]);
 });
