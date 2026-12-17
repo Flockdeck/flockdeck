@@ -5,7 +5,7 @@
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
 // Each from its own module: this is in the entry, which the controls as a whole are not.
-import { Button } from "../controls/Button.tsx";
+import { PlainButton } from "../controls/PlainButton.tsx";
 import { ErrorText } from "../controls/Notes.tsx";
 import { Loading } from "./loading.tsx";
 import { pageUpdated } from "./updated.ts";
@@ -56,13 +56,13 @@ export function lazy<P extends object>(load: () => Promise<ComponentType<P>>, wa
       return (
         <div class="placeholder">
           <ErrorText as="p">Flockdeck was updated since this page opened. Reload the page to open this view.</ErrorText>
-          <Button onClick={() => location.reload()}>Reload</Button>
+          <PlainButton onClick={() => location.reload()}>Reload</PlainButton>
         </div>
       );
     return (
       <div class="placeholder">
         <ErrorText as="p">This view did not load. Check the connection and try again.</ErrorText>
-        <Button onClick={() => setFailed(false)}>Try again</Button>
+        <PlainButton onClick={() => setFailed(false)}>Try again</PlainButton>
       </div>
     );
   };

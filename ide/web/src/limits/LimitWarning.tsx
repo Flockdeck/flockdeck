@@ -1,7 +1,7 @@
 // The warning before a session starts on Anthropic while Claude's usage has
 // run out: such a session would stop at its first prompt.
 import { Banner } from "../controls/index.ts";
-import { limitTitle } from "./text.ts";
+import { limitTitle } from "./words.ts";
 import { useLimits } from "./state.ts";
 
 /**

@@ -1,7 +1,7 @@
 // What a view says when it has nothing to show, or something went wrong:
 // small enough for the entry, where a view that did not load says so.
 import type { ComponentChildren } from "preact";
-import { Button } from "./Button.tsx";
+import { PlainButton } from "./PlainButton.tsx";
 
 /** Something that went wrong, said where it happened. */
 export function ErrorText(p: { as?: "div" | "span" | "p"; children: ComponentChildren }) {
@@ -23,9 +23,9 @@ export function Placeholder(p: { children: ComponentChildren; status?: boolean; 
       {p.children}
       {p.action && (
         <div class="actions">
-          <Button small onClick={p.action.run}>
+          <PlainButton small onClick={p.action.run}>
             {p.action.label}
-          </Button>
+          </PlainButton>
         </div>
       )}
     </div>

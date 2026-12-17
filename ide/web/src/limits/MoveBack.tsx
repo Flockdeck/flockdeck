@@ -15,7 +15,7 @@ import { betweenTurns, movedOff } from "./model.ts";
 import { errorText } from "../app/errors.ts";
 import { announce } from "../app/spoken.ts";
 import { focusNearWhenGone } from "../controls/opener.ts";
-import { busyText, limitTitle } from "./text.ts";
+import { busyText, limitTitle } from "./words.ts";
 import { useLimits } from "./state.ts";
 
 export function MoveBack(p: { sessions: readonly Session[] }) {

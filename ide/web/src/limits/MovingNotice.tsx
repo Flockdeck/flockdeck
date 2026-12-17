@@ -7,7 +7,7 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
-import { moveNowText, movingText } from "./text.ts";
+import { moveNowText, movingText } from "./words.ts";
 
 export function MovingNotice(p: { session: Session }) {
   const app = useApp();
