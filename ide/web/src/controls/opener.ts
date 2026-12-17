@@ -1,6 +1,10 @@
 // What a dialog or menu gives the focus back to when it closes. Safari does
 // not focus a button that is clicked, so the element that had the focus when
 // it opened can be the page itself; the element last pressed stands in.
+import { refocus } from "./refocus.ts";
+
+export { refocus };
+
 let pressed: HTMLElement | undefined;
 
 if (typeof document !== "undefined") {
@@ -33,25 +37,6 @@ export const usableButton = 'button:not(:disabled):not([aria-disabled="true"])';
 
 // :not(:disabled) is :enabled, in a form the test DOM also understands.
 export const focusable = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
-
-/**
- * After the control in use has gone from the page or been disabled, which drops
- * the focus on the body, gives it to the first of these that can take it. Waits
- * a frame, so that the page has been redrawn. A function is asked then, for an
- * element the redraw made.
- */
-export function refocus(...candidates: (HTMLElement | string | (() => HTMLElement | null | undefined) | null | undefined)[]): void {
-  requestAnimationFrame(() => {
-    // A button just disabled can still be the active element in this frame.
-    const at = document.activeElement;
-    if (at && at !== document.body && !at.matches(":disabled")) return;
-    for (const c of candidates) {
-      const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : typeof c === "function" ? c() : c;
-      if (!el?.isConnected || el === document.body || el.matches(":disabled")) continue;
-      return el.focus();
-    }
-  });
-}
 
 /**
  * Once el has gone from the page, as when the reply to an action redraws the
