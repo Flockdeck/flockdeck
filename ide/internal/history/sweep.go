@@ -204,9 +204,16 @@ func (b *Book) sweepDue(ctx context.Context, open []string) {
 // SweepEach sweeps the folders dirs returns until ctx ends, each when it is
 // due. A round waits at least sweepEvery, and twenty times as long as the
 // last round took, so that sweeping takes at most a twentieth of the time.
-func (b *Book) SweepEach(ctx context.Context, dirs func() []string) {
+// While watching is open, dirs has nothing to return and no round starts: a
+// host started at sign-in has none until a window opens a project.
+func (b *Book) SweepEach(ctx context.Context, dirs func() []string, watching func() <-chan struct{}) {
 	wait := sweepEvery
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-watching():
+		}
 		select {
 		case <-ctx.Done():
 			return

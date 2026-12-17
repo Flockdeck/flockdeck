@@ -52,3 +52,36 @@ func TestAWatcherWithNothingHeldSleepsUntilACheckoutIs(t *testing.T) {
 		t.Fatal("held again, the watcher never told of the change")
 	}
 }
+
+// The history sweep goes through Dirs, and woke every 15 s with none to go
+// through on a host started at sign-in. Watching says when there are: from
+// the first checkout watched, held or not, until its project is forgotten.
+func TestWatchingSaysWhileACheckoutIsListed(t *testing.T) {
+	w := NewWatcher(func(proto.FilesChanged) {})
+	listed := func() bool {
+		select {
+		case <-w.Watching():
+			return true
+		default:
+			return false
+		}
+	}
+	if listed() {
+		t.Fatal("watching with nothing watched")
+	}
+	held, release := context.WithCancel(context.Background())
+	w.Watch(proto.CheckoutParams{ProjectID: "p"}, t.TempDir(), held)
+	w.Watch(proto.CheckoutParams{ProjectID: "q"}, t.TempDir(), context.Background())
+	release()
+	if !listed() {
+		t.Fatal("not watching with two checkouts listed, one held")
+	}
+	w.Forget("p")
+	if !listed() {
+		t.Fatal("not watching with one checkout still listed")
+	}
+	w.Forget("q")
+	if listed() {
+		t.Fatal("watching once every project was forgotten")
+	}
+}

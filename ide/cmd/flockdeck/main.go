@@ -294,7 +294,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// The watcher sees the folders a client has open; a sweep finds a change
 	// made anywhere in an open checkout.
 	running.Go(func() {
-		guard.Loop(background, "sweeping open checkouts for changes", func(ctx context.Context) { local.SweepEach(ctx, watcher.Dirs) })
+		guard.Loop(background, "sweeping open checkouts for changes", func(ctx context.Context) { local.SweepEach(ctx, watcher.Dirs, watcher.Watching) })
 	})
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	statenotice.Register(host, statenotice.New(dir), trust.IsLocal, files.ShowInFolder)

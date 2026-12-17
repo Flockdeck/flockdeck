@@ -84,6 +84,9 @@ type Watcher struct {
 	// held wakes Run when a client holds a checkout. With none held there is
 	// nothing to poll, and Run sleeps until then rather than every second.
 	held chan struct{}
+	// watching is closed while trees has a checkout, held or not (see
+	// Watching).
+	watching chan struct{}
 
 	// now and after are Run's clock; a test gives it its own.
 	now   func() time.Time
@@ -92,7 +95,7 @@ type Watcher struct {
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, held: make(chan struct{}, 1), now: time.Now, after: time.After}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}, held: make(chan struct{}, 1), watching: make(chan struct{}), now: time.Now, after: time.After}
 }
 
 // Watch starts watching a checkout's top folder for a client, until held
@@ -103,6 +106,9 @@ func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context
 	t := w.trees[c]
 	if t == nil {
 		t = &watched{params: c, dir: dir, folders: map[string]map[string]stamp{}, checked: time.Now()}
+		if len(w.trees) == 0 {
+			close(w.watching)
+		}
 		w.trees[c] = t
 	}
 	t.holders++
@@ -167,11 +173,23 @@ func (w *Watcher) Dirs() []string {
 func (w *Watcher) Forget(projectID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	had := len(w.trees) > 0
 	for c := range w.trees {
 		if c.ProjectID == projectID {
 			delete(w.trees, c)
 		}
 	}
+	if had && len(w.trees) == 0 {
+		w.watching = make(chan struct{})
+	}
+}
+
+// Watching is closed while Dirs lists a checkout, so that what goes through
+// them can wait on it, and wake for nothing, while there is none.
+func (w *Watcher) Watching() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.watching
 }
 
 // snapshot reads a folder's entries. Given before, its last snapshot, it asks
