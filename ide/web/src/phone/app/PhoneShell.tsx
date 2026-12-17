@@ -18,7 +18,7 @@ import { useSelect, useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/Button.tsx";
 import { Announce } from "../../controls/Announce.tsx";
 import { refocus } from "../../controls/opener.ts";
-import { Logo } from "../../controls/Icon.tsx";
+import { Logo } from "../../controls/Logo.tsx";
 import { checkoutName, waitingCount } from "../../sessions/order.ts";
 import { branchTitle, editedPath, stateLine } from "../../sessions/row.ts";
 import { versionText } from "../../devices/trouble.ts";
