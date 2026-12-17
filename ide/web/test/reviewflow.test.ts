@@ -170,6 +170,8 @@ test("a merge that would conflict offers to rebase the worktree first, so the co
   await until(() => !!rebase());
   await settled(() => rebase()!.click());
   await until(() => /Rebase side onto main\?/.test(v.root.querySelector('[role="dialog"]')?.textContent ?? ""));
+  // Before it starts, it says where conflicts are resolved and how it goes on.
+  assert.match(v.root.querySelector('[role="dialog"]')!.textContent!, /the rebase stops in the worktree: resolve them in its Changes, then continue the rebase there\./);
   await settled(() => button(v.root.querySelector<HTMLElement>('[role="dialog"]')!, "Rebase").click());
   await until(() => host.calls.some((c) => c.method === "vcs.integrate" && (c.params as { checkout: string }).checkout === checkout));
   // A merge with no conflict to come has no such offer.
