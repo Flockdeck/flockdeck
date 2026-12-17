@@ -124,6 +124,8 @@ func main() {
 		uri := p.TextDocument.URI
 		published := func(text string) {
 			if strings.Contains(text, "crash") {
+				fmt.Fprintln(os.Stderr, "starting up")
+				fmt.Fprintln(os.Stderr, "fakels needs a newer toolchain")
 				os.Exit(3)
 			}
 			docs[uri] = text

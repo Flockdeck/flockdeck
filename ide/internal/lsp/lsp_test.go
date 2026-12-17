@@ -286,6 +286,10 @@ func TestACrashRestartsTwiceThenStops(t *testing.T) {
 	if n := r.starts.Load(); n != 3 {
 		t.Fatalf("started %d times, want 3", n)
 	}
+	// What the server said last is shown, not only logged: it is why.
+	if s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}); !strings.HasSuffix(s.Servers[0].Message, "It said: fakels needs a newer toolchain") {
+		t.Fatalf("message: %q", s.Servers[0].Message)
+	}
 	// A failed server is not started by further use, only by a restart.
 	_, err := r.m.Hover(context.Background(), at("main.go"))
 	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeUnavailable || r.starts.Load() != 3 {
@@ -481,6 +485,35 @@ func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
 	publish("", "unversioned")
 	if got := shown(); got != "unversioned" {
 		t.Fatalf("a list without a version: %q", got)
+	}
+}
+
+// A server that finds 100,000 problems in a file has 200 of them shown and
+// kept, and the rest let go: the 200 were a slice of the whole decoded list,
+// which they held.
+func TestAFloodOfProblemsKeepsOnlyTheShownOnes(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a")
+	r.hover("main.go") // running
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	gen := s.gen
+	r.m.mu.Unlock()
+	one := `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"oops"}`
+	params := fmt.Sprintf(`{"uri":%q,"diagnostics":[%s]}`, s.uri("main.go"), strings.TrimSuffix(strings.Repeat(one+",", 100_000), ","))
+	r.m.onNotify(s, gen, "textDocument/publishDiagnostics", json.RawMessage(params))
+	st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	if len(st.Files) != 1 || len(st.Files[0].Diagnostics) != maxDiagnostics {
+		t.Fatalf("shown: %+v", st.Files)
+	}
+	r.m.mu.Lock()
+	held := cap(s.diags["main.go"])
+	r.m.mu.Unlock()
+	if held > 2*maxDiagnostics { // an allocation rounds up a little
+		t.Fatalf("room for %d problems is held for the %d shown", held, maxDiagnostics)
 	}
 }
 
