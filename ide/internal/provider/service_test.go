@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
@@ -72,7 +73,8 @@ func (f *fakeOllama) Download(p provider.Provider) error {
 
 func (f *fakeOllama) CancelDownload(p provider.Provider) error {
 	if len(f.downloaded) == 0 {
-		return errors.New(p.Model + " is not being downloaded")
+		// As the Ollama runtime says it.
+		return api.Errorf(proto.CodeConflict, "%s is not being downloaded", p.Model)
 	}
 	f.downloaded = f.downloaded[:len(f.downloaded)-1]
 	return nil
