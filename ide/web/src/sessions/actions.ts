@@ -176,8 +176,8 @@ export function exportTranscript(app: Controller, projectId: string, conversatio
 }
 
 /** Opens an earlier conversation in a tab to read, without resuming it. */
-export function readConversation(app: Pick<Controller, "open">, projectId: string, c: { conversationId: string; title: string }): void {
-  app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title });
+export function readConversation(app: Pick<Controller, "open">, projectId: string, c: { conversationId: string; title: string }, find?: string): void {
+  app.open({ kind: "conversation", projectId, conversationId: c.conversationId, title: c.title, ...(find && { find }) });
 }
 
 /** Opens an earlier conversation, or with fork a new session on a copy of it, then opens the session with open. */

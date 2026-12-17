@@ -8,8 +8,8 @@ export type Tab =
   | { kind: "session"; sessionId: string }
   | { kind: "sessionInfo"; sessionId: string }
   | { kind: "branchSummary"; sessionId: string }
-  /** An earlier conversation, read only; title names the tab until it loads. */
-  | { kind: "conversation"; projectId: string; conversationId: string; title?: string }
+  /** An earlier conversation, read only; title names the tab until it loads. find: the words of a search, whose first message it opens on. */
+  | { kind: "conversation"; projectId: string; conversationId: string; title?: string; find?: string }
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
   | { kind: "signin" }

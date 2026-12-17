@@ -73,6 +73,21 @@ test("a conversation search that finds nothing offers Clear search, which lists 
   await until(() => view.root.textContent!.includes("Fix the login form"));
 });
 
+test("Read on a conversation a search found opens it with the words searched for, to open on the message that says them", { timeout: 20000 }, async (t) => {
+  const { host, app } = await desk(t);
+  host.earlier = [{ conversationId: "c1", title: "Fix the login form", updatedAt: "2026-03-01T10:00:00Z" }];
+  host.transcripts.set("c1", "the login form");
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root.querySelector(".seg")!, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Fix the login form"));
+  await type(view.root, "Search conversations", " login ");
+  await until(() => !!view.root.querySelector(".earlier-snippet"));
+  await settled(() => button(view.root, "Read").click());
+  const tab = app.state.layout.groups.flatMap((g) => g.tabs).find((x) => x.kind === "conversation");
+  assert.ok(tab?.kind === "conversation" && tab.find === "login", "the tab carries the words");
+});
+
 test("the phone's conversation search that finds nothing offers Clear search too", { timeout: 20000 }, async (t) => {
   const { Start } = await import("../src/phone/start/Start.tsx");
   const { host, app } = await desk(t);

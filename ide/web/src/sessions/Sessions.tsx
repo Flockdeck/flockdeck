@@ -144,7 +144,7 @@ function Earlier() {
       <Announce text={searching(query) ? foundText(found) : ""} />
     </div>
   );
-  if (searching(query)) return <>{field}<Found projectId={projectId!} found={found} open={open} clear={() => setQuery("")} /></>;
+  if (searching(query)) return <>{field}<Found projectId={projectId!} query={query.trim()} found={found} open={open} clear={() => setQuery("")} /></>;
   if (!list) return <>{field}<Loading text="Loading earlier conversations..." /></>;
   if (list.length === 0) return <>{field}<Placeholder>No earlier conversations.</Placeholder></>;
   return (
@@ -180,7 +180,7 @@ export const foundText = ({ result, error }: Search): string =>
   error ? error : !result ? "" : result.matches.length === 0 ? "No conversation says that." : `${plural(result.matches.length, "conversation")} found.`;
 
 /** The conversations a search found, each with what matched; one a session holds opens it. */
-function Found(p: { projectId: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void>; clear: () => void }) {
+function Found(p: { projectId: string; query: string; found: Search; open: (conversationId: string, fork: boolean) => Promise<void>; clear: () => void }) {
   const app = useApp();
   const { result, error } = p.found;
   if (error) return <ErrorText>{error}</ErrorText>;
@@ -199,7 +199,7 @@ function Found(p: { projectId: string; found: Search; open: (conversationId: str
               </div>
             ))}
           </div>
-          <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, p.projectId, c)}>
+          <OwnerButton small variant="link" label={`Read ${visible(c.title)}`} onClick={() => readConversation(app, p.projectId, c, p.query)}>
             Read
           </OwnerButton>
           {c.sessionId ? (

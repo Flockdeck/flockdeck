@@ -4,6 +4,7 @@
 // Flockdeck mark, a QR code and the accent choices keep their colours.
 export const allowedDesign: string[] = [
   "conflict/conflict.css box-shadow 3px",
+  "sessions/conversation.css box-shadow 3px",
   "conflict/conflict.css height 150px",
   "conflict/conflict.css width 18px",
   "controls/Logo.tsx #4FD1DB",

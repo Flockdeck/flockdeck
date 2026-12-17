@@ -149,3 +149,59 @@ test("with many sessions the phone's list offers Find a session, which narrows t
   assert.deepEqual(rows(), []);
   assert.equal(region.textContent, "No sessions match.");
 });
+
+test("a conversation read from a search reads on to the first message that says it, marks the words and takes the focus there", { timeout: 20000 }, async (t) => {
+  const { firstSaying } = await import("../src/sessions/Conversation.tsx");
+  assert.equal(firstSaying([{ text: "one" }, { text: "Two RETRIES" }, { text: "retries" }], "retries"), 1, "case aside, the first");
+  assert.equal(firstSaying([{ text: "one" }], "two"), -1);
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.turns.set("c-old", [...turns, { claude: true, text: "Done." }, { text: "Now make the Retry button wait 2 s" }, { text: "Thanks again" }, { claude: true, text: "Done again." }, { text: "Bye" }]);
+  host.pageTurns = 2;
+  const app = phone(t, host);
+  await until(() => !!app.state.projectId);
+  const view = await mount(h(App.Provider, { value: app }, h(Reader, { projectId: p.id, conversationId: "c-old", find: "button WAIT", onStarted: () => {}, onBack: () => {} })));
+  t.after(() => view.unmount());
+  // The fifth message is on the third page: the pages before it are read on their own.
+  await until(() => !!view.root.querySelector(".conversation-turn.is-found"));
+  const found = view.root.querySelector<HTMLElement>(".conversation-turn.is-found")!;
+  assert.equal(found.querySelector("mark")?.textContent, "button wait");
+  assert.ok(document.activeElement === found, "the focus is on it");
+  await new Promise((r) => setTimeout(r, 100));
+  await settled();
+  assert.equal(view.root.querySelectorAll(".conversation-turn").length, 6, "and reading stops there, before the fourth page");
+
+  // Words no message says are said to be missing once every page is read.
+  const none = await mount(h(App.Provider, { value: app }, h(Reader, { projectId: p.id, conversationId: "c-old", find: "nowhere", onStarted: () => {}, onBack: () => {} })));
+  t.after(() => none.unmount());
+  await until(() => none.root.textContent!.includes('No message here says "nowhere".'));
+  assert.equal(none.root.querySelectorAll(".conversation-turn").length, 8);
+});
+
+test("Read from a search, on the phone and the desk, opens the conversation with the words searched for", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Upload form", updatedAt: "2026-12-01T10:00:00Z" });
+  host.transcripts.set("c-old", "You: Add a Retry button");
+  const app = phone(t, host);
+  await until(() => !!app.state.projectId);
+  const nav = createNav();
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneNav.Provider, { value: nav }, h(Start, { onStarted: () => {} }))));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  const field = view.root.querySelector<HTMLInputElement>("input")!;
+  await settled(() => ((field.value = " retry "), field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)));
+  await until(() => !!view.root.querySelector(".phone-earlier-snippet"));
+  await settled(() => button(view.root.querySelector(".phone-earlier")!, "Read").click());
+  assert.deepEqual(nav.get().screen, { kind: "conversation", projectId: app.state.projectId, conversationId: "c-old", title: "Upload form", find: "retry" });
+
+  const { readConversation } = await import("../src/sessions/actions.ts");
+  const opened: unknown[] = [];
+  readConversation({ open: (tab) => opened.push(tab) }, "p", { conversationId: "c-old", title: "Upload form" }, "retry");
+  readConversation({ open: (tab) => opened.push(tab) }, "p", { conversationId: "c-old", title: "Upload form" });
+  assert.deepEqual(opened, [
+    { kind: "conversation", projectId: "p", conversationId: "c-old", title: "Upload form", find: "retry" },
+    { kind: "conversation", projectId: "p", conversationId: "c-old", title: "Upload form" },
+  ]);
+});

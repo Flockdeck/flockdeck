@@ -250,8 +250,9 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const nav = useContext(PhoneNav);
   // Read over this list, which Back returns to.
+  // Read from a search, it opens on the first message that says it.
   const read = (projectId: string, c: EarlierConversation) =>
-    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title }, lastRead: c.conversationId });
+    nav?.set({ tab: "start", screen: { kind: "conversation", projectId, conversationId: c.conversationId, title: c.title, ...(searching(query) && { find: query.trim() }) }, lastRead: c.conversationId });
   const { projectId, conn } = useAppPick("projectId", "conn");
   const [list, setList] = useState<EarlierConversation[]>();
   // Busy with the conversation being resumed.
