@@ -52,6 +52,8 @@ Fixes:
 - Pairing links and grant challenges expire by the clock across a
   sleep.
 - A line history asked for past any possible line is refused at once.
+- A terminal open in two windows answers a program's queries once and
+  no longer resizes it on each.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
