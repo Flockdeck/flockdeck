@@ -5,14 +5,14 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { managerOf, nodeLine, parentOf, sameNodes, teamSummary, tree, worktreeName, type Node } from "../../team/model.ts";
+import { managerOf, nodeLine, parentOf, sameNodes, teamSummary, tree, withCheckout, worktreeName, type Node } from "../../team/model.ts";
 import { useCurrent, useSelect } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import type { Dot } from "../../sessions/row.ts";
 import { indentOf, startedBy } from "./model.ts";
 import { useRoles } from "../../team/roles.ts";
 import { useTeam } from "../../team/state.ts";
-import { MessageBox, Results, helperMerge, noHelpersText, teamLandFirst, useWorktrees } from "../../team/TeamTab.tsx";
+import { DiscardWork, MessageBox, Results, helperMerge, noHelpersText, teamLandFirst, useWorktrees } from "../../team/TeamTab.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { end, endHelpers, endLabel } from "../../sessions/actions.ts";
 import { plural } from "../../app/text.ts";
@@ -46,7 +46,7 @@ const TeamRow = memo(function TeamRow(p: { id: string; name: string; depth: numb
 export function Team(p: {
   onOpen: (sessionId: string) => void;
   onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void;
-  /** Opens Review on a branch whose session has ended, which has no branch screen. */
+  /** Opens Review on the branch of a helper whose session ended, which has no branch screen. */
   onReview: (projectId: string, checkout: string) => void;
   onBack: () => void;
   /** Start with roleId chosen. */
@@ -78,33 +78,37 @@ export function Team(p: {
   );
   const groups = projects.map((x) => ({ project: x, nodes: nodes.filter((n) => n.projectId === x.id) })).filter((g) => g.nodes.length > 0);
   /** Open session, and the way to a helper's branch to merge it. */
-  /** checkout: the worktree of a helper whose session ended, found by its branch. */
-  const buttons = (n: Drawn, checkout?: string) => (
-    <>
-      <Button disabledReason={n.open ? undefined : "The session has ended"} label={`Open session ${n.name}`} onClick={() => p.onOpen(n.id)}>
-        Open session
-      </Button>
-      {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
-        <Button variant="primary" label={`Branch and merge ${n.name}`} onClick={() => p.onBranch(n.id)}>
-          Branch and merge
+  /** found: the worktree of a helper whose session ended, found by its result's branch, for a host before minor 25. */
+  const buttons = (shown: Drawn, found?: string) => {
+    const n = withCheckout(shown, found);
+    return (
+      <>
+        <Button disabledReason={n.open ? undefined : "The session has ended"} label={`Open session ${n.name}`} onClick={() => p.onOpen(n.id)}>
+          Open session
         </Button>
-      )}
-      {/* A helper ended, its branch kept, merges from Review. */}
-      {!n.open && checkout && (
-        <Button variant="primary" label={`Review branch of ${n.name}`} onClick={() => p.onReview(n.projectId, checkout)}>
-          Review branch
-        </Button>
-      )}
-      {/* In a worktree set each repository's branch merges on its own. */}
-      {n.open &&
-        n.checkout !== "" &&
-        n.worktrees.map((w) => (
-          <Button key={w} label={`Branch and merge ${worktreeName(n.checkout, w)} of ${n.name}`} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
-            Branch and merge {worktreeName(n.checkout, w)}
+        {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
+          <Button variant="primary" label={`Branch and merge ${n.name}`} onClick={() => p.onBranch(n.id)}>
+            Branch and merge
           </Button>
-        ))}
-    </>
-  );
+        )}
+        {/* A helper whose session ended keeps its worktree: reviewed and merged from Review, or its work discarded. */}
+        {!n.open && n.checkout !== "" && n.worktrees.length === 0 && (
+          <Button variant="primary" label={`Review branch of ${n.name}`} onClick={() => p.onReview(n.projectId, n.checkout)}>
+            Review branch
+          </Button>
+        )}
+        <DiscardWork node={n} />
+        {/* In a worktree set each repository's branch merges on its own. */}
+        {n.open &&
+          n.checkout !== "" &&
+          n.worktrees.map((w) => (
+            <Button key={w} label={`Branch and merge ${worktreeName(n.checkout, w)} of ${n.name}`} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
+              Branch and merge {worktreeName(n.checkout, w)}
+            </Button>
+          ))}
+      </>
+    );
+  };
   const row = (n: Drawn) => {
     const parent = nodes.find((x) => x.id === parentOf(nodes, n.id))?.name;
     const s = picked === n.id ? app.state.sessions?.find((x) => x.id === n.id) : undefined;

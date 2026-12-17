@@ -1704,6 +1704,12 @@ type Helper struct {
 	// Worktrees are the worktrees of a helper in a worktree set, one per
 	// repository, each reviewed and merged on its own.
 	Worktrees []string `json:"worktrees,omitempty"`
+	// Checkout is the worktree of a helper that has one of its own, or the
+	// folder of its worktree set, and Branch its branch, kept after its
+	// session ends: a helper that stopped without an answer leaves its work
+	// there. A helper in its parent's folder has neither. From minor 25.
+	Checkout string `json:"checkout,omitempty"`
+	Branch   string `json:"branch,omitempty"`
 }
 
 // SpawnRequest is a helper a session wants to start and the user has not

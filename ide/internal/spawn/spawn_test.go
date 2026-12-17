@@ -93,8 +93,13 @@ func (f *fakeSessions) List() []proto.Session {
 func (f *fakeSessions) StartHelper(_ context.Context, p proto.SessionStartParams, parent string) (proto.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	checkout := p.Checkout
+	// A helper on a new branch gets a worktree of its own, as the host makes one.
+	if p.NewBranch != "" {
+		checkout = "/wt/" + p.NewBranch
+	}
 	s := proto.Session{ID: fmt.Sprintf("c%d", len(f.started)+1), ParentID: parent, Name: p.Prompt, RoleID: p.RoleID,
-		Checkout: p.Checkout, State: proto.StateWorking, PID: 1}
+		Checkout: checkout, State: proto.StateWorking, PID: 1}
 	f.started = append(f.started, p)
 	f.list = append(f.list, s)
 	return s, nil
@@ -128,6 +133,7 @@ type fakeCheckout struct {
 	changed map[string]string
 	made    []string // commit ids since the base
 	head    string
+	branch  string        // what Changes says the branch is
 	err     error         // what Changes fails with, if set
 	hold    chan struct{} // Changes waits for it to close, if set
 }
@@ -153,7 +159,7 @@ func (c *fakeCheckout) Changes(context.Context, string, string) (string, []strin
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return "", []string{}, slices.Sorted(maps.Keys(c.changed)), c.err
+	return c.branch, []string{}, slices.Sorted(maps.Keys(c.changed)), c.err
 }
 
 func (c *fakeCheckout) Made(context.Context, string, string) ([]string, error) {
