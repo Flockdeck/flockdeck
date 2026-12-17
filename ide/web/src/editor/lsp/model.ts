@@ -256,7 +256,7 @@ export class Lsp {
    */
   async #synced(key: string): Promise<string> {
     const text = this.#buffers.get(key)?.text;
-    if (text === undefined || !(await this.flush(key))) throw new Error("the language server has not caught up with the file");
+    if (text === undefined || !(await this.flush(key))) throw new Error("the language server has not caught up with the file yet. Try again in a moment");
     return text;
   }
 
