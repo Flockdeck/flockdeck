@@ -34,6 +34,10 @@ export default defineConfig({
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
     assetsInlineLimit: 0,
+    // The page links no modules to preload, and the loader of a view's chunks
+    // falls back to rel=preload where modulepreload is missing: the polyfill
+    // would only add to the entry.
+    modulePreload: { polyfill: false },
   },
   server: { host: "127.0.0.1", fs: { allow: [".."] } },
 });
