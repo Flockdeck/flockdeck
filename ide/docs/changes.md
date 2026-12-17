@@ -19,6 +19,9 @@ Sessions:
   session's notice.
 - Attach photos and Attach images take several pictures at once.
 - A long session name takes two lines in the phone's list.
+- Read from a conversation search opens on the message with the words.
+- Find in a session's terminal with no match offers "Search the whole
+  conversation".
 
 Review:
 
@@ -84,6 +87,9 @@ Performance:
 
 Fixes:
 
+- A state file held for a moment on Windows no longer stops the start.
+- A helper's answer that cannot be read is moved aside and named; one
+  the disk refused is saved again until it lands.
 - A view loading for 10 s adds "Still waiting for the machine."
 - A limit that ends during the limits read no longer stays shown.
 
