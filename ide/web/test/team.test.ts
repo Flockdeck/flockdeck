@@ -330,6 +330,9 @@ test("helpers of a manager closed while they work stay under it, counted, with i
   assert.deepEqual(nodes.map((n) => [n.id, n.name, n.depth]), [["lead", closedParentName, 0], ["api", "api", 1]]);
   assert.equal(nodes[0]!.open, false, "there is no session to open");
   assert.equal(teamSummary(nodes), "1 helper: 1 working");
+  // One that has worked on one step for long enough is said to be maybe stuck, not working.
+  const stuckAt = tree([session("api", { parentId: "lead", state: "working", stuckSince: "2026-12-17T09:00:00Z" })], helpers, "p");
+  assert.equal(teamSummary(stuckAt), "1 helper: 1 may be stuck");
   // A helper of another project, or of a session closed with all its helpers ended, is not shown.
   assert.deepEqual(tree([], helpers, "p"), []);
 });

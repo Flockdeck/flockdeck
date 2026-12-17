@@ -2,6 +2,7 @@
 import type { Helper, Session, SessionState, TeamState } from "../../../proto/ts/proto.ts";
 import { nameList, plural } from "../app/text.ts";
 import { stateLine } from "../sessions/model.ts";
+import { mayBeStuck } from "../sessions/order.ts";
 import { shallowEqual } from "../app/store.ts";
 
 export interface Node {
@@ -18,6 +19,8 @@ export interface Node {
   open: boolean;
   /** The state in words, with the tool it is using; none once it has ended. */
   doing?: string | undefined;
+  /** It has worked on one step for long enough that it may be stuck. */
+  stuck?: boolean;
   /** How many files its session has edited. */
   files: number;
   /** The folder it works in, whose branch is its work; "" for the project folder. */
@@ -111,7 +114,7 @@ export const managerOf = <R extends { name: string; maySpawn: boolean }>(roles: 
 export const closedParentName = "A closed session";
 
 /** What a node shows of its session as it is now. */
-const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateLine(s), files: s.filesTouched?.length ?? 0, checkout: s.checkout ?? "" });
+const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateLine(s), stuck: mayBeStuck(s), files: s.filesTouched?.length ?? 0, checkout: s.checkout ?? "" });
 
 /** A set's worktree named by its repository: its path in the set's folder. */
 export const worktreeName = (checkout: string, worktree: string): string =>
@@ -216,15 +219,23 @@ export function teamRows<N extends Node>(nodes: readonly N[], open: ReadonlySet<
   return out;
 }
 
-/** What the team's helpers are doing, in a line: "12 helpers: 2 waiting, 5 working, 4 finished, 1 stopped". */
+/**
+ * What the team's helpers are doing, in a line: "12 helpers: 2 waiting, 1 may
+ * be stuck, 5 working, 4 finished, 1 stopped". Each helper is counted once,
+ * those that need the person first: one out of usage waits on them too.
+ */
 export function teamSummary(nodes: readonly Node[]): string {
   const helpers = nodes.filter((n) => n.depth > 0);
   if (helpers.length === 0) return "";
   const count = (f: (n: Node) => boolean) => helpers.filter(f).length;
+  const done = (n: Node) => n.finished || n.state === "finished";
   const parts = [
-    [count((n) => n.state === "waiting"), "waiting"],
-    [count((n) => n.state === "working" || n.state === "starting"), "working"],
-    [count((n) => n.finished || n.state === "finished"), "finished"],
+    [count((n) => !done(n) && (n.state === "waiting" || n.state === "limited")), "waiting"],
+    [count((n) => !done(n) && !!n.stuck), "may be stuck"],
+    [count((n) => !done(n) && !n.stuck && (n.state === "working" || n.state === "starting")), "working"],
+    // Its turn over with no answer given: it waits for a message.
+    [count((n) => !done(n) && n.state === "idle"), "idle"],
+    [count(done), "finished"],
     [count(stopped), "stopped"],
   ] as const;
   const said = parts.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`);
