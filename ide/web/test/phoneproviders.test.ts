@@ -90,7 +90,7 @@ test("a phone's session rows, team rows and the open session's header name a pro
   await until(() => view.root.querySelector(".provider-badge")?.textContent === "Local");
   assert.deepEqual([...view.root.querySelectorAll("section .phone-row-text b")].map((b) => b.textContent), ["On Claude", "On localLocal"]);
 
-  const team = await mount(h(App.Provider, { value: app }, h(Team, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  const team = await mount(h(App.Provider, { value: app }, h(Team, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
   t.after(() => team.unmount());
   await until(() => team.root.querySelector(".provider-badge")?.textContent === "Local");
   assert.deepEqual([...team.root.querySelectorAll(".phone-row-text b")].map((b) => b.textContent), ["On Claude", "On localLocal"]);
