@@ -326,3 +326,34 @@ test("with no run configurations, Runs says what one is and how to add one", { t
   assert.match(view.root.textContent!, /A run configuration is a command to run in the project/);
   assert.ok(button(view.root, "New run configuration"));
 });
+
+test("a check's output links the files it names, opening each at its line in the checkout reviewed", { timeout: 20000 }, async (t) => {
+  const { ReviewTool } = await import("../src/review/Review.tsx");
+  const { app, host, p } = await desk(t);
+  await app.refreshStatus();
+  host.checks = {
+    ...host.checks,
+    present: true,
+    allowed: true,
+    checks: [{ name: "lint", command: "eslint ." }],
+    runs: [{ projectId: p.id, commit: host.checks.commit, name: "lint", command: "eslint .", exit: 1, startedAt: "", logFile: "lint" }],
+  };
+  host.checkOutput = "src/app.ts:12:5 error no-unused-vars\n./lib/b.py(3) warning\n/tmp/x/c.go:9: not a project path\nsee https://example.com/a.ts:4\n";
+  app.store.set({ reviewCheckout: "/work/orchard-wt/fix" });
+  const view = await mount(h(App.Provider, { value: app }, h(ReviewTool, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".check-row"));
+  await settled(() => button(view.root.querySelector(".check-row")!, "Output").click());
+  await until(() => !!view.root.querySelector("pre.output a"));
+  const pre = view.root.querySelector("pre.output")!;
+  assert.equal(pre.textContent, host.checkOutput, "the text is all there, as printed");
+  assert.deepEqual([...pre.querySelectorAll("a")].map((a) => a.textContent), ["src/app.ts:12:5", "./lib/b.py(3)"]);
+  const opened: unknown[] = [];
+  const open = app.open.bind(app);
+  app.open = ((x: Parameters<typeof app.open>[0]) => (opened.push(x), open(x))) as typeof app.open;
+  for (const a of pre.querySelectorAll("a")) await settled(() => (a as HTMLElement).click());
+  assert.deepEqual(opened, [
+    { kind: "file", path: "src/app.ts", checkout: "/work/orchard-wt/fix", line: 12 },
+    { kind: "file", path: "lib/b.py", checkout: "/work/orchard-wt/fix", line: 3 },
+  ]);
+});

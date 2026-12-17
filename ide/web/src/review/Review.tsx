@@ -1,7 +1,7 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
 // "Confirm merge" tab.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Fragment } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { memo } from "preact/compat";
 import { useCurrent } from "../app/store.ts";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
@@ -33,6 +33,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { ownerOnly } from "../devices/model.ts";
 import { errorText } from "../app/errors.ts";
 import { HostError } from "../net/transport.ts";
+import { pathsIn } from "../term/links.ts";
 
 /** What Checks says with none: what a check is, and where checks are listed. */
 export const noChecksText = "No checks yet. Checks are commands, such as tests or a linter, that run before a merge. Each is a name and a command in .flockdeck/checks.json.";
@@ -51,6 +52,42 @@ export function ReviewTool() {
     <>
       <ToolHeader title="Review" />
       <div class="tool-body">{app.project && <Checks key={projectId + checkout} checkout={checkout} />}</div>
+    </>
+  );
+}
+
+/**
+ * A check's output with the files it names as links that open them at their
+ * lines, in the checkout the check ran on. A check runs at the top of that
+ * checkout, so a relative path is one of its files; an absolute path is left
+ * as text.
+ */
+function Linked({ text, checkout }: { text: string; checkout: string }) {
+  const app = useApp();
+  return (
+    <>
+      {text.split("\n").map((line, i) => {
+        const parts: ComponentChildren[] = [];
+        let at = 0;
+        for (const p of pathsIn(line)) {
+          if (p.path.startsWith("/") || /^[A-Za-z]:/.test(p.path)) continue;
+          const path = p.path.replace(/^\.\//, "");
+          parts.push(visible(line.slice(at, p.start)));
+          parts.push(
+            <a key={p.start} href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path, checkout, ...(p.line && { line: p.line }) }))}>
+              {visible(p.url)}
+            </a>,
+          );
+          at = p.end;
+        }
+        parts.push(visible(line.slice(at)));
+        return (
+          <Fragment key={i}>
+            {i > 0 && "\n"}
+            {parts}
+          </Fragment>
+        );
+      })}
     </>
   );
 }
@@ -172,7 +209,7 @@ function Checks({ checkout }: { checkout: string }) {
         <>
           <b>Output of {shown.name}</b>
           {shown.output.truncated && <span class="muted">Only the end is shown.</span>}
-          <pre class="output">{shown.output.text || "No output."}</pre>
+          <pre class="output">{shown.output.text ? <Linked text={shown.output.text} checkout={checkout} /> : "No output."}</pre>
         </>
       )}
       <MergeCard key="merge" checkout={checkout} />
