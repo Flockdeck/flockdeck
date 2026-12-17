@@ -14,6 +14,7 @@ import { signInCommand } from "../../app/controller.ts";
 import { OwnerButton } from "../../app/owner.tsx";
 import { ownerOnly } from "../../devices/model.ts";
 import { ReadFailed } from "../../app/ReadFailed.tsx";
+import { projectLabel } from "../../app/text.ts";
 
 /** When a saved key is used: sessions read their keys as they start. */
 export const keyTakesEffect = "Sessions started after you save use it. Running sessions keep the key they had until they restart.";
@@ -45,7 +46,7 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
       <Select
         label="Use for"
         value={project}
-        options={projects.map((x) => ({ value: x.id, label: x.name }))}
+        options={projects.map((x) => ({ value: x.id, label: projectLabel(x, projects) }))}
         onInput={setProject}
         disabled={!!p.replace}
       />

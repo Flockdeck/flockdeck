@@ -31,7 +31,7 @@ import { RemoteChip } from "../devices/RemoteChip.tsx";
 import { checkoutName } from "../sessions/model.ts";
 import { SpawnAsk } from "../team/SpawnQuestion.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
-import { plural, visible } from "./text.ts";
+import { plural, projectLabel, visible } from "./text.ts";
 import { useSelect, useStore } from "./store.ts";
 import { lazy } from "./lazy.tsx";
 
@@ -95,7 +95,7 @@ function Toolbar() {
     ...projects.map((p) => {
       const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
       const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
-      return { label: p.name, hint, run: () => app.switchProject(p.id) };
+      return { label: projectLabel(p, projects), hint, run: () => app.switchProject(p.id) };
     }),
     { label: "Projects", run: () => app.open({ kind: "projects" }), separated: true },
     { label: "Team and roles", run: () => app.open({ kind: "team" }) },

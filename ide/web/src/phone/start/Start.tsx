@@ -14,7 +14,7 @@ import { startOrAsk } from "../../sessions/memory.ts";
 import { branchError, canBranch, noCommitText, effortHint, efforts, imageTypes, nextSessionBranch, setupURL, termSize } from "../../sessions/model.ts";
 import { ClaudeBlockerBanner } from "../../claude/ClaudeBlocker.tsx";
 import { optionsLine, startBlocked } from "./rules.ts";
-import { visible } from "../../app/text.ts";
+import { projectLabel, visible } from "../../app/text.ts";
 import { withDetail } from "../../app/errors.ts";
 import { searching, useSearch } from "../../sessions/search.ts";
 import { raiseText, ownerOnly } from "../../devices/model.ts";
@@ -70,7 +70,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
           { value: "resume", label: "Earlier" },
         ]}
       />
-      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: x.name }))} onInput={(id) => app.switchProject(id)} />
+      <Select label="Project" value={projectId ?? ""} options={projects.map((x) => ({ value: x.id, label: projectLabel(x, projects) }))} onInput={(id) => app.switchProject(id)} />
       {/* Keyed by project: a photo belongs to the project it was sent to. */}
       {mode === "new" ? <NewForm key={projectId} onStarted={p.onStarted} /> : <Earlier key={projectId} onStarted={p.onStarted} />}
     </div>
