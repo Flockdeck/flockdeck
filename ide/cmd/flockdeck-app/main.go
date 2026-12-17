@@ -95,7 +95,7 @@ func main() {
 	if err == nil {
 		url, err = openHost(dir, 20*time.Second)
 	}
-	if hidden && err != nil {
+	if givesUp(err, hidden, dir != "") {
 		log.Fatal(err)
 	}
 	win := &appWindow{kept: newKeptFile[geometry](dir, "app-window.json", geometry{})}
@@ -190,6 +190,15 @@ func main() {
 		log.Fatal(err)
 	}
 }
+
+// givesUp reports whether the app ends at once for err, the host not
+// opening as it starts. A window says why and stays. Started with no window,
+// at sign-in, when the machine is often slow to start the host, the app
+// stays in the tray where it keeps the host (keeping, with a state
+// directory): it starts the host again, says so if that fails, and the
+// window shows Flockdeck once it runs. With nothing to keep, nothing is
+// left to show.
+func givesUp(err error, hidden, keeping bool) bool { return err != nil && hidden && !keeping }
 
 // logTo sends the app's log to w, redacted: a desktop session may keep an
 // app's stderr in a file (~/.xsession-errors), and the host's address and
