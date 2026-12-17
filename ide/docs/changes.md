@@ -20,6 +20,11 @@ Sessions:
 - Attach photos and Attach images take several pictures at once.
 - A long session name takes two lines in the phone's list.
 
+Review:
+
+- A failed check's output links the files and lines it names.
+- The checks' count names the failed ones.
+
 Projects:
 
 - Two projects of one name read "web (in shop)" and "web (in blog)".
