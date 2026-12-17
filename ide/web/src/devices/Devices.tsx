@@ -10,7 +10,7 @@ import { Banner, Button, Checkbox, Dialog, Input, Placeholder, ErrorText, Switch
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, pairsAgainByEmail, turnOnAtComputer, who } from "./model.ts";
+import { addedByEmail, cascade, compareThenOwner, confirmAtComputer, deviceName, emailPairingText, ownerAtComputer, ownerOnly, pairsAgainByEmail, turnOnAtComputer, watchCan, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { ReadFailed, Waiting } from "../app/ReadFailed.tsx";
 
@@ -93,7 +93,7 @@ export const revokeSelfText = (machine: string) =>
 
 /** Said before making the device in use a Watch device: what it can no longer do, and the way back. */
 export const lowerSelfText = (machine: string) =>
-  `This is the device you are using. It can then see sessions but not answer Claude, type or change settings. To make it an Owner again, open Settings > Devices on ${machine} or another Owner device.`;
+  `This is the device you are using. It can then ${watchCan}. To make it an Owner again, open Settings > Devices on ${machine} or another Owner device.`;
 
 /** The one dialog asked for. The keys give each its own mount, so each takes and returns focus. */
 export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
