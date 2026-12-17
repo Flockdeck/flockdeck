@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -237,5 +238,39 @@ func TestSleepDoesNotMarkASessionStuck(t *testing.T) {
 	f.checkStuck()
 	if f.session(t).StuckLong {
 		t.Fatal("a phone was told on waking of a session marked a moment before the sleep")
+	}
+}
+
+// The check woke every 30 s with no session working, when there is nothing
+// to look at. It now takes its ticks only while one works, and an idle spell
+// is not counted as sleep once one works again.
+func TestTheStuckCheckSleepsWhileNoSessionWorks(t *testing.T) {
+	f := newStuck(t)
+	f.Apply(f.id, f.session(t).LaunchID, Event{Name: "Stop"})
+	ticks := make(chan time.Time)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); f.watchStuck(ctx, ticks) }()
+	defer func() { cancel(); <-done }()
+	taken := func() bool {
+		select {
+		case ticks <- time.Time{}:
+			return true
+		case <-time.After(100 * time.Millisecond):
+			return false
+		}
+	}
+	if taken() {
+		t.Fatal("a tick was taken with no session working")
+	}
+	f.mu.Lock()
+	checked := f.stuckChecked
+	f.mu.Unlock()
+	if !checked.IsZero() {
+		t.Fatalf("the last check, at %s, stays for skipSleep over the idle spell", checked)
+	}
+	f.Apply(f.id, f.session(t).LaunchID, Event{Name: "UserPromptSubmit"})
+	if !taken() || !taken() {
+		t.Fatal("the ticks were not taken with a session working")
 	}
 }

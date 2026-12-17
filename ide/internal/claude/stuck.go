@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -71,18 +72,44 @@ func (s *session) unmark() bool {
 	return true
 }
 
-// WatchStuck looks for sessions that may be stuck until ctx ends.
+// WatchStuck looks for sessions that may be stuck until ctx ends: every
+// stuckCheck while one works, and not at all while none does.
 func (m *Manager) WatchStuck(ctx context.Context) {
 	t := time.NewTicker(stuckCheck)
 	defer t.Stop()
+	m.watchStuck(ctx, t.C)
+}
+
+func (m *Manager) watchStuck(ctx context.Context, ticks <-chan time.Time) {
 	for {
+		if !m.anyWorking() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-m.working:
+			}
+			continue // a mark may be left from a session that has since stopped
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-ticks:
 			m.checkStuck()
 		}
 	}
+}
+
+// anyWorking says whether a session works. With none, it forgets when the
+// sessions were last checked: the time until one works again is not sleep
+// for skipSleep to take out.
+func (m *Manager) anyWorking() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.sessions, func(s *session) bool { return s.State == proto.StateWorking }) {
+		return true
+	}
+	m.stuckChecked = time.Time{}
+	return false
 }
 
 // checkStuck looks at each working session once: it marks one quiet and
