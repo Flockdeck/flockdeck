@@ -7,13 +7,18 @@ import { PaneOptions } from "../dock/ToolHeader.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { refocus } from "../controls/opener.ts";
 import { lazy } from "../app/lazy.tsx";
+import { memo } from "../app/memo.ts";
 import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { shellTitles } from "./shells.ts";
 import { useEffect } from "preact/hooks";
 
-/** A terminal. Its code, with xterm.js, loads the first time one shows. */
-export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal...");
+/**
+ * A terminal. Its code, with xterm.js, loads the first time one shows. Its
+ * props are its id and names, so a session tab drawn again for the tool its
+ * session runs does not draw it.
+ */
+export const TerminalView = memo(lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal..."));
 
 export function Dock() {
   const keys = useKeys();
