@@ -1,4 +1,4 @@
-// Once Claude's limit has reset, offers to move the sessions that left
+// Once Claude can be used again, offers to move the sessions that left
 // Anthropic when it ran out back onto it. The offer loads only then, not
 // with the first paint.
 import type { Session } from "../../../proto/ts/proto.ts";

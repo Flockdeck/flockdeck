@@ -36,7 +36,7 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
     announce(`${names} ${moved.length === 1 ? "is" : "are"} back on Anthropic`);
   };
   return (
-    <Banner tone="info" title="Claude's usage limit has reset">
+    <Banner tone="info" title="Claude can be used again">
       <span>
         {nameList(moved.map((s) => s.name))} {moved.length === 1 ? "is" : "are"} still on another provider. Move {moved.length === 1 ? "it" : "them"} back to Anthropic? Each starts again and resumes its conversation.
         {busy.length > 0 && ` ${nameList(busy.map((s) => s.name))} ${busy.length === 1 ? "is" : "are"} offered once ${busy.length === 1 ? "its" : "their"} turn ends.`}

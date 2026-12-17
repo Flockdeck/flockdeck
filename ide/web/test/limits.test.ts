@@ -121,14 +121,14 @@ test("once the limit resets, the sessions that moved off Anthropic are offered t
   t.after(() => view.unmount());
   await until(() => host.calls.some((c) => c.method === "limits.get"));
   await settled();
-  assert.ok(!view.root.textContent!.includes("has reset"), "not while it is still limited");
+  assert.ok(!view.root.textContent!.includes("used again"), "not while it is still limited");
 
   await settled(() => host.setLimits({ limited: false }));
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[0]!.provider === "anthropic");
   assert.equal(host.sessions[0]!.movedFrom, undefined);
-  await until(() => !view.root.textContent!.includes("has reset"));
+  await until(() => !view.root.textContent!.includes("used again"));
 });
 
 test("New session warns before starting on Anthropic while it has run out, and not on another provider", async (t) => {
@@ -183,14 +183,14 @@ test("a session in a turn is not moved back under it, and is offered once the tu
   host.limits = { limited: false };
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   assert.ok(view.root.textContent!.includes("Add the tests is offered once its turn ends."));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[0]!.provider === "anthropic");
   assert.ok(host.sessions[1]!.provider === "loc", "the session at work was moved");
 
   await settled(() => host.setSession(working.id, { state: "idle" }));
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   await settled(() => button(view.root, "Move 1 session back").click());
   await until(() => host.sessions[1]!.provider === "anthropic");
 });
@@ -202,7 +202,7 @@ test("moving back tries every session, and a refusal names the session it was fo
   host.limits = { limited: false };
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   host.failing.add("sessions.moveTo");
   await settled(() => button(view.root, "Move 2 sessions back").click());
   await until(() => view.root.textContent!.includes("Add the tests was not moved back"));
@@ -304,17 +304,27 @@ test("moving back, or Not now, leaves the focus near the notice that goes, and m
   host.limits = { limited: false };
   const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
   await press(button(view.root, "Not now"));
-  assert.ok(!view.root.textContent!.includes("has reset"));
+  assert.ok(!view.root.textContent!.includes("used again"));
   await until(focusLeftNotice);
   view.unmount();
 
   const again = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
   t.after(() => again.unmount());
-  await until(() => again.root.textContent!.includes("Claude's usage limit has reset"));
+  await until(() => again.root.textContent!.includes("Claude can be used again"));
   await press(button(again.root, "Move 1 session back"));
-  await until(() => host.sessions[0]!.provider === "anthropic" && !again.root.textContent!.includes("has reset"));
+  await until(() => host.sessions[0]!.provider === "anthropic" && !again.root.textContent!.includes("used again"));
   await until(focusLeftNotice);
   await until(() => said.get().text === "Fix the form is back on Anthropic");
+});
+
+test("Wait on a session out of credit says to add credit, not to wait for a reset", async (t) => {
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "billing" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's credit has run out"));
+  await settled(() => button(view.root, "Wait").click());
+  assert.ok(view.root.textContent!.includes("Waiting for Claude's credit. Once you've added credit, send the session a message to carry on."));
+  assert.ok(!view.root.textContent!.includes("reset"));
 });

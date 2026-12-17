@@ -10,7 +10,7 @@ import { useApp } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useProviders } from "../providers/state.ts";
 import { continueChoices } from "./model.ts";
-import { limitTitle, resetText } from "./text.ts";
+import { limitTitle, waitText } from "./text.ts";
 import { useProviderStatus } from "../providers/status.ts";
 import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";
@@ -49,7 +49,7 @@ export function LimitChoice(p: LimitNoticeProps) {
   if (waiting)
     return (
       <p class="muted limit-waiting" ref={waitLine}>
-        {s.limit?.resetsAt ? `Waiting for Claude's usage to reset at ${resetText(s.limit.resetsAt)}.` : "Waiting for Claude's usage to reset."} Send the session a message then to carry on.{" "}
+        {waitText(s.limit)}{" "}
         <Button small variant="link" onClick={() => turn(false)}>
           Continue elsewhere instead
         </Button>
