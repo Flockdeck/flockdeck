@@ -846,6 +846,37 @@ func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
 	}
 }
 
+// A host that runs for weeks drops the records of helpers that finished long
+// ago under a session that is gone as other helpers finish, not only when it
+// starts: teams that start and end leave no more than a week of helpers.
+func TestOldResultsAreDroppedWhileTheHostRuns(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	var mu sync.Mutex
+	at := time.Now()
+	team.now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return at
+	}
+	a, b := start(t, team, "a"), start(t, team, "b")
+	finish(team, a, "A is done")
+	// The team's lead and the first helper end and are gone from the list.
+	f.mu.Lock()
+	f.list = slices.DeleteFunc(f.list, func(s proto.Session) bool { return s.ID == "lead" || s.ID == a })
+	f.mu.Unlock()
+	mu.Lock()
+	at = at.Add(keepFor + time.Hour)
+	mu.Unlock()
+	finish(team, b, "B is done")
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	if !slices.Equal(kept, []string{b}) {
+		t.Fatalf("kept %v, want only %s", kept, b)
+	}
+}
+
 // Comparing the working tree runs the clean filter a repository's own
 // configuration names, so while it names one only the commits are compared:
 // the program does not run, and committed changes are still listed.

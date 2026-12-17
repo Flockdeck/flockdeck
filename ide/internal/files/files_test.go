@@ -851,7 +851,7 @@ func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
 	until := time.Now().Add(5 * time.Second)
 	for {
 		w.mu.Lock()
-		held := w.trees[c].holders
+		held := len(w.trees[c].holders)
 		w.mu.Unlock()
 		if held == 0 || time.Now().After(until) {
 			break

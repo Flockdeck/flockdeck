@@ -194,7 +194,8 @@ func Open(o Options) (*Team, error) {
 const keepFor = 7 * 24 * time.Hour
 
 // Bind gives the team the sessions it starts helpers in. It is called once,
-// before anything else, and forgets the helpers nobody can ask about any more.
+// before anything else, and forgets the helpers nobody can ask about any more,
+// as each helper that finishes later does.
 func (t *Team) Bind(s Sessions) {
 	t.sessions = s
 	t.prune()
@@ -385,6 +386,9 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, base
 	if len(made) > 0 {
 		t.made(made, name)
 	}
+	// A host that runs for weeks would otherwise keep every helper teams
+	// ever had, and send them all in each team.changed.
+	t.prune()
 }
 
 // headUnread is the error of a helper not started because git did not say
