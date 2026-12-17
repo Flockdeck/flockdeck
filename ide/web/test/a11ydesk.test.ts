@@ -328,6 +328,13 @@ test("the focus ring is white on every selected fill, where blue would not stand
     assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
 });
 
+test("an error a view shows is read out as it appears: it goes through ErrorText, whose role is alert", () => {
+  // A field's own error is not: the field names it as its description, read when the field is.
+  const own = new Set(["src/controls/Notes.tsx", "src/controls/Field.tsx"]);
+  for (const file of webFiles("src", ".tsx").filter((f) => !own.has(f)))
+    assert.ok(!/class="[^"]*\bfield-error\b/.test(readWebFile(file)), `${file} draws an error with no role, so a screen reader is not told`);
+});
+
 test("every control filled with the focus ring's blue gets the ring in the text colour, so it stands out from the fill", () => {
   const blue = /background(-color)?:\s*var\(--bl\)/;
   for (const file of webFiles("src", ".css")) {
