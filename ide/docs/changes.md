@@ -58,6 +58,12 @@ Search:
 - Actions and settings are ranked by words, not scattered letters.
 - The empty editor names F1 for the keyboard shortcuts.
 
+Accessibility:
+
+- The focus ring shows on a ticked box, a pressed filter and held Ctrl.
+- Five views' errors are read out.
+- Commit, fetch, pull and push say they are done.
+
 Performance:
 
 - First loads, compressed: the phone 2,538 bytes smaller, the desktop
