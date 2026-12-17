@@ -564,11 +564,6 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		if err := t.approve(ctx, parent, a, on); err != nil {
 			return "", err
 		}
-		// The session may have ended while the user was asked, and its
-		// request not have been cancelled yet.
-		if !t.running()[parent.ID] {
-			return "", errParentGone
-		}
 	}
 	at := proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout}
 	from := parent.Checkout
@@ -603,6 +598,12 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	var dirty map[string]string
 	if a.Worktree == "" {
 		dirty = t.dirtyAt(ctx, parent.Checkout, base)
+	}
+	// The session may have ended while the user was asked, or git was, and its
+	// request not have been cancelled yet. Asked or not, its helper is not
+	// started.
+	if !t.running()[parent.ID] {
+		return "", errParentGone
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: at,
@@ -792,7 +793,7 @@ func (t *Team) close(q *ask) (yes, answered bool) {
 	}
 }
 
-// errParentGone refuses a spawn whose session ended while it was asked.
+// errParentGone refuses a spawn whose session ended before its helper started.
 var errParentGone = errors.New("the session that asked for this helper has ended, so it was not started")
 
 // Approve answers a question about a spawn. A yes for a session that has

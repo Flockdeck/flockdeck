@@ -164,3 +164,14 @@ func TestAHelperEndedAsItsAnswerIsStoredIsWaitedForWithIt(t *testing.T) {
 		team.bg.Wait()
 	}
 }
+
+// In a project that starts helpers unasked, a lead that ended before its
+// spawn got through had its helper started all the same, with no one to
+// answer to. It is refused as one asked about is.
+func TestAnUnaskedSpawnOfALeadThatEndedIsRefused(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	f.end(lead.ID)
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"}); !errors.Is(err, errParentGone) || len(f.started) != 0 {
+		t.Fatalf("started %v: %v", f.started, err)
+	}
+}
