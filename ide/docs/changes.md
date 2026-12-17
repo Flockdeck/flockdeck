@@ -12,6 +12,8 @@ Flockdeck/flockdeck.
 
 Sessions:
 
+- Move back moves a working session once its turn ends (protocol
+  minor 24); Move now asks first.
 - A move during a turn says the turn stopped part way.
 - A queued prompt dropped for a new conversation is said in the
   session's notice.
@@ -20,6 +22,12 @@ Terminal:
 
 - A dock terminal whose process ended offers Rerun or New shell.
 - "Sized by another window" says what it means for the lines.
+
+Search:
+
+- Settings are found by their other words, as in Settings.
+- New shell, and more first words: hotkeys, new chat, file tree.
+- The empty editor names F1 for the keyboard shortcuts.
 
 Performance:
 
