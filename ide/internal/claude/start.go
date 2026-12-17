@@ -738,6 +738,19 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 		m.mu.Unlock()
 		return proto.Session{}, err
 	}
+	// Already running there, as a second window's move finds it once the
+	// first's is done: starting it again would cut short what it began since.
+	if old != nil && s.State != proto.StateLimited && s.Provider == to.ID && s.Model == model {
+		s.busy = false
+		if s.MovingTo != "" {
+			s.MovingTo = ""
+			m.save()
+			m.changed(s)
+		}
+		v := s.view()
+		m.mu.Unlock()
+		return v, nil
+	}
 	ranOut := s.State == proto.StateLimited || m.o.Limits != nil && m.o.Limits.State().Limited
 	switch {
 	case to.IsDefault():
