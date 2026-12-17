@@ -27,6 +27,8 @@ Performance:
 
 - Large answers are kept once for Flockdeck, not once per connection:
   17.6 MiB in place of 37.8 MiB with four connections.
+- Merge previews, merges and branch summaries run git fewer times
+  (from v1.0.39).
 
 Site:
 
