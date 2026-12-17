@@ -78,6 +78,9 @@ test("a service is added from its preset, its token is kept on the host, and a t
   host.unreachable.delete(saved.id);
   await settled(() => button(view.root, "Test").click());
   await until(() => view.root.textContent!.includes("Reachable"));
+  // A screen reader hears it: the result is in a live region, there before it.
+  const result = [...view.root.querySelectorAll("tbody [role=status]")].find((r) => r.textContent === "Reachable");
+  assert.ok(result, "the result is not in a status region");
 });
 
 test("an edit that sends a provider to another server says the kept token goes, and the host drops it", async (t) => {

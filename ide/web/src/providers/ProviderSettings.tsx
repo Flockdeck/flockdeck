@@ -2,7 +2,7 @@
 // that adds one from a preset or changes one, and a test of each.
 import { useState } from "preact/hooks";
 import type { Provider } from "../../../proto/ts/proto.ts";
-import { ErrorText, Placeholder } from "../controls/index.ts";
+import { ErrorText, Placeholder, Status } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { isAnthropic } from "./model.ts";
@@ -43,7 +43,8 @@ export function ProviderSettings() {
               <td>{isAnthropic(x.id) ? "Claude Code as it is set up on " + app.machine : providerLine(x)}</td>
               <td>
                 <ProviderStatusLine provider={x} />
-                {tests.tested[x.id] ?? ""}
+                {/* Read out as it comes: the focus stays on Test, a cell away. */}
+                <Status as="span" text={tests.tested[x.id]} />
               </td>
               <td class="table-actions">
                 {!isAnthropic(x.id) && (
