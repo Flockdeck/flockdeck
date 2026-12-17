@@ -24,8 +24,8 @@ import { lazy } from "../app/lazy.tsx";
 
 // The desktop's other lines over a session, loaded as lateNotices.ts loads its.
 const FinishedLine = lazy(() => import("./Helpers.tsx").then((m) => m.FinishedLine), "");
-const QueueForm = lazy(() => import("./Queue.tsx").then((m) => m.QueueForm), "");
 const QueuedLine = lazy(() => import("./Queue.tsx").then((m) => m.QueuedLine), "");
+const QueueForm = lazy(() => import("./QueueForm.tsx").then((m) => m.QueueForm), "");
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
 export function useSession(id: string): Session | undefined | null {

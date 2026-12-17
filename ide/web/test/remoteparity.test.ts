@@ -146,6 +146,9 @@ test("the phone's Attach photo says Uploading... until the photo is in Claude's 
   await settled(() => host.release());
   await until(() => host.terminals.get(s.termId!)!.input.includes("/tmp/images/shot.png"));
   await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Attach photo"));
+  // The path shows only in the terminal: a screen reader is told it went in.
+  const { said } = await import("../src/app/spoken.ts");
+  await until(() => said.get().text === "shot.png attached: its path is in Claude's prompt");
 });
 
 test("the phone's search takes the project's file mask, and shows file names spelled out", { timeout: 20000 }, async (t) => {
