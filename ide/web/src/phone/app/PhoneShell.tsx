@@ -271,7 +271,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
             )}
           </div>
           {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
-          <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined }) }} />
+          <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined, moreSeek: "addProvider" }) }} />
           <StuckNotice session={open} />
           <HelpersLine session={open} onOpen={openSession} onTeam={showTeam} />
           </>
