@@ -264,7 +264,7 @@ func (m *Manager) revive(s *session, t Terminal, code int) {
 	now := m.clock()
 	s.revived = slices.DeleteFunc(s.revived, func(at time.Time) bool { return now.Sub(at) > reviveWindow })
 	if len(s.revived) >= reviveLimit {
-		s.Notice = fmt.Sprintf("Claude Code ended unexpectedly %d times in %d minutes, with exit code %d, so Flockdeck left this session stopped. Resume starts it again.", reviveLimit+1, int(reviveWindow/time.Minute), code)
+		s.Notice = fmt.Sprintf("Claude Code ended unexpectedly %d times in %d minutes, with exit code %d, so Flockdeck left this session stopped. Its terminal shows what Claude Code said last. Resume starts it again.", reviveLimit+1, int(reviveWindow/time.Minute), code)
 		return
 	}
 	s.revived = append(s.revived, now)

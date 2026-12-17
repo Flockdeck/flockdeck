@@ -11,7 +11,7 @@ import { errorText, isNotRepo, withDetail } from "../app/errors.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
-import { behindRemote } from "./remotefail.ts";
+import { behindRemote } from "./GitFailure.tsx";
 import { hasStaged } from "./diff.ts";
 import { hostHas } from "../app/hostcaps.ts";
 import { ordered } from "../app/latest.ts";
