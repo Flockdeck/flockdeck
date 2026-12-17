@@ -76,6 +76,9 @@ type record struct {
 	// Own says the helper has a worktree of its own, so every commit made
 	// there since Base is its.
 	Own bool `json:"own,omitempty"`
+	// OwnBranch is the branch its own worktree was made on, known before it
+	// answers, when Branch is read.
+	OwnBranch string `json:"ownBranch,omitempty"`
 	// Dirty is what was already changed in a shared folder when the helper
 	// started: path to a hash of its content, empty for a deleted file.
 	Dirty map[string]string `json:"dirty,omitempty"`
@@ -346,6 +349,7 @@ func (t *Team) state() proto.TeamState {
 		s.Helpers = append(s.Helpers, proto.Helper{
 			SessionID: c.SessionID, ParentID: c.ParentID, Name: c.Name, State: t.stateOf(c),
 			Finished: c.FinishedAt != "", ReadByParent: c.ReadByParent, Worktrees: c.worktrees(),
+			Checkout: c.ownCheckout(), Branch: c.ownBranch(),
 		})
 	}
 	slices.SortFunc(s.Helpers, func(a, b proto.Helper) int { return strings.Compare(a.SessionID, b.SessionID) })
@@ -353,6 +357,24 @@ func (t *Team) state() proto.TeamState {
 		s.Pending = append(s.Pending, a.SpawnRequest)
 	}
 	return s
+}
+
+// ownCheckout is the helper's own worktree, or its worktree set's folder:
+// "" for one that works in its parent's folder, whose work is the parent's.
+func (c *child) ownCheckout() string {
+	if !c.Own {
+		return ""
+	}
+	return c.Checkout
+}
+
+// ownBranch is the branch of the helper's own worktree: the one it answered
+// on, else the one it was started on.
+func (c *child) ownBranch() string {
+	if !c.Own {
+		return ""
+	}
+	return cmp.Or(c.Branch, c.OwnBranch)
 }
 
 // Tree is what team.tree answers.
@@ -597,7 +619,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	c := &child{
 		record: record{
 			Result:   proto.Result{SessionID: s.ID, Commits: []string{}, Files: []string{}},
-			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Bases: bases, Dirty: dirty, Own: a.Worktree != "",
+			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Bases: bases, Dirty: dirty, Own: a.Worktree != "", OwnBranch: a.Worktree,
 		},
 		state: s.State, lastEvent: t.now(),
 	}
