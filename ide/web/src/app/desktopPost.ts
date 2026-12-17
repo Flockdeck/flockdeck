@@ -32,4 +32,6 @@ export const desktopMessages = {
   menu: "flockdeck:menu:",
   /** A web address for the browser, as a JSON string. */
   open: "flockdeck:open:",
+  /** Whether the page has unsaved edits, true or false: the app does not restart into an update while it has. */
+  unsaved: "flockdeck:unsaved:",
 } as const;

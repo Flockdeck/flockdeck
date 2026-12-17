@@ -105,6 +105,45 @@ func TestAnOpenWindowWaitsForAQuietMoment(t *testing.T) {
 	}
 }
 
+// Edits not yet saved are only in the page: the app does not restart while
+// there are any, open or closed, and the quiet moment starts again once they
+// are saved. The tray's restart, asked for, still goes.
+func TestUnsavedEditsHoldARestart(t *testing.T) {
+	w := &fakeWindow{open: true}
+	u, _, r := newUpdater("v1.0.13", "", w)
+	u.HostVersion("v1.0.14")
+	at := time.Now()
+	u.Tick(at.Add(-time.Hour))
+	u.Unsaved(true)
+	u.Tick(at)
+	u.Tick(at.Add(time.Hour))
+	w.open = false
+	u.Tick(at.Add(2 * time.Hour))
+	if len(r.done) != 0 {
+		t.Fatalf("restarted with unsaved edits: %+v", r.done)
+	}
+	w.open = true
+	u.Unsaved(false)
+	at = at.Add(3 * time.Hour)
+	u.Tick(at)
+	u.Tick(at.Add(QuietFor - time.Second))
+	if len(r.done) != 0 {
+		t.Fatalf("restarted before a quiet moment after saving: %+v", r.done)
+	}
+	u.Tick(at.Add(QuietFor + time.Second))
+	if len(r.done) != 1 {
+		t.Fatalf("restarts after saving: %+v", r.done)
+	}
+
+	u, _, r = newUpdater("v1.0.13", "", &fakeWindow{open: true})
+	u.HostVersion("v1.0.14")
+	u.Unsaved(true)
+	u.RestartNow()
+	if len(r.done) != 1 {
+		t.Fatalf("the tray's restart: %+v", r.done)
+	}
+}
+
 // The same release, a development build, and a second restart for the
 // version an earlier one was for, restart nothing and offer nothing.
 func TestNothingRestartsWhenNoneIsDue(t *testing.T) {

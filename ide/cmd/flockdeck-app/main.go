@@ -254,6 +254,8 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 		if err := s.app.Browser.OpenURL(m.url); err != nil {
 			log.Printf("open a link: %v", err)
 		}
+	case unsavedMessage:
+		s.updater.Unsaved(m.on)
 	}
 }
 

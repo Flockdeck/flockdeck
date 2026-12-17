@@ -32,7 +32,12 @@ func TestThePagesMessagesAreRead(t *testing.T) {
 	if !ok || len(m.menu) != 1 || m.menu[0] != (menuAction{ID: "settings", Label: "Settings", Menu: "app", Accel: "CmdOrCtrl+,"}) {
 		t.Errorf("menu: %+v %v", m, ok)
 	}
-	for _, bad := range []string{"flockdeck:notify:{", "flockdeck:menu:nope", "flockdeck:somethingElse", ""} {
+	for message, on := range map[string]bool{"flockdeck:unsaved:true": true, "flockdeck:unsaved:false": false} {
+		if m, ok := readMessage(message); !ok || m.kind != unsavedMessage || m.on != on {
+			t.Errorf("%s: %+v %v", message, m, ok)
+		}
+	}
+	for _, bad := range []string{"flockdeck:notify:{", "flockdeck:menu:nope", "flockdeck:unsaved:yes", "flockdeck:somethingElse", ""} {
 		if _, ok := readMessage(bad); ok {
 			t.Errorf("%q was read", bad)
 		}
