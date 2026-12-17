@@ -18,6 +18,10 @@ func TestADeviceOpenedForAFileIsRefused(t *testing.T) {
 	}
 	for _, name := range devices {
 		f, err := os.Open(name)
+		if err != nil && name == "CONIN$" {
+			t.Logf("no console: %v", err) // NUL covers the device path alone
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
