@@ -176,7 +176,9 @@ function Machines(p: {
   useEffect(
     () =>
       void load().then((machines) => {
-        const tapped = p.tap && (machines.find((m) => m.id === p.tap!.machine) ?? (machines.length === 1 ? machines[0] : undefined));
+        // A tap that names its desktop opens that one or none: the only
+        // other one did not send it.
+        const tapped = p.tap && (p.tap.machine ? machines.find((m) => m.id === p.tap!.machine) : machines.length === 1 ? machines[0] : undefined);
         if (tapped) p.onOpen(tapped);
       }),
     [],
@@ -192,7 +194,8 @@ function Machines(p: {
       <p>{landingText}</p>
       {p.badLink && <Banner tone="error" title={incompleteLinkText} />}
       {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
-      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
+      {held && p.tap && lostPairing(p.tap, held.machines) && <Banner tone="info" title={lostPairingText} />}
+      {p.tap && !p.tap.machine && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
@@ -370,6 +373,18 @@ const desktopFullText = "This desktop has the most devices it can pair. Remove o
 
 /** The line under the landing page's title: what the page is for. */
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
+
+/**
+ * Whether a notification tap came for a desktop this browser no longer holds:
+ * the one it names, or with none named, any. A paired device's storage can be
+ * cleared by the browser, which left the page asking to pair with no word of
+ * why.
+ */
+export const lostPairing = (tap: Tap, machines: readonly Machine[]): boolean =>
+  tap.machine ? !machines.some((m) => m.id === tap.machine) : machines.length === 0;
+
+/** What the page says when a tap came for a desktop it no longer holds. */
+export const lostPairingText = "A notification opened this page, but this browser no longer holds the pairing with that desktop. Its storage may have been cleared. Pair this device again from the desktop.";
 
 /** What the page says with no desktop paired: where the code to scan is. */
 export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Devices > Pair a device, with this device's camera.";
