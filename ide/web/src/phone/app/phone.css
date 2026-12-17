@@ -119,6 +119,12 @@
   right: calc(var(--s-8) + env(safe-area-inset-right));
   bottom: calc(var(--phone-tab-height) + var(--s-8) + env(safe-area-inset-bottom));
 }
+/* Typing as the connection drops, the band keeps its title and Try again, so
+   it does not take the room of the field and the screen above it. */
+.phone.is-typing .phone-lost.is-over p,
+.phone.is-typing .phone-lost.is-over .btn:not(.btn-primary) {
+  display: none;
+}
 .phone.is-typing .toast-area {
   top: var(--s-8);
   bottom: auto;

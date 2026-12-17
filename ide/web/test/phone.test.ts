@@ -1452,3 +1452,8 @@ test("typing on a phone on its side, the terminal gets the header's room", () =>
   assert.match(side, /\.phone\.is-typing \.phone-head,\s*\.phone\.is-typing \.phone-status \{\s*display: none;/);
   assert.doesNotMatch(css.slice(0, css.length - side.length), /\.phone\.is-typing \.phone-head/, "upright, the header stays");
 });
+
+test("typing as the connection drops, its band keeps only its title and Try again", () => {
+  for (const sel of [".phone.is-typing .phone-lost.is-over p", ".phone.is-typing .phone-lost.is-over .btn:not(.btn-primary)"])
+    assert.match(ruleOf("src/phone/app/phone.css", sel), /display: none/, sel);
+});

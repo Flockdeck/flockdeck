@@ -111,6 +111,9 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   assert.ok(row(), "the sessions stay on screen");
   assert.match(view.root.querySelector(".phone-lost")!.textContent!, /Cannot reach/);
   assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Try again"));
+  // Typing, the band keeps its title and its primary button (phone.css): those are these.
+  assert.match(view.root.querySelector(".phone-lost h2")?.textContent ?? "", /Cannot reach/);
+  assert.ok(view.root.querySelector(".phone-lost .btn-primary")?.textContent === "Try again");
   // The alert holds what is said, not Try again, whose busy label changes at each retry.
   const alert = view.root.querySelector(".phone-lost [role=alert]")!;
   assert.match(alert.textContent!, /Cannot reach/);
