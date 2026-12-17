@@ -90,6 +90,8 @@ export type DialogSpec =
   // A breakpoint's condition, hit count and log message, set from its dot.
   | { kind: "breakpoint"; path: string; line: number }
   | { kind: "newScratch" }
+  // Recent notices and their settings, opened from a notice.
+  | { kind: "notifications" }
   | { kind: "help" };
 
 export interface Cursor {

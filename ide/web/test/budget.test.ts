@@ -55,8 +55,15 @@ function staticGraph(start: string): Set<string> {
   return seen;
 }
 
-test("the phone's first screen does not load the dialogs, the notices or the session actions before it needs them", () => {
-  const first = staticGraph("src/phone/app/PhoneShell.tsx");
-  assert.ok(first.has("src/phone/sessions/Roster.tsx"), "the walk follows the imports");
-  for (const later of ["src/app/Overlays.tsx", "src/app/views.ts", "src/sessions/actions.ts"]) assert.equal(first.has(later), false, `${later} loads later`);
+test("neither window's first screen loads the dialogs or the notices before it needs them", () => {
+  const notices = ["src/app/Overlays.tsx", "src/limits/LimitNotice.tsx", "src/sessions/StuckNotice.tsx", "src/sessions/Helpers.tsx", "src/sessions/Queue.tsx"];
+  for (const [start, shown, later] of [
+    // The phone loads the session actions later too.
+    ["src/phone/app/PhoneShell.tsx", "src/phone/sessions/Roster.tsx", [...notices, "src/app/views.ts", "src/sessions/actions.ts"]],
+    ["src/app/Shell.tsx", "src/sessions/SessionTab.tsx", [...notices, "src/notify/Notifications.tsx"]],
+  ] as const) {
+    const first = staticGraph(start);
+    assert.ok(first.has(shown), `the walk from ${start} follows the imports`);
+    for (const file of later) assert.equal(first.has(file), false, `${file} loads after ${start}`);
+  }
 });

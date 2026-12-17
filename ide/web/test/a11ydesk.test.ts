@@ -10,7 +10,8 @@ import { act } from "preact/test-utils";
 import { deskController } from "./deskapp.ts";
 import { App } from "../src/app/ctx.ts";
 import { EditorArea } from "../src/app/EditorArea.tsx";
-import { Toast, Dialogs } from "../src/app/Overlays.tsx";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { LateDialogs, Notice } from "../src/app/lateOverlays.tsx";
 import { Splitter, useMenu } from "../src/app/bits.tsx";
 import { Stripe } from "../src/app/ToolWindow.tsx";
 import { announce, Announcer } from "../src/app/announce.tsx";
@@ -103,16 +104,18 @@ test("a notice is read from a region that is there before it, an action keeps it
   const app = deskController(createClient(new FakeHost().connect), memoryStorage());
   t.after(() => app.dispose());
   await settled();
-  const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
+  const view = await mount(h(App.Provider, { value: app }, [h(Notice, { onOpen: undefined }), h(LateDialogs, {})]));
   t.after(() => view.unmount());
-  const live = view.root.querySelector(".toast-area > [aria-live]")!;
+  const live = view.root.querySelector("[aria-live]")!;
   assert.equal(live.textContent, "");
+  // The notice's code loads with the first notice.
+  act(() => app.store.set({ toast: { title: "Flockdeck", text: "Deleted the file.", action: { label: "Undo", run() {} } } }));
+  assert.ok(view.root.querySelector("[aria-live]") === live);
+  assert.equal(live.textContent, "Flockdeck. Deleted the file.");
+  await until(() => !!view.root.querySelector(".toast"));
   assert.equal(view.root.querySelector(".toast-area")!.hasAttribute("aria-live"), false, "the buttons are not read out");
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    act(() => app.store.set({ toast: { title: "Flockdeck", text: "Deleted the file.", action: { label: "Undo", run() {} } } }));
-    assert.ok(view.root.querySelector(".toast-area > [aria-live]") === live);
-    assert.equal(live.textContent, "Flockdeck. Deleted the file.");
     mock.timers.tick(60000);
     assert.ok(app.state.toast, "a notice with an action waits to be dismissed");
     act(() => app.store.set({ toast: { title: "Flockdeck", text: "Fixes is waiting for you.", sessionId: "s1", waiting: true } }));
@@ -127,6 +130,30 @@ test("a notice is read from a region that is there before it, an action keeps it
   await settled();
   cycleRegion(1);
   assert.ok(active()?.closest(".toast"), "F6 goes to the notice");
+  // Its settings outlast the notice, which goes as they open.
+  await settled(() => button(view.root, "Notification settings").click());
+  assert.equal(app.state.toast, undefined);
+  const title = () => {
+    const d = view.root.querySelector('[role="dialog"]');
+    return d && window.document.getElementById(d.getAttribute("aria-labelledby")!)?.textContent;
+  };
+  await until(() => title() === "Notifications");
+});
+
+test("a dialog whose code loads as it opens takes the focus, and gives it back when it closes", { timeout: 20000 }, async (t) => {
+  const app = deskController(createClient(new FakeHost().connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, [h("button", { type: "button" }, "Delete"), h(LateDialogs, {})]));
+  t.after(() => view.unmount());
+  const opener = button(view.root, "Delete");
+  opener.focus();
+  act(() => app.store.set({ dialog: { kind: "confirm", title: "Delete a.ts?", text: "", action: "Delete", busy: "Deleting...", danger: true, run: async () => {} } }));
+  await until(() => !!view.root.querySelector('[role="dialog"]'));
+  assert.ok(active() === button(view.root, "Cancel"), "the focus starts on Cancel");
+  await settled(() => button(view.root, "Cancel").click());
+  assert.ok(!view.root.querySelector('[role="dialog"]'), "the dialog closed");
+  assert.ok(active() === opener, "the focus is back on what opened it");
 });
 
 test("a tab whose view has no heading is headed by its title, for a screen reader", { timeout: 20000 }, async (t) => {
