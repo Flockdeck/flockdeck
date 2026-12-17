@@ -44,5 +44,8 @@ func (a *Providers) Status(p provider.Provider) proto.ProviderStatus {
 	return a.rt.Status(p.ID).View(p.ID)
 }
 
+// Forget lets go of p's server once no session uses it.
+func (a *Providers) Forget(p provider.Provider) { a.rt.Forget(p.ID) }
+
 // Close stops every server, for the host's shutdown.
 func (a *Providers) Close() { a.rt.Close() }

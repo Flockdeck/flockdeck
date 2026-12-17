@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func openWith(t *testing.T, o provider.Options) *provider.Service {
 
 // fakeOllama is a runtime that runs servers: it is ready once something has
 // been downloaded, and says it is not otherwise.
-type fakeOllama struct{ downloaded []string }
+type fakeOllama struct{ downloaded, forgot []string }
 
 func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider, _ string) (string, error) {
 	if len(f.downloaded) == 0 {
@@ -56,6 +57,8 @@ func (f *fakeOllama) Prepare(_ context.Context, p provider.Provider, _ string) (
 }
 
 func (f *fakeOllama) Release(provider.Provider) {}
+
+func (f *fakeOllama) Forget(p provider.Provider) { f.forgot = append(f.forgot, p.ID) }
 
 func (f *fakeOllama) Status(p provider.Provider) proto.ProviderStatus {
 	if len(f.downloaded) == 0 {
@@ -343,5 +346,39 @@ func TestATestTheRuntimeRefusesSaysWhatFixesIt(t *testing.T) {
 	var coded *proto.Error
 	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then test it again." {
 		t.Fatalf("test: %#v", err)
+	}
+}
+
+// The runtime that ran a provider's server lets go of it when the provider
+// is removed, or becomes another kind, and not on an edit of its settings.
+func TestARemovedProviderIsForgottenByItsRuntime(t *testing.T) {
+	ollama := &fakeOllama{}
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: ollama})
+	add := func(name string) provider.Provider {
+		t.Helper()
+		p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: name, Kind: proto.ProviderOllama, Model: "qwen"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	removed, changed := add("Removed"), add("Changed")
+	edit := changed.View()
+	edit.Model = "qwen-big"
+	if _, err := s.Set(proto.ProviderSetParams{Provider: edit}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ollama.forgot) != 0 {
+		t.Fatalf("an edit forgot %v", ollama.forgot)
+	}
+	if _, err := s.Remove(removed.ID); err != nil {
+		t.Fatal(err)
+	}
+	edit.Kind, edit.BaseURL = proto.ProviderCustom, "https://example.test"
+	if _, err := s.Set(proto.ProviderSetParams{Provider: edit}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{removed.ID, changed.ID}; !slices.Equal(ollama.forgot, want) {
+		t.Errorf("forgot %v, want %v", ollama.forgot, want)
 	}
 }

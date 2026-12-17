@@ -345,6 +345,18 @@ test("credit that ran out ends when the person says it is added, and the session
   await until(() => host.sessions[0]!.provider === "anthropic");
 });
 
+test("Not now on credit that ran out still offers the way back once Claude can be used again", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("I've added credit"));
+  await press(button(view.root, "Not now"));
+  assert.ok(!view.root.textContent!.includes("I've added credit"));
+  await settled(() => host.setLimits({ limited: false }));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+});
+
 test("a limit with a reset time, or on a host before minor 23, is not offered to end by hand", async (t) => {
   const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
   host.limits = { limited: true, reason: "billing" };

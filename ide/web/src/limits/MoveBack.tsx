@@ -17,7 +17,9 @@ import { limitTitle } from "./text.ts";
 
 export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   const app = useApp();
-  const [later, setLater] = useState(false);
+  // Not now puts off the one question it was pressed on: Claude being back
+  // is another, and is asked once it is.
+  const [later, setLater] = useState<boolean>();
   const moving = useAction();
   const ending = useAction();
   const limited = p.limits.limited;
@@ -25,11 +27,11 @@ export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   // One in a turn is offered once the turn ends, so the move does not cut it short.
   const moved = all.filter(betweenTurns);
   const busy = all.filter((s) => !betweenTurns(s));
-  if (later || (limited ? all : moved).length === 0) return null;
+  if (later === limited || (limited ? all : moved).length === 0) return null;
   // Each way out takes the notice away: the focus goes to the nearest control left.
   const leave = () => focusNearWhenGone(document.activeElement?.closest(".banner"));
   const notNow = (
-    <Button small onClick={() => (leave(), setLater(true))}>
+    <Button small onClick={() => (leave(), setLater(limited))}>
       Not now
     </Button>
   );

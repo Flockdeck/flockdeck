@@ -190,6 +190,9 @@ type session struct {
 	// keyed says the launch signs in with an API key, a token for a gateway,
 	// a cloud provider or an apiKeyHelper rather than a subscription.
 	keyed bool
+	// cleared says the person cleared the limit it ran into, so the next host
+	// does not tell the limits of it again.
+	cleared bool
 	// ranOut says Anthropic was known to have run out as the event being
 	// applied came.
 	ranOut bool
@@ -218,6 +221,8 @@ type saved struct {
 	// Keyed says its last launch signed in with an API key, so a limit it
 	// ran into was not the subscription's.
 	Keyed bool `json:"keyed,omitempty"`
+	// Cleared says the person cleared the limit it ran into.
+	Cleared bool `json:"cleared,omitempty"`
 	// InTurn says the session was working, or asking the user, as it was
 	// saved: a host that stopped then cut its turn short.
 	InTurn bool `json:"inTurn,omitempty"`
@@ -314,7 +319,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed, cleared: x.Cleared})
 	}
 	m.restoreLimit()
 	return m, nil
@@ -328,12 +333,27 @@ func (m *Manager) restoreLimit() {
 	}
 	var last *proto.SessionLimit
 	for _, s := range m.sessions {
-		if s.Limit != nil && !s.keyed && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
+		if s.Limit != nil && !s.keyed && !s.cleared && provider.IsDefaultID(s.Provider) && (last == nil || s.Limit.ResetsAt > last.ResetsAt) {
 			last = s.Limit
 		}
 	}
 	if last != nil {
 		m.o.Limits.Restore(last.Reason, last.ResetsAt)
+	}
+}
+
+// LimitCleared says the person cleared the subscription's limit. The sessions
+// that ran into it stay as they are, but the next host does not bring the
+// limit back from them: credit that ran out has no reset time, so it came
+// back with every restart until a turn on Anthropic ended well.
+func (m *Manager) LimitCleared() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.Limit != nil && !s.cleared {
+			s.cleared = true
+			m.save()
+		}
 	}
 }
 
@@ -407,7 +427,7 @@ func (m *Manager) snapshot() []saved {
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
 		inTurn := s.cut || s.term != nil && (s.State == proto.StateWorking || s.State == proto.StateWaiting)
-		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed, InTurn: live && inTurn})
+		list = append(list, saved{Session: x, Live: live, Prompt: s.prompt, Images: slices.Clone(s.images), Said: s.said, Keyed: s.keyed, Cleared: s.cleared, InTurn: live && inTurn})
 	}
 	return list
 }

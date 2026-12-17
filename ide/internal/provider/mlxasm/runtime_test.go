@@ -27,6 +27,10 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
+// The provider package finds the status and Forget of mlx-asm providers
+// only through this.
+var _ provider.Server = (*Providers)(nil)
+
 // fakeProgram is testdata/fakemlxasm, built once per run into the test home.
 var fakeProgram = sync.OnceValues(func() (string, error) {
 	home, err := os.UserHomeDir()
