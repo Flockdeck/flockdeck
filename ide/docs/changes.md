@@ -8,6 +8,25 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.41 (17 December 2026)
+
+Sessions:
+
+- A move during a turn says the turn stopped part way.
+- A queued prompt dropped for a new conversation is said in the
+  session's notice.
+
+Terminal:
+
+- A dock terminal whose process ended offers Rerun or New shell.
+- "Sized by another window" says what it means for the lines.
+
+Performance:
+
+- The working-tree check is remembered per folder.
+- A working session's tools redraw only its head; Team redraws only
+  the lines that change.
+
 ## v1.0.40 (17 December 2026)
 
 Sessions:
