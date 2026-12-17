@@ -86,6 +86,7 @@ Fixes:
 - A bad terminal or history value in config.json resets only itself.
 - A merge refused since its review says whether the target moved or
   the branch was already merged.
+- Whole-word search and replace know the letters of any script.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
