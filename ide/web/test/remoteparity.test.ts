@@ -253,3 +253,17 @@ test("a key the phone could not send says why above the terminal, and a screen r
   const shown = view.root.querySelector(".phone-term .placeholder")!.textContent!;
   await until(() => said.get().text === shown);
 });
+
+test("the phone's Files says when the project's folder is not there any more, and what to do", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "" });
+  host.gone.add(p.id);
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(Search, { query: "", onQuery: () => {}, onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("is not there any more"));
+  assert.match(view.root.textContent!, /\/work\/orchard is not there any more\. Put the folder back, or close the project in Projects on the machine\./);
+});
