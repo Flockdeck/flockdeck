@@ -328,3 +328,52 @@ test("Wait on a session out of credit says to add credit, not to wait for a rese
   assert.ok(view.root.textContent!.includes("Waiting for Claude's credit. Once you've added credit, send the session a message to carry on."));
   assert.ok(!view.root.textContent!.includes("reset"));
 });
+
+test("credit that ran out ends when the person says it is added, and the sessions moved off are then offered the way back", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's credit has run out"));
+  assert.ok(view.root.textContent!.includes("Fix the form is on another provider meanwhile. Once you've added credit, move it back to Anthropic from here."));
+  await press(button(view.root, "I've added credit"));
+  await until(() => view.root.textContent!.includes("Claude can be used again"));
+  assert.ok(host.calls.some((c) => c.method === "limits.clear"));
+  await until(() => document.activeElement === button(view.root, "Move 1 session back"));
+  await press(button(view.root, "Move 1 session back"));
+  await until(() => host.sessions[0]!.provider === "anthropic");
+});
+
+test("a limit with a reset time, or on a host before minor 23, is not offered to end by hand", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: true, reason: "billing" };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  // The notice has loaded: what follows takes it away, not keeps it from loading.
+  await until(() => view.root.textContent!.includes("I've added credit"));
+  await settled(() => host.setLimits({ limited: true, reason: "rate_limit", resetsAt: Math.floor(Date.now() / 1000) + 3600 }));
+  await until(() => !view.root.textContent!.includes("Claude's"));
+  await settled();
+  assert.ok(!view.root.textContent!.includes("Claude's usage limit is reached"), "it ends at its reset time");
+  view.unmount();
+
+  const old = new FakeHost();
+  old.minor = 22;
+  const p = old.addProject("orchard", "/o");
+  old.addSession(p.id, "Fix the form", { termId: undefined, provider: "loc", movedFrom: "anthropic", state: "idle" });
+  old.providers = [local];
+  old.limits = { limited: true, reason: "billing" };
+  const client = createClient(old.connect);
+  const oldApp = deskController(client, memoryStorage());
+  t.after(() => (oldApp.dispose(), client.close()));
+  await until(() => oldApp.state.sessions !== undefined);
+  oldApp.store.set({ projectId: p.id });
+  const oldView = await mount(h(App.Provider, { value: oldApp }, h(SessionsTool, {})));
+  t.after(() => oldView.unmount());
+  await until(() => old.calls.some((c) => c.method === "limits.get"));
+  await settled();
+  assert.ok(!oldView.root.textContent!.includes("I've added credit"), "an older host has no limits.clear");
+  // Once it can be used again, the same window offers the way back.
+  await settled(() => old.setLimits({ limited: false }));
+  await until(() => oldView.root.textContent!.includes("Claude can be used again"));
+});

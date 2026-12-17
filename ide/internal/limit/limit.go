@@ -177,9 +177,16 @@ func (t *Tracker) reset() {
 	t.publish()
 }
 
-// Register adds limits.get to srv.
+// Register adds limits.get and limits.clear to srv.
 func Register(srv *api.Server, t *Tracker) {
 	srv.Handle("limits.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Limits, error) {
+		return t.State(), nil
+	}))
+	// A limit with no reset time, such as credit that ran out, otherwise
+	// lasts until a turn on Anthropic ends well: with every session moved
+	// off Anthropic, none does. The person says when it is over.
+	srv.Handle("limits.clear", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Limits, error) {
+		t.Clear()
 		return t.State(), nil
 	}))
 }

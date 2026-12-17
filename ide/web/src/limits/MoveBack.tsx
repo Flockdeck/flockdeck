@@ -1,7 +1,8 @@
 // The offer to move the sessions that left Anthropic when Claude ran out
-// back onto it. MoveBackNotice loads it once the limit has reset.
+// back onto it. MoveBackNotice loads it once Claude can be used again, or
+// while a limit with no reset time waits for the person to end it.
 import { useState } from "preact/hooks";
-import type { Session } from "../../../proto/ts/proto.ts";
+import type { Limits, Session } from "../../../proto/ts/proto.ts";
 import { Banner, Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
@@ -12,17 +13,47 @@ import { betweenTurns, movedOff } from "./model.ts";
 import { errorText } from "../app/errors.ts";
 import { announce } from "../app/spoken.ts";
 import { focusNearWhenGone } from "../controls/opener.ts";
+import { limitTitle } from "./text.ts";
 
-export function MoveBack(p: { sessions: readonly Session[] }) {
+export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   const app = useApp();
   const [later, setLater] = useState(false);
   const moving = useAction();
+  const ending = useAction();
+  const limited = p.limits.limited;
+  const all = movedOff(p.sessions);
   // One in a turn is offered once the turn ends, so the move does not cut it short.
-  const moved = movedOff(p.sessions).filter(betweenTurns);
-  const busy = movedOff(p.sessions).filter((s) => !betweenTurns(s));
-  if (moved.length === 0 || later) return null;
+  const moved = all.filter(betweenTurns);
+  const busy = all.filter((s) => !betweenTurns(s));
+  if (later || (limited ? all : moved).length === 0) return null;
   // Each way out takes the notice away: the focus goes to the nearest control left.
   const leave = () => focusNearWhenGone(document.activeElement?.closest(".banner"));
+  const notNow = (
+    <Button small onClick={() => (leave(), setLater(true))}>
+      Not now
+    </Button>
+  );
+  if (limited) {
+    // Credit comes back when it is added, which only the person knows.
+    const credit = p.limits.reason === "billing";
+    const one = all.length === 1;
+    const end = () => void ending.run(() => app.transport.call("limits.clear", {}));
+    return (
+      <Banner tone="info" title={limitTitle(p.limits)}>
+        <span>
+          {nameList(all.map((s) => s.name))} {one ? "is" : "are"} on another provider meanwhile. {credit ? "Once you've added credit" : "Once Claude's usage is back"}, move {one ? "it" : "them"} back to Anthropic from here.
+        </span>
+        {/* The same place as Move back's, so the focus stays on the button as it becomes that. */}
+        <div class="actions">
+          <OwnerButton small variant="primary" onClick={end}>
+            {credit ? "I've added credit" : "Claude's usage is back"}
+          </OwnerButton>
+          {notNow}
+        </div>
+        {ending.error && <ErrorText>{ending.error}</ErrorText>}
+      </Banner>
+    );
+  }
   const back = async () => {
     const names = nameList(moved.map((s) => s.name));
     const all = await moving.run(async () => {
@@ -45,9 +76,7 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
         <OwnerButton small variant="primary" busyLabel={moving.busy ? "Moving..." : undefined} onClick={() => void back()}>
           Move {plural(moved.length, "session")} back
         </OwnerButton>
-        <Button small onClick={() => (leave(), setLater(true))}>
-          Not now
-        </Button>
+        {notNow}
       </div>
       {moving.error && <ErrorText>{moving.error}</ErrorText>}
     </Banner>
