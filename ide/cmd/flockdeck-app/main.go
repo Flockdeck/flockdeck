@@ -264,12 +264,13 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 	}
 }
 
-// Open, OpenSession, Pair, SetStartAtSignIn, RestartToUpdate and Quit are
-// attention.Actions.
+// Open, OpenSession, Pair, OpenUpdates, SetStartAtSignIn, RestartToUpdate,
+// RestartHost and Quit are attention.Actions.
 
 func (s *appShell) Open()                 { s.win.Open() }
 func (s *appShell) OpenSession(id string) { s.win.Do(command{Kind: "session", ID: id}) }
 func (s *appShell) Pair()                 { s.win.Do(command{Kind: "pair"}) }
+func (s *appShell) OpenUpdates()          { s.win.Do(command{Kind: "updates"}) }
 func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }

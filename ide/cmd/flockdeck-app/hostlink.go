@@ -62,6 +62,14 @@ func (h *hostLink) follow(ctx context.Context, page string) {
 	h.updater.HostVersion(c.HostVersion())
 	defer h.desk.Disconnected()
 	guard.Go("following start at sign-in", func() { h.followAutostart(ctx, c) })
+	// What the host says of updates from now on, then what it has found.
+	c.OnUpdate(h.desk.SetUpdate)
+	guard.Go("reading the updates", func() {
+		var u proto.UpdateStatus
+		if err := c.Call(ctx, "host.updateStatus", proto.Empty{}, &u); err == nil {
+			h.desk.SetUpdate(u)
+		}
+	})
 	changed := make(chan struct{}, 1)
 	changed <- struct{}{}
 	c.OnDevicesChanged(func() {

@@ -80,7 +80,7 @@ func readMessage(message string) (pageMessage, bool) {
 }
 
 // command is what the tray, a notification or the macOS menu asks of the
-// page: open a session, Pair a device, Quit's question, or a shortcut.
+// page: open a session, Pair a device, Updates, Quit's question, or a shortcut.
 type command struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id,omitempty"`

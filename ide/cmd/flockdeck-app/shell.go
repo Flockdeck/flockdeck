@@ -175,7 +175,7 @@ func (s systemNotifier) Notify(n attention.Notice) {
 	}
 	err := s.ns.SendNotification(notifications.NotificationOptions{
 		ID: noticeID, Title: n.Title, Body: n.Body,
-		Data: map[string]any{"session": n.SessionID},
+		Data: map[string]any{"session": n.SessionID, "updates": n.Updates},
 	})
 	if err != nil {
 		log.Printf("notification: %v", err)
@@ -199,5 +199,6 @@ func clicked(r notifications.NotificationResult) (attention.Notice, bool) {
 		return attention.Notice{}, false
 	}
 	id, _ := r.Response.UserInfo["session"].(string)
-	return attention.Notice{SessionID: id}, true
+	updates, _ := r.Response.UserInfo["updates"].(bool)
+	return attention.Notice{SessionID: id, Updates: updates}, true
 }

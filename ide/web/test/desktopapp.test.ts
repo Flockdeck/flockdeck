@@ -77,7 +77,7 @@ test("on a Mac the window sends the menu's actions with their keys", async (t) =
   assert.equal(actions.find((a) => a.id === "settings")?.accel, "CmdOrCtrl+,");
 });
 
-test("the app's commands open a session, Pair a device, Quit's question and a shortcut's action", async (t) => {
+test("the app's commands open a session, Pair a device, Updates, Quit's question and a shortcut's action", async (t) => {
   const { host, p, app, send, stop } = await desktop(t);
   const s = host.addSession(p.id, "fix the tests");
   await settle();
@@ -86,6 +86,10 @@ test("the app's commands open a session, Pair a device, Quit's question and a sh
   send({ kind: "pair" });
   await settle();
   assert.equal(app.state.settingsPage, "devices", "Pair a device opens Devices");
+  send({ kind: "updates" });
+  assert.equal(app.state.settingsPage, "updates", "a release ready to install opens Updates");
+  assert.equal(app.takeQuitAsk(), false, "and asks nothing");
+  app.openSettings("devices");
   send({ kind: "quit" });
   assert.equal(app.state.settingsPage, "updates");
   assert.equal(app.takeQuitAsk(), true, "Quit's question is asked");
