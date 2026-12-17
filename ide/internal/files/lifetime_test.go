@@ -53,7 +53,7 @@ func TestAWindowThatGoesLeavesNothingRunning(t *testing.T) {
 		t.Errorf("%d goroutines after 30 windows came and went, %d before", n, before)
 	}
 	watcher.mu.Lock()
-	holders := watcher.trees[at].holders
+	holders := len(watcher.trees[at].holders)
 	watcher.mu.Unlock()
 	if holders != 0 {
 		t.Errorf("the checkout is still held by %d windows", holders)
