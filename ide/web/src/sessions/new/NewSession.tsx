@@ -5,7 +5,7 @@ import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useOneAtATime } from "../../app/action.ts";
 import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { roleOptions, useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/roles.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText, Status } from "../../controls/index.ts";
 import { isMac, useApp, useAppPick } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
