@@ -114,6 +114,8 @@ test("on the phone a helper in a worktree set opens each repository's branch and
   await settled(() => [...view.root.querySelectorAll<HTMLElement>(".phone-row")].find((r) => r.textContent!.includes("login"))!.click());
   const labels = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
   assert.ok(!labels.includes("Branch and merge"), "the set's folder is no branch");
+  // Each says whose it is, as the single branch's button does, among other helpers' results.
+  assert.equal(button(view.root, "Branch and merge web").getAttribute("aria-label"), "Branch and merge web of login");
   await settled(() => button(view.root, "Branch and merge web").click());
   await until(() => text().includes("Merge into main"));
   assert.ok(host.calls.some((c) => (c.params as { checkout?: string })?.checkout === "/o-login/web"), "the merge card is web's worktree's");
