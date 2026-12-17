@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -188,5 +190,40 @@ func TestAnAnswerThatChangedALittleIsSentAsAPatch(t *testing.T) {
 	watch.hello()
 	if other, _ := ask(watch, fresh.Digest); other.Patch != nil || other.Result == nil {
 		t.Error("a Watch connection was patched from an Owner's answer")
+	}
+}
+
+// heldBytes is the heap still in use once garbage is collected.
+func heldBytes() int64 {
+	var m runtime.MemStats
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
+}
+
+// The answers kept to patch from are held once for the host, however many
+// connections were sent them: two windows and two watching devices that each
+// read the status of 48 checkouts.
+func TestKeptAnswersAreHeldOnceForTheHost(t *testing.T) {
+	const checkouts, size = 48, 256 << 10
+	s := New(Options{})
+	s.Handle("vcs.status", Func(func(_ context.Context, _ *Conn, p proto.CheckoutParams) (proto.StatusResult, error) {
+		return proto.StatusResult{Head: p.Checkout, MergeMessage: strings.Repeat(p.Checkout[:1], size)}, nil
+	}))
+	before := heldBytes()
+	for _, role := range []proto.Role{proto.RoleOwner, proto.RoleOwner, proto.RoleWatch, proto.RoleWatch} {
+		c, _ := connect(t, s, role)
+		c.hello()
+		for i := range checkouts {
+			p := proto.CheckoutParams{ProjectID: "orchard", Checkout: fmt.Sprintf("%c%d", 'a'+i%26, i)}
+			if r := c.call("vcs.status", p); r.Error != nil || r.Digest == "" {
+				t.Fatalf("checkout %d: %v, digest %q", i, r.Error, r.Digest)
+			}
+		}
+	}
+	// Each connection kept 8 MiB of its own as well, 38 MiB in all.
+	if held := heldBytes() - before; held > maxEarlier+maxEarlier/2 {
+		t.Errorf("the host holds %.1f MiB after the answers, want at most the %d MiB kept", float64(held)/(1<<20), maxEarlier>>20)
 	}
 }

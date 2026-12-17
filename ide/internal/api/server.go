@@ -86,8 +86,8 @@ type Server struct {
 	// Bytes reserved by every connection, and by those that only watch.
 	held, heldWatch int64
 	// earlier is the large answers sent on any connection, by role, method,
-	// params and digest, so that a device that reconnects is sent a patch to
-	// the one it holds.
+	// params and digest, so that a client is sent a patch to the one it
+	// holds, from this connection or one before it.
 	earlier sentAnswers
 }
 
@@ -107,7 +107,6 @@ func New(opts Options) *Server {
 		routes:  map[string]route{},
 		conns:   map[*Conn]struct{}{},
 		present: make(chan struct{}),
-		earlier: sentAnswers{limit: maxEarlier},
 	}
 	for _, m := range proto.Methods {
 		s.methods[m.Name] = m
