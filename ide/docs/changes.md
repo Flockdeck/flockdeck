@@ -89,8 +89,8 @@ Fixes:
 - Whole-word search and replace know the letters of any script.
 - A notification tap for a desktop whose pairing is gone says so and
   opens no other.
-- Push, pull and fetch messages leave out a login in a remote's
-  address.
+- Every git message leaves out a login in a remote's address.
+- Push, pull and fetch give up on a remote that all but stops sending.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
