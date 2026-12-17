@@ -79,15 +79,12 @@ func (r *Runner) preview(ctx context.Context, projectID, from, into string, read
 // Merge merges, after the gate.
 func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoCommit string, fastForward bool) (proto.MergeResult, error) {
 	s, err := r.preview(ctx, projectID, from, into, vcs.MergeSummary)
-	switch {
-	case err != nil:
+	if err != nil {
 		return proto.MergeResult{}, err
-	case s.Commit != commit || s.IntoCommit != intoCommit:
-		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "the branch has new commits; review it again")
-	case s.Blocked != "":
-		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "%s", s.Blocked)
 	}
-	// The summary just read is the one vcs would read again.
+	// The summary just read is the one vcs would read again. It says what
+	// moved since the review, the branch or what it goes into, or that it is
+	// merged already, before the gate's answer, which is of the branch now.
 	return vcs.MergeSummarised(ctx, s, into, commit, intoCommit, fastForward)
 }
 
