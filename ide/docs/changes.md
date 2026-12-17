@@ -10,6 +10,12 @@ Flockdeck/flockdeck.
 
 ## v1.0.42 (17 December 2026)
 
+Phone:
+
+- A long provider name in a session's header is cut at 40%.
+- On its side with the keyboard up, the header and status line hide.
+- A dropped connection while typing shows its title and Try again.
+
 Performance:
 
 - A window keeps 100 answered requests in all, not 20 per session.
@@ -20,6 +26,8 @@ Fixes:
   one, with "Stop it, or choose another port".
 - A worktree's folder name is cut to fit for a very long branch.
 - A second move to where a session already runs leaves it be.
+- Remote says not connected while the relay refuses the machine's
+  address.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
