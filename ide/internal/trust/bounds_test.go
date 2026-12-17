@@ -70,3 +70,27 @@ func TestDeviceListIsCapped(t *testing.T) {
 		t.Fatal("a 65th device was invited:", err)
 	}
 }
+
+// A link expires when the clock says, after a sleep too. The time a link
+// hands out kept a reading of the monotonic clock, which on Linux and macOS
+// stops while the computer sleeps, and Go compares by it when both times have
+// one: a link opened before a night's sleep was open on waking, and a
+// reconnect to the relay opened its rendezvous again. A sleep cannot be
+// made here, so what is checked is that the expiry has no such reading.
+func TestALinkExpiresByTheClockAcrossASleep(t *testing.T) {
+	f := setup(t)
+	if _, err := f.s.StartPairing(t.Context(), "https://app.example", f.id.Fingerprint(), Shell); err != nil {
+		t.Fatal(err)
+	}
+	expires, open := f.s.Pairing()
+	if !open {
+		t.Fatal("no link open")
+	}
+	if expires != expires.Round(0) {
+		t.Errorf("the link expires by the monotonic clock: %s", expires)
+	}
+	_, expires, _ = f.s.Rendezvous()
+	if expires != expires.Round(0) {
+		t.Errorf("the rendezvous expires by the monotonic clock: %s", expires)
+	}
+}
