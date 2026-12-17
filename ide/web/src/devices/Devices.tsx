@@ -87,6 +87,14 @@ function useVerifyWhenPaired(asked: Asked, devs: Devs, onAsk: (a: Asked) => void
   }, [linking, devs.list]);
 }
 
+/** Said before revoking the device in use: what is lost, and the way back. */
+export const revokeSelfText = (machine: string) =>
+  `This is the device you are using, so you will lose this connection. To use it again, pair it from ${machine} or an Owner device with Pair a device.`;
+
+/** Said before making the device in use a Watch device: what it can no longer do, and the way back. */
+export const lowerSelfText = (machine: string) =>
+  `This is the device you are using. It can then see sessions but not answer Claude, type or change settings. To make it an Owner again, open Settings > Devices on ${machine} or another Owner device.`;
+
 /** The one dialog asked for. The keys give each its own mount, so each takes and returns focus. */
 export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
   const app = useApp();
@@ -137,7 +145,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
         {also.map((x) => (
           <b key={x.id}>{deviceName(x)}</b>
         ))}
-        {self && <div>You will lose this connection.</div>}
+        {self && <div>{revokeSelfText(app.machine)}</div>}
         {byEmail && (
           <div>
             {pairsAgainByEmail}{" "}
@@ -171,7 +179,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
         }
       >
         <div>It disconnects and reconnects as a Watch device.</div>
-        {d.id === devs.list?.self && <div>This is the device you are using.</div>}
+        {d.id === devs.list?.self && <div>{lowerSelfText(app.machine)}</div>}
         {failed}
       </Dialog>
     );
