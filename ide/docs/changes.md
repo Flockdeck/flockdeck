@@ -37,6 +37,13 @@ Phone:
 - On its side with the keyboard up, the header and status line hide.
 - A dropped connection while typing shows its title and Try again.
 
+Desktop app:
+
+- The tray offers a release ready to install, with one notification.
+- Closing the window with unsaved edits asks first.
+- Started at sign-in, the app waits in the tray for a slow start.
+- "&" and "_" in tray menu names show as written.
+
 Performance:
 
 - A window keeps 100 answered requests in all, not 20 per session.
