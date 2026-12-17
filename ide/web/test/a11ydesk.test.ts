@@ -31,7 +31,7 @@ import { inputName } from "../src/term/Terminal.tsx";
 import { editorKeysText } from "../src/editor/CodeEditor.tsx";
 import { shortcuts } from "../src/app/HelpDialog.tsx";
 import { MergeCard, mergeStateText } from "../src/review/merge/MergeCard.tsx";
-import { ruleOf } from "./webfiles.ts";
+import { readWebFile, ruleOf, webFiles } from "./webfiles.ts";
 import { Trees } from "../src/trees/Trees.tsx";
 
 const active = (): Element | null => window.document.activeElement as unknown as Element | null;
@@ -326,6 +326,19 @@ test("a merge card reads out why it is blocked, or that it would conflict, from 
 test("the focus ring is white on every selected fill, where blue would not stand out", () => {
   for (const selector of [".tree-row.is-selected:focus-visible", ".change.is-selected:focus-visible", ".command-row.is-selected:focus-visible", ".debug-frames button.on:focus-visible", '.settings-nav button[aria-current="page"]:focus-visible', ".diff-num.is-picked:focus-visible"])
     assert.match(ruleOf("src/styles/base.css", selector), /outline-color: var\(--tx-hi\)/, selector);
+});
+
+test("every control filled with the focus ring's blue gets the ring in the text colour, so it stands out from the fill", () => {
+  const blue = /background(-color)?:\s*var\(--bl\)/;
+  for (const file of webFiles("src", ".css")) {
+    const css = readWebFile(file).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      if (!blue.test(m[2]!)) continue;
+      // A meter's bar is drawn by a pseudo-element, which takes no focus; a hover state is the control again.
+      for (const selector of m[1]!.split(",").map((s) => s.trim()).filter((s) => !s.includes("::") && !s.includes(":hover")))
+        assert.match(ruleOf("src/styles/base.css", `${selector}:focus-visible`), /outline-color: var\(--tx-hi\)/, `${file}: ${selector}`);
+    }
+  }
 });
 
 test("a picked diff line and the chosen accent, whose own outline would hide it, still show the focus ring", () => {
