@@ -7,7 +7,7 @@ import { useApp } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { Button, Dialog } from "../../controls/index.ts";
 import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
-import { versionName } from "../../app/text.ts";
+import { sentence, versionName } from "../../app/text.ts";
 
 const phases: Record<string, string> = {
   checking: "Checking...",
@@ -41,7 +41,7 @@ export function UpdateRow() {
         <RowDot state="finished" />
         <span class="phone-row-text">
           <b>Update and restart</b>
-          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : `${versionName(version)} available`}</span>
+          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : status.error ? `Not updated: ${sentence(status.error)} Nothing was changed. Try again.` : `${versionName(version)} available`}</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>
