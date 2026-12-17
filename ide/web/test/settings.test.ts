@@ -8,7 +8,7 @@ import { Help } from "../src/settings/Help.tsx";
 import { ProjectSettings } from "../src/settings/ProjectSettings.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { turnOnAtComputer } from "../src/devices/model.ts";
-import { isOff, mount, settled, until, window } from "./dom.ts";
+import { button, clipboard, isOff, mount, settled, until, window } from "./dom.ts";
 import { deskController } from "./deskapp.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
@@ -326,6 +326,25 @@ test("This project keeps the open project's model, helper question, format on sa
   app.store.set({ projectId: undefined });
   await settled();
   assert.match(view.root.textContent!, /Open a project to change its settings/);
+});
+
+test("Copy report copies the checks with the version for a bug report", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const written = clipboard(t, async () => "");
+  const view = await mount(h(App.Provider, { value: app }, h(Help, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Flockdeck fake on"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Copy report"), "nothing to copy before a check");
+  await settled(() => button(view.root, "Check").click());
+  await until(() => !!view.root.querySelector(".doctor"));
+  await settled(() => button(view.root, "Copy report").click());
+  await until(() => written.length === 1);
+  assert.equal(
+    written[0],
+    "Flockdeck fake, linux amd64\nOK: Claude Code: 2.1.300\nWarning: Disk space: 3.0 GB free. Free some space on the drive that holds /home/me/.config/flockdeck-ide.",
+  );
+  assert.match(view.root.textContent!, /Copied\. It names folders on this machine, so look it over before you share it\./);
 });
 
 test("Help says the log hides tokens and keys but still names projects and files", async (t) => {
