@@ -13,8 +13,10 @@ import type { Held } from "./held.ts";
 /** The name a terminal's input is read by: what it is the terminal of, or else plainly a terminal. */
 export const inputName = (name: string | undefined) => (name ? `${name}, terminal input` : "Terminal input");
 
-/** How the keyboard leaves a terminal, which takes Tab for itself: said on its input. */
-/** What a screen reader says on a terminal's input. Without screen reader mode its output is not read, so it says where that is. */
+/**
+ * What a screen reader says on a terminal's input: how the keyboard leaves it, as it takes Tab for itself, and
+ * without screen reader mode, where to have its output read.
+ */
 export const terminalKeysText = (reader: boolean) =>
   `Tab goes to the terminal. F6 moves to the next part of the window. ${isMac() ? "Cmd+F" : "Ctrl+Shift+F"} finds in its output.` +
   (reader ? "" : " To have its output read, turn on Screen reader mode in Settings, Terminal.");
