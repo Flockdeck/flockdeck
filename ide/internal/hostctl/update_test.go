@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/daily"
 	"github.com/jmwri/flockdeck/ide/internal/update"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -114,7 +115,7 @@ func TestDailyRetriesAndCountsTheDayByTheClock(t *testing.T) {
 	told := make(chan string, 4)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go daily(ctx, f, func() bool { return true }, func(v string) { told <- v }, now, time.Millisecond, time.Millisecond)
+	go checkDaily(ctx, f, func() bool { return true }, func(v string) { told <- v }, now, time.Millisecond, time.Millisecond)
 
 	waitFor := func(what string, ok func() bool) {
 		t.Helper()
@@ -143,6 +144,6 @@ func TestDailyRetriesAndCountsTheDayByTheClock(t *testing.T) {
 	if f.count() != n {
 		t.Fatalf("checked again within the day: %d then %d", n, f.count())
 	}
-	advance(checkDay)
+	advance(daily.Day)
 	waitFor("the check a day later", func() bool { return f.count() > n })
 }

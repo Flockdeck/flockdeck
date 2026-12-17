@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -532,5 +533,35 @@ func TestShelveHashesTellChangesApart(t *testing.T) {
 	write("a.txt", "three")
 	if fileHashes(dir, []string{"link"})["link"] != link {
 		t.Error("a link was followed: its target's content changed its hash")
+	}
+}
+
+// A repository keeps no more shelves than it lists, so none is kept that can
+// be neither seen nor dropped. Saving one it has again is still allowed.
+func TestARepositoryKeepsNoMoreShelvesThanItLists(t *testing.T) {
+	t.Parallel()
+	store := OpenShelves(t.TempDir())
+	shelf := func(i int) Shelved {
+		return Shelved{Shelf: proto.Shelf{ID: fmt.Sprintf("s%03d", i), Date: "2026-12-17T00:00:00Z", Files: []string{"a"}}, Patch: "x"}
+	}
+	for i := range maxShelves {
+		if err := store.Put(shelfProject, "", shelf(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Put(shelfProject, "", shelf(maxShelves)); apitest.CodeOf(err) != proto.CodeConflict {
+		t.Fatalf("one past the most: %v", err)
+	}
+	if err := store.Put(shelfProject, "", shelf(0)); err != nil {
+		t.Fatalf("saving one kept: %v", err)
+	}
+	if err := store.Drop(shelfProject, "", shelf(0).ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(shelfProject, "", shelf(maxShelves)); err != nil {
+		t.Fatalf("after a drop: %v", err)
+	}
+	if n := len(shelfList(t, store, "")); n != maxShelves {
+		t.Fatalf("listed %d", n)
 	}
 }

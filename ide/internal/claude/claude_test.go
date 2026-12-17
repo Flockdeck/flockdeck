@@ -1384,3 +1384,28 @@ func TestClaudeIsFoundWhereNpmAndHomebrewPutIt(t *testing.T) {
 		t.Errorf("findProgram = %q, %v; want %q", got, err, want)
 	}
 }
+
+// The settings of a session the host started and stopped before saving go
+// when it starts again; a saved session's stay.
+func TestSettingsLeftByASessionNeverSavedGo(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.written()
+	left := []string{f.settingsPath("left"), f.mcpPath("left")}
+	for _, p := range left {
+		if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := New(f.o); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range left {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was kept", filepath.Base(p))
+		}
+	}
+	if _, err := os.Stat(f.settingsPath(s.ID)); err != nil {
+		t.Errorf("the saved session's settings: %v", err)
+	}
+}

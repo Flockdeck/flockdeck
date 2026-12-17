@@ -209,10 +209,16 @@ func (t *Team) Bind(s Sessions) {
 	}
 }
 
+// keepRead is how many finished helpers whose answers it has read a session
+// that is still listed keeps, the newest.
+const keepRead = 20
+
 // prune drops the records of helpers that finished more than keepFor ago and
-// whose parent session is gone, so that they do not pile up in the state
-// directory and in every team.changed. A helper that is itself still listed,
-// one resumed by hand say, is kept.
+// whose parent session is gone, and those of a listed parent past its keepRead
+// newest read ones, so that they do not pile up in the state directory and in
+// every team.changed while a lead runs for weeks. A helper that is itself
+// still listed, one resumed by hand say, is kept, and so is an answer its
+// parent has not read.
 func (t *Team) prune() {
 	listed := map[string]bool{}
 	for _, s := range t.sessions.List() {
@@ -220,18 +226,42 @@ func (t *Team) prune() {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	read := map[string][]*child{} // by parent, of the listed parents
 	for id, c := range t.children {
 		finished, err := time.Parse(time.RFC3339, c.FinishedAt)
-		if err != nil || listed[c.ParentID] || listed[id] || t.now().Sub(finished) <= keepFor {
-			continue
+		switch {
+		case err != nil || listed[id]:
+		case listed[c.ParentID]:
+			if c.ReadByParent && !c.Stopping {
+				read[c.ParentID] = append(read[c.ParentID], c)
+			}
+		case t.now().Sub(finished) > keepFor:
+			t.forget(id)
 		}
-		err = os.Remove(filepath.Join(t.dir, filepath.Base(id)+".json"))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			t.log.Printf("spawn: removing an old result: %v", err)
-			continue
-		}
-		delete(t.children, id)
 	}
+	for _, done := range read {
+		slices.SortFunc(done, func(a, b *child) int { return finishedAt(b).Compare(finishedAt(a)) })
+		for _, c := range done[min(len(done), keepRead):] {
+			t.forget(c.SessionID)
+		}
+	}
+}
+
+// finishedAt is when c finished, which prune has read already.
+func finishedAt(c *child) time.Time {
+	at, _ := time.Parse(time.RFC3339, c.FinishedAt)
+	return at
+}
+
+// forget drops the record of the helper with id, file first. The caller holds
+// t.mu.
+func (t *Team) forget(id string) {
+	err := os.Remove(filepath.Join(t.dir, filepath.Base(id)+".json"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.log.Printf("spawn: removing an old result: %v", err)
+		return
+	}
+	delete(t.children, id)
 }
 
 // MaySpawn says whether a role's sessions get the tools.

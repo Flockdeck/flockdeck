@@ -297,12 +297,9 @@ func New(o Options) (*Manager, error) {
 	}
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}, working: make(chan struct{}, 1)}
 	var list []saved
-	found, _, err := statefile.Recover(m.savedPath(), &list)
+	_, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
 		return nil, err
-	}
-	if !found {
-		return m, nil
 	}
 	for _, x := range list {
 		s := x.Session
@@ -321,6 +318,7 @@ func New(o Options) (*Manager, error) {
 		}
 		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live, cut: x.Live && x.InTurn, queuedIn: s.ConversationID, prompt: x.Prompt, images: x.Images, said: x.Said, keyed: x.Keyed, cleared: x.Cleared})
 	}
+	m.dropLeftSettings()
 	m.restoreLimit()
 	return m, nil
 }
