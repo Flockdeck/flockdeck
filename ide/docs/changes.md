@@ -47,6 +47,12 @@ Local models:
 - A removed provider's server stops once its sessions end, and its
   download ends.
 
+Settings:
+
+- Reset layout has Undo.
+- Search finds more words, such as "log out", "token" and "security".
+- A Watch device's settings banner says how to make it an Owner.
+
 Updates:
 
 - "Update failed" says this version keeps running and where the log
