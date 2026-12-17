@@ -354,3 +354,35 @@ test("the desktop app's Quit question names the files with unsaved edits, which 
   await until(() => /Quit Flockdeck on this machine\?/.test(document.body.textContent!));
   assert.match(document.body.textContent!, /1 file has unsaved edits, which cannot be saved once Flockdeck quits\. Cancel to save them first\./);
 });
+
+test("every setting's switch says whether it is on or off by default, so a changed one can be put back", async () => {
+  const { readWebFile, webFiles } = await import("./webfiles.ts");
+  // Not settings with a default of their own: Remote access is turned on to pair, and a
+  // notification's default is what the browser or the desktop app allows.
+  const own = ['label="Remote access"', 'label={byApp ? "System notification" : "Browser notification"}'];
+  const files = [...webFiles("src/settings", ".tsx"), ...webFiles("src/notify", ".tsx"), ...webFiles("src/phone/more", ".tsx")];
+  for (const file of files) {
+    for (const m of readWebFile(file).matchAll(/<Switch\b((?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*)\/?>/g)) {
+      const props = m[1]!;
+      if (own.some((o) => props.includes(o))) continue;
+      assert.match(props, /\bbyDefault\b/, `${file}: ${props.trim().split("\n")[0]}`);
+    }
+  }
+});
+
+test("Start at sign-in and the daily update check say they are on by default", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, [h(General, {}), h(Updates, {})]));
+  t.after(() => view.unmount());
+  const hintOf = (label: string) => {
+    const box = [...view.root.querySelectorAll("[role=switch]")].find((s) => s.closest("label")?.textContent?.includes(label));
+    return box && document.getElementById(box.getAttribute("aria-describedby") ?? "")?.textContent;
+  };
+  await until(() => !!hintOf("Start Flockdeck when you sign in") && !!hintOf("Check once a day"));
+  assert.match(hintOf("Start Flockdeck when you sign in")!, /On by default\.$/);
+  assert.match(hintOf("Check once a day")!, /Nothing installs by itself\. On by default\.$/);
+});
