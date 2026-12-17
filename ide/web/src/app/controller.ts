@@ -186,6 +186,8 @@ export interface State {
   settings: Settings;
   /** The section the settings tab shows. */
   settingsPage: string;
+  /** A setting to go to as the settings tab next draws, as Search goes to one; n tells one ask from the next. */
+  settingsSeek?: { name: string; n: number };
   /** A shortcut is being recorded, so keys are not actions. */
   recording: boolean;
   /** The session whose Queue prompt form is open, from its header, menu or Search. */
@@ -1274,8 +1276,10 @@ export class Controller {
     this.openSettings(on ? "devices" : "remote");
   }
 
-  openSettings(page?: string): void {
+  /** Opens Settings, on page if given, with the focus on its setting named setting if given. */
+  openSettings(page?: string, setting?: string): void {
     if (page) this.store.set({ settingsPage: page });
+    if (setting) this.store.set({ settingsSeek: { name: setting, n: (this.state.settingsSeek?.n ?? 0) + 1 } });
     this.open({ kind: "settings" });
     this.#desk?.panes.settingsOpened();
   }

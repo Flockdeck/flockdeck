@@ -55,7 +55,8 @@ export function LimitChoice(p: LimitNoticeProps) {
         </Button>
       </p>
     );
-  const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
+  // Settings opens on the field a provider is added from.
+  const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers", "Add") };
   const name = target?.name;
   // A local model not downloaded yet, or downloading, is got from here, not from Settings.
   const missing = needsDownload(st, target?.kind);

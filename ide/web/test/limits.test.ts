@@ -11,6 +11,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { SessionTab } from "../src/sessions/SessionTab.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { SettingsTab } from "../src/settings/Settings.tsx";
 import { dot, filterOf, stateLine } from "../src/sessions/model.ts";
 import { continueChoices } from "../src/limits/model.ts";
 import { limitTitle, resetText } from "../src/limits/text.ts";
@@ -376,4 +377,24 @@ test("a limit with a reset time, or on a host before minor 23, is not offered to
   // Once it can be used again, the same window offers the way back.
   await settled(() => old.setLimits({ limited: false }));
   await until(() => oldView.root.textContent!.includes("Claude can be used again"));
+});
+
+test("Add a provider in a limit's notice opens Settings with the focus on the field a provider is added from", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "billing" } });
+  host.providers = [];
+  await app.readProviders();
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Add a provider in Settings"));
+  await press(button(view.root, "Add a provider"));
+  assert.equal(app.state.settingsPage, "providers");
+  const settings = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
+  t.after(() => settings.unmount());
+  await until(() => {
+    const label = [...settings.root.querySelectorAll("label")].find((l) => l.textContent === "Add");
+    return !!label && document.activeElement === settings.root.querySelector(`[id="${label.getAttribute("for")}"]`);
+  });
+  settings.unmount();
+  // Settings opened again by other ways goes to no setting.
+  assert.equal(app.state.settingsSeek, undefined);
 });
