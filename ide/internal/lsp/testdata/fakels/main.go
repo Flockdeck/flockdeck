@@ -125,7 +125,7 @@ func main() {
 		published := func(text string) {
 			if strings.Contains(text, "crash") {
 				fmt.Fprintln(os.Stderr, "starting up")
-				fmt.Fprintln(os.Stderr, "fakels needs a newer toolchain")
+				fmt.Fprintln(os.Stderr, "fakels needs a newer toolchain; token=s3cretValue99")
 				os.Exit(3)
 			}
 			docs[uri] = text
