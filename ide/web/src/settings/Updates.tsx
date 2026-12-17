@@ -7,7 +7,7 @@ import { Banner, Button, Dialog, Switch } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { Row } from "./Row.tsx";
-import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine, waitingText } from "./model.ts";
+import { busyCounts, defaults, quitText, restartText, restartTitle, updateFailedText, versionLine, waitingText } from "./model.ts";
 import { versionName } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
 import { useUnsaved } from "../files/held.ts";
@@ -118,6 +118,7 @@ export function Updates() {
         <Switch
           label="Check once a day"
           hint="Says when a release is ready to install. Nothing installs by itself."
+          byDefault={defaults.updateCheck}
           checked={settings.updateCheck}
           disabledReason={app.whyReadOnly}
           onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
