@@ -20,6 +20,11 @@ Sessions:
 - Attach photos and Attach images take several pictures at once.
 - A long session name takes two lines in the phone's list.
 
+Projects:
+
+- Two projects of one name read "web (in shop)" and "web (in blog)".
+- The phone's Files says when a project's folder is gone.
+
 Terminal:
 
 - A dock terminal whose process ended offers Rerun or New shell.
