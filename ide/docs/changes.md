@@ -59,6 +59,8 @@ Fixes:
   no longer resizes it on each.
 - Saving a read-only file is refused, on every system.
 - Saving a file whose folder is gone names the folder.
+- Only the 200 problems shown for a file are kept from a language
+  server.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
