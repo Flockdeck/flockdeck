@@ -9,6 +9,7 @@ import { terminal } from "./terminals.ts";
 import { SizedElsewhere } from "./SizedElsewhere.tsx";
 import { Latest } from "./Latest.tsx";
 import type { Held } from "./held.ts";
+import { Ended } from "./Ended.tsx";
 
 /** The name a terminal's input is read by: what it is the terminal of, or else plainly a terminal. */
 export const inputName = (name: string | undefined) => (name ? `${name}, terminal input` : "Terminal input");
@@ -30,6 +31,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
   const [elsewhere, setElsewhere] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [held, setHeld] = useState<Held>();
   const epoch = useEpoch(conn);
 
@@ -38,7 +40,9 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
     const t = terminal(app, p.id, p.kind);
     setHeld(t);
     setReady(false);
+    setEnded(false);
     const off = t.onError(setError);
+    const offEnded = t.onEnded(() => setEnded(true));
     const offReady = t.onReady(() => setReady(true));
     const offSized = t.onSizedElsewhere(setElsewhere);
     const unmount = t.mount(box.current!);
@@ -46,6 +50,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
       off();
       offReady();
       offSized();
+      offEnded();
       unmount();
     };
   }, [p.id, epoch, everConnected]);
@@ -66,6 +71,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
       </span>
       {held && <Latest term={held.term} />}
       {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
+      {ended && <Ended id={p.id} />}
       {menu.node}
     </div>
   );

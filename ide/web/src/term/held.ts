@@ -26,6 +26,8 @@ export interface Held {
   onError(listener: (message: string | undefined) => void): () => void;
   /** Called once the host has attached the terminal, at once if it has. */
   onReady(listener: () => void): () => void;
+  /** Called once its process has ended and all its output is written, at once if it has. */
+  onEnded(listener: () => void): () => void;
 }
 
 export interface Inner extends Held {

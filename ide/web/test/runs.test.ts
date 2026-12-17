@@ -247,3 +247,60 @@ test("the dialog says whether a command can run as tests and be debugged", () =>
   assert.match(abilities({ command: "pytest" }), /^It can also run in the test runner\. Only go run, go test or a node/);
   assert.match(abilities({ command: "make build" }), /^It runs in a terminal\. Only a go test.+ Only go run, go test or a node/);
 });
+
+test("a run or a shell whose process ends says so once with its next step, Rerun or New shell, and takes it", { timeout: 30000 }, async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  const { Dock } = await import("../src/term/TerminalView.tsx");
+  const { Announcer } = await import("../src/app/announce.tsx");
+  const view = await mount(h(App.Provider, { value: app }, [h(Announcer, {}), h(Dock, null)]));
+  t.after(() => view.unmount());
+  const said = () => [...view.root.querySelectorAll("[role=status]")].map((r) => r.textContent).join("|");
+  const bar = () => view.root.querySelector(".term-ended");
+
+  await app.desk.runs.save({ id: "", name: "Tests", command: "go test ./..." });
+  await app.desk.runs.start(app.state.runs[0]!);
+  const first = app.state.dockActive!;
+  await until(() => view.root.querySelector(".xterm") !== null);
+  host.exit(first);
+  await until(() => !!bar());
+  assert.equal(bar()!.textContent, "The process has ended. Rerun");
+  await until(() => said().includes("Tests has ended. Rerun runs it again."));
+  assert.equal(said().split("has ended").length, 2, "said once");
+  await settled(() => button(view.root, "Rerun").click());
+  await until(() => starts(host).length === 2);
+  assert.equal(starts(host).at(-1).replace, first, "in place of the shell that ended");
+  assert.ok(!app.desk.runs.ranIn(first), "the shell it replaced is forgotten");
+  assert.ok(app.desk.runs.ranIn(app.state.dockActive!));
+
+  await app.openShell();
+  const shell = app.state.dockActive!;
+  await until(() => view.root.querySelector(`[data-terminal="${shell}"] .xterm`) !== null);
+  host.exit(shell);
+  await until(() => bar()?.textContent === "The process has ended. New shell");
+  const shells = app.state.dockTerms.length;
+  await settled(() => [...bar()!.querySelectorAll("button")].find((b) => b.textContent === "New shell")!.click());
+  await until(() => app.state.dockTerms.length === shells + 1);
+});
+
+test("a device that only watches, and a terminal outside the dock, are offered no next step, and the end is said plainly", async (t) => {
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { Dock } = await import("../src/term/TerminalView.tsx");
+  const { endedText } = await import("../src/term/Ended.tsx");
+  for (const role of ["owner", "watch"] as const) {
+    const host = new FakeHost();
+    host.role = role;
+    const app = deskController(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected");
+    app.store.set({ dockTerms: [{ id: "sh1", title: "zsh", cols: 80, rows: 8 }], dockActive: undefined });
+    const view = await mount(h(App.Provider, { value: app }, h(Dock, null)));
+    t.after(() => view.unmount());
+    await settled();
+    assert.equal(app.nextStep("sh1")?.label, role === "owner" ? "New shell" : undefined, role);
+    assert.equal(app.nextStep("session-term"), undefined, "a terminal not in the dock, such as a session's, has none");
+    assert.equal(endedText("zsh", app.nextStep("sh1")), role === "owner" ? "zsh has ended. New shell opens another." : "zsh has ended.");
+  }
+});

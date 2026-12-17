@@ -557,7 +557,8 @@ p {
   /* Another window's columns, past the smallest text, scroll sideways. */
   overflow-x: auto;
 }
-.term-sized {
+.term-sized,
+.term-ended {
   margin: 0;
   padding: var(--s-2) var(--s-8);
   font-size: var(--fs-2);

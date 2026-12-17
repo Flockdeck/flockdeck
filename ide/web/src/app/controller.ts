@@ -58,6 +58,13 @@ export type ResultsView = "usages" | "hierarchy" | "problems" | "todo" | "bookma
 /** A view of the panes that were at the bottom: the Problems pane's views, and the panes of their own. */
 export type DockView = ResultsView | Extract<PaneId, "terminal" | "debug" | "tests">;
 
+/** A terminal's next step once its process ends: a sentence said after its end, and the button that takes it. */
+export interface NextStep {
+  said: string;
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   title: string;
   text: string;
@@ -1252,6 +1259,14 @@ export class Controller {
   saveSettings(patch: SettingsPatch): Promise<boolean> {
     return this.#settings.save(patch);
   }
+
+  /**
+   * What a person can do once a terminal's process has ended, by its id: what
+   * is said after "<name> has ended.", and the button that takes it. The dock
+   * names it for each of its terminals, shown or not; a session's terminal has
+   * none, as the session says its own state.
+   */
+  nextStep: (id: string) => NextStep | undefined = () => undefined;
 
   #quitAsked = false;
 
