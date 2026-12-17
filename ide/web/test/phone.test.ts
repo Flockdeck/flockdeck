@@ -953,6 +953,24 @@ test("More says which settings are the desktop layout's, and its All settings ro
   assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
 });
 
+test("More's Help and logs row says what is there and opens Settings on Help and logs in the desktop layout", { timeout: 20000 }, async (t) => {
+  const { More, helpText } = await import("../src/phone/more/More.tsx");
+  const host = new FakeHost();
+  host.addProject("orchard", "/o");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const more = await mount(h(App.Provider, { value: app }, h(More, { onWhatsNew: () => {} })));
+  t.after(() => more.unmount());
+  const row = [...more.root.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Help and logs"))!;
+  assert.ok(row, "More has the row");
+  assert.ok(row.textContent!.includes(helpText));
+  await settled(() => row.click());
+  assert.equal(app.state.fullIde, true);
+  assert.equal(app.state.settingsPage, "help");
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "settings")), "Settings is open there");
+});
+
 test("More has screen reader mode, the phone's own, so a screen reader user need not open the desktop layout", { timeout: 20000 }, async (t) => {
   const { More } = await import("../src/phone/more/More.tsx");
   const { screenReaderHint } = await import("../src/settings/Row.tsx");
