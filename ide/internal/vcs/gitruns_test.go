@@ -220,7 +220,8 @@ func TestAWriteChecksWithOneGitRun(t *testing.T) {
 }
 
 // A switch checks the files it writes from the repository's top, which it
-// found from the prefix it asked for as it started. It used to ask again.
+// found from the prefix it asked for as it started, or remembered from an
+// earlier call. It used to ask again.
 func TestASwitchAsksForThePrefixOnce(t *testing.T) {
 	work, _ := repos(t)
 	warm(t, work)
@@ -236,7 +237,7 @@ func TestASwitchAsksForThePrefixOnce(t *testing.T) {
 			asked++
 		}
 	}
-	if asked != 1 {
+	if asked > 1 {
 		t.Errorf("a switch asked for the prefix %d times:\n%s", asked, strings.Join(runs, "\n"))
 	}
 }
