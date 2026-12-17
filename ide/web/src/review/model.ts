@@ -1,6 +1,6 @@
 import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, ReviewFile, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
-import { plural, visible } from "../app/text.ts";
+import { nameList, plural, visible } from "../app/text.ts";
 import { shortId } from "../gitlog/model.ts";
 import { folderKey, sameCheckout } from "../repos/repos.ts";
 import { worksIn } from "../trees/running.ts";
@@ -119,14 +119,15 @@ export function pairFiles(list: readonly ReviewFile[], patch: readonly DiffFile[
   });
 }
 
-/** "1 passed, 1 running", as the merge confirmation counts checks. */
+/** "1 passed, 1 failed (lint)", as the merge confirmation counts checks: those that failed are named. */
 export function checkCounts(s: ChecksState): string {
   if (s.checks.length === 0) return "No checks for this project";
   const all = s.checks.map((c) => status(runOf(s, c.name)));
+  const failed = s.checks.filter((_, i) => all[i] === "failed").map((c) => visible(c.name));
   return (["passed", "running", "failed", "not run"] as const)
     .map((k) => [all.filter((x) => x === k).length, k] as const)
     .filter(([n]) => n > 0)
-    .map(([n, k]) => `${n} ${k}`)
+    .map(([n, k]) => (k === "failed" ? `${n} failed (${nameList(failed)})` : `${n} ${k}`))
     .join(", ");
 }
 
