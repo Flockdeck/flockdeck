@@ -93,79 +93,138 @@ func status(dir string, timeout time.Duration, keyed bool) (Status, error) {
 	// here anyway. A submodule moved to another commit is this repository's change,
 	// and is still counted.
 	args := []string{"status", "--porcelain=v2", "--branch", "--untracked-files=all", "--ignore-submodules=dirty"}
-	var out string
+	var read *statusLines
 	err := retryIndex(func() (e error) {
-		var buf bytes.Buffer
-		_, e = runToEnv(ctx, timeout, dir, nil, nil, &buf, args...)
-		out = buf.String()
+		read = &statusLines{keep: keyed}
+		_, e = runToEnv(ctx, timeout, dir, nil, nil, read, args...)
+		read.end()
 		return e
 	})
 	if err != nil {
 		return st, err
 	}
-
-	var counted bool // git said how far ahead and behind the upstream is
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if line == "" {
-			continue
-		}
-		switch {
-		case strings.HasPrefix(line, "# branch.oid "):
-			// A repository with no commits yet reports "(initial)" here, which
-			// must not be shortened into a commit-id-looking "(initia".
-			oid := strings.TrimPrefix(line, "# branch.oid ")
-			if oid == "(initial)" {
-				st.Unborn = true
-				break
-			}
-			st.Commit = oid
-			if len(oid) > 7 {
-				oid = oid[:7]
-			}
-			st.Head = oid
-		case strings.HasPrefix(line, "# branch.head "):
-			head := strings.TrimPrefix(line, "# branch.head ")
-			if head == "(detached)" {
-				st.Detached = true
-			} else {
-				st.Branch = head
-			}
-		case strings.HasPrefix(line, "# branch.upstream "):
-			st.Upstream = strings.TrimPrefix(line, "# branch.upstream ")
-		case strings.HasPrefix(line, "# branch.ab "):
-			// Format: "# branch.ab +2 -3"
-			fields := strings.Fields(strings.TrimPrefix(line, "# branch.ab "))
-			if len(fields) == 2 {
-				st.Ahead, _ = strconv.Atoi(strings.TrimPrefix(fields[0], "+"))
-				st.Behind, _ = strconv.Atoi(strings.TrimPrefix(fields[1], "-"))
-				counted = true
-			}
-		case strings.HasPrefix(line, "? "):
-			st.Untracked++
-		case strings.HasPrefix(line, "1 AD "), strings.HasPrefix(line, "2 CD "):
-			// Added (or copied) and then deleted, which leaves nothing to
-			// commit; the file list leaves it out, and the count agrees with
-			// it.
-		case strings.HasPrefix(line, "1 "), strings.HasPrefix(line, "2 "), strings.HasPrefix(line, "u "):
-			st.Dirty++
-		}
-	}
+	st = read.st
 	// An upstream git names but cannot count against is one that is gone:
 	// deleted on the remote and pruned here. Read as 0 and 0 it was shown as
 	// "level with" a branch that no longer exists, over commits that were
 	// never pushed. It is no upstream, as UpstreamOf already said, and Push
 	// sets up another.
-	if !counted {
+	if !read.counted {
 		st.Upstream = ""
 	}
 	if st.Detached && st.Branch == "" {
 		st.Branch, st.Operation = operationBranch(ctx, dir)
 	}
-	if keyed && st.Dirty+st.Untracked <= MaxSnapshotFiles {
-		st.Key = statusKey(dir, out)
+	if read.keep {
+		st.Key = statusKey(dir, read.kept.String())
 	}
 	return st, nil
+}
+
+// statusLines reads git status --porcelain=v2 as git writes it, a line at a
+// time. Held whole, the output of a checkout with a folder of 100,000 new
+// files that nothing ignores, such as a node_modules, was megabytes for
+// every worktree listed, eight at once, to count its lines. What a key is
+// made from is kept only while there are few enough changes to have one.
+type statusLines struct {
+	st      Status
+	counted bool // git said how far ahead and behind the upstream is
+	partial []byte
+	wrote   int64 // bytes git wrote
+	// keep says the output is kept for a key, in kept: until it names more
+	// than MaxSnapshotFiles files.
+	keep bool
+	kept strings.Builder
+}
+
+// String is what is kept of the output, for an error message; it is "" only
+// when git wrote nothing, as the start of git is tried again only then.
+func (r *statusLines) String() string {
+	s := r.kept.String() + string(r.partial)
+	if s == "" && r.wrote > 0 {
+		return fmt.Sprintf("(%d bytes of status)", r.wrote)
+	}
+	return s
+}
+
+func (r *statusLines) Write(p []byte) (int, error) {
+	n := len(p)
+	r.wrote += int64(n)
+	for {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			r.partial = append(r.partial, p...)
+			return n, nil
+		}
+		r.partial = append(r.partial, p[:i+1]...)
+		r.line(string(r.partial))
+		r.partial, p = r.partial[:0], p[i+1:]
+	}
+}
+
+// end reads a last line that has no newline.
+func (r *statusLines) end() {
+	if len(r.partial) > 0 {
+		r.line(string(r.partial))
+		r.partial = nil
+	}
+}
+
+// line takes one line as git wrote it, its newline included.
+func (r *statusLines) line(raw string) {
+	r.parse(strings.TrimRight(raw, "\r\n"))
+	if !r.keep {
+		return
+	}
+	if r.st.Dirty+r.st.Untracked > MaxSnapshotFiles {
+		r.keep, r.kept = false, strings.Builder{}
+		return
+	}
+	r.kept.WriteString(raw)
+}
+
+func (r *statusLines) parse(line string) {
+	st := &r.st
+	switch {
+	case strings.HasPrefix(line, "# branch.oid "):
+		// A repository with no commits yet reports "(initial)" here, which
+		// must not be shortened into a commit-id-looking "(initia".
+		oid := strings.TrimPrefix(line, "# branch.oid ")
+		if oid == "(initial)" {
+			st.Unborn = true
+			break
+		}
+		st.Commit = oid
+		if len(oid) > 7 {
+			oid = oid[:7]
+		}
+		st.Head = oid
+	case strings.HasPrefix(line, "# branch.head "):
+		head := strings.TrimPrefix(line, "# branch.head ")
+		if head == "(detached)" {
+			st.Detached = true
+		} else {
+			st.Branch = head
+		}
+	case strings.HasPrefix(line, "# branch.upstream "):
+		st.Upstream = strings.TrimPrefix(line, "# branch.upstream ")
+	case strings.HasPrefix(line, "# branch.ab "):
+		// Format: "# branch.ab +2 -3"
+		fields := strings.Fields(strings.TrimPrefix(line, "# branch.ab "))
+		if len(fields) == 2 {
+			st.Ahead, _ = strconv.Atoi(strings.TrimPrefix(fields[0], "+"))
+			st.Behind, _ = strconv.Atoi(strings.TrimPrefix(fields[1], "-"))
+			r.counted = true
+		}
+	case strings.HasPrefix(line, "? "):
+		st.Untracked++
+	case strings.HasPrefix(line, "1 AD "), strings.HasPrefix(line, "2 CD "):
+		// Added (or copied) and then deleted, which leaves nothing to
+		// commit; the file list leaves it out, and the count agrees with
+		// it.
+	case strings.HasPrefix(line, "1 "), strings.HasPrefix(line, "2 "), strings.HasPrefix(line, "u "):
+		st.Dirty++
+	}
 }
 
 // statusKey is Status.Key for dir, from what git status --porcelain=v2 said.

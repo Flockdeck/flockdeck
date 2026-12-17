@@ -48,13 +48,7 @@
   overflow: auto;
   background: var(--ed);
 }
-.phone-only {
-  display: none;
-}
 @media (max-width: 699px) {
-  .phone-only {
-    display: block;
-  }
   .remote-page {
     font-size: var(--fs-section);
   }

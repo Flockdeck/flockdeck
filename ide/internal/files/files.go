@@ -539,12 +539,24 @@ func Write(dir, p, expected string, data []byte) error {
 			if expected != "" {
 				return api.Errorf(proto.CodeConflict, "the file was deleted on disk")
 			}
+			// Kept after it was deleted, a file whose folder went too was refused
+			// with "there is nothing at that path".
+			if folder := filepath.Dir(target); folder != "." {
+				if _, err := root.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+					return api.Errorf(proto.CodeNotFound, "its folder %s is gone: make the folder again to save the file there", filepath.ToSlash(folder))
+				}
+			}
 		case err != nil:
 			return err
 		case expected == "":
 			return errExists
 		default:
 			mode = fi.Mode().Perm()
+			// Renamed over, a read-only file was saved on Linux and macOS without
+			// a word, and on Windows the save failed with "Access is denied".
+			if mode&0o200 == 0 {
+				return api.Errorf(proto.CodeInvalid, "the file is read-only on disk: make it writable to save it")
+			}
 			now, err := readRegular(root, target)
 			if err != nil {
 				return err

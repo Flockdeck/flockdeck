@@ -79,6 +79,21 @@ export function nextSessionBranch(existing: readonly string[]): string {
 
 export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+// The names the host takes for each type: it goes by the name, then checks the bytes.
+const typeNames: Record<string, string[]> = { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/gif": [".gif"], "image/webp": [".webp"] };
+
+/**
+ * The name an image is uploaded with: its own, or with its type's ending when
+ * the name says another, so that a JPEG named .jfif, as Windows saves one, or
+ * an iPhone photo still named .HEIC once turned into JPEG, is taken.
+ */
+export function uploadName(file: { name: string; type: string }): string {
+  const names = typeNames[file.type];
+  if (!names || names.some((n) => file.name.toLowerCase().endsWith(n))) return file.name;
+  const dot = file.name.lastIndexOf(".");
+  return (dot > 0 ? file.name.slice(0, dot) : file.name || "image") + names[0];
+}
+
 export function imageError(file: { name: string; type: string; size: number }, limit: number): string | undefined {
   if (imageTypes.includes(file.type) && file.size <= limit) return undefined;
   return `${file.name}: only PNG, JPEG, GIF and WebP up to ${limit >> 20} MB`;

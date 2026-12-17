@@ -102,7 +102,7 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 		if len(want) == 0 {
 			for id, c := range t.children {
 				read := c.FinishedAt != "" && c.ReadByParent && t.stateOf(c) != proto.StateWorking
-				if c.ParentID == parentID && (running[id] && !read || c.FinishedAt != "" && !c.ReadByParent) {
+				if c.ParentID == parentID && (running[id] && !read || c.FinishedAt != "" && !c.ReadByParent || c.Stopping) {
 					want = append(want, id)
 				}
 			}
@@ -121,7 +121,8 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 				done.WriteString(report(c, t.ended(c)))
 				c.ReadByParent, read = true, true
 				t.save(c)
-			case !running[id]:
+			// One whose answer is still being stored has it on its way.
+			case !running[id] && !c.Stopping:
 				done.WriteString(report(c, string(proto.StateExited)))
 			case state == proto.StateWaiting && c.waiting == proto.WaitStartup:
 				fmt.Fprintf(&done, "helper %s (%s): %s; the user has to answer it\n", id, c.Name, t.status(c))

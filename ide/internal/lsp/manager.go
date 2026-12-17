@@ -16,10 +16,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/redact"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/procstat"
@@ -87,6 +89,7 @@ type server struct {
 	// All guarded by Manager.mu.
 	state   proto.LSPState
 	message string
+	said    string // what it said last as it failed, for Owners
 	run     *proc
 	ready   chan struct{} // closed when starting ends, either way
 	gen     int           // changes whenever the run in hand is given up
@@ -215,12 +218,33 @@ func (m *Manager) server(p proto.CheckoutParams, l *language) (*server, error) {
 	return s, nil
 }
 
-func (s *server) status() proto.LSPServer {
-	return proto.LSPServer{CheckoutParams: s.params, Language: s.lang.name, State: s.state, Server: s.lang.command, Message: s.message}
+func (s *server) status() shown {
+	return shown{proto.LSPServer{CheckoutParams: s.params, Language: s.lang.name, State: s.state, Server: s.lang.command, Message: s.message}, s.said}
+}
+
+// shown is a server's status with what it said last as it failed, which may
+// name the Owner's files and folders: a device that only watches reads the
+// status without it.
+type shown struct {
+	proto.LSPServer
+	said string
+}
+
+// ForRole is the status as role reads it, for api.Server.Broadcast.
+func (s shown) ForRole(r proto.Role) any { return s.as(r) }
+
+func (s shown) as(r proto.Role) proto.LSPServer {
+	if r == proto.RoleOwner && s.said != "" {
+		s.Message += ". It said: " + s.said
+	}
+	return s.LSPServer
 }
 
 // set changes a server's state and tells the clients. The caller holds m.mu.
 func (m *Manager) set(s *server, state proto.LSPState, message string) {
+	if state != proto.LSPFailed {
+		s.said = ""
+	}
 	if s.state == state && s.message == message {
 		return
 	}
@@ -421,6 +445,9 @@ func (m *Manager) exited(s *server, gen int, err error, stderr string) {
 	ready := s.ready
 	defer closeOnce(ready)
 	if s.crashes > maxRestarts {
+		// What the server said last is why, such as a wrong version, which was
+		// only in the log. Secrets are taken out, as the log's are.
+		s.said = cut(redact.Text(lastLine(stderr)), 300)
 		m.set(s, proto.LSPFailed, fmt.Sprintf("%s crashed %d times and was not started again", s.lang.command, s.crashes))
 		return
 	}
@@ -630,4 +657,10 @@ func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, 
 		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 	}
 	return true, len(changes) > 0
+}
+
+// lastLine is the last line of out with text on it.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }

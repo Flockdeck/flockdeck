@@ -35,6 +35,8 @@ type Client struct {
 
 	// devicesChanged is told of device.changed, while Sessions runs.
 	devicesChanged func()
+	// updated is told of host.update, while Sessions runs.
+	updated func(proto.UpdateStatus)
 }
 
 // OnDevicesChanged has Sessions call f when the host's device list or its
@@ -43,6 +45,15 @@ type Client struct {
 func (c *Client) OnDevicesChanged(f func()) {
 	c.mu.Lock()
 	c.devicesChanged = f
+	c.mu.Unlock()
+}
+
+// OnUpdate has Sessions call f with the host's update status each time it
+// changes. f runs on Sessions' own goroutine, so it must not wait on the
+// connection.
+func (c *Client) OnUpdate(f func(proto.UpdateStatus)) {
+	c.mu.Lock()
+	c.updated = f
 	c.mu.Unlock()
 }
 
@@ -282,6 +293,15 @@ func (c *Client) Sessions(ctx context.Context, changed func([]proto.Session)) er
 				}
 			case "device.changed":
 				c.devices()
+				continue
+			case "host.update":
+				var u proto.UpdateStatus
+				c.mu.Lock()
+				f := c.updated
+				c.mu.Unlock()
+				if f != nil && json.Unmarshal(n.Data, &u) == nil {
+					f(u)
+				}
 				continue
 			default:
 				continue

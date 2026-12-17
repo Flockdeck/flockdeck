@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { PendingRequest } from "../../proto/ts/proto.ts";
 import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { keepRequests, settledKept } from "../src/sessions/requests.ts";
+import { keepRequests, settledKept, settledKeptAll } from "../src/sessions/requests.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -145,6 +145,22 @@ test("answered requests are kept only as far back as a screen shows them", () =>
   assert.ok(kept.some((r) => r.id === `a${settledKept + 4}`));
   // The order is left as it was.
   assert.deepEqual(kept.map((r) => r.id), list.filter((r) => kept.includes(r)).map((r) => r.id));
+});
+
+// Sessions end and new ones start all day, each answered a few times: the
+// window keeps as many answered requests as the host does, the newest.
+test("answered requests are kept up to the host's number in all, however many sessions came and went", () => {
+  const list: PendingRequest[] = [];
+  for (let s = 0; s < 60; s++) {
+    for (let i = 0; i < 4; i++) {
+      list.push({ id: `s${s}-${i}`, sessionId: `s${s}`, kind: "permission", toolName: "Bash", toolInput: {}, openedAt: new Date(Date.UTC(2026, 11, 10, 9, s, i)).toISOString(), outcome: "confirmed" });
+    }
+  }
+  list.push({ id: "open-first", sessionId: "s0", kind: "permission", toolName: "Bash", toolInput: {}, openedAt: list[0]!.openedAt, outcome: "open" });
+  const kept = keepRequests(list);
+  assert.equal(kept.filter((r) => r.outcome !== "open").length, settledKeptAll);
+  assert.ok(kept.some((r) => r.id === "open-first"), "an open request is kept however old");
+  assert.ok(kept.some((r) => r.id === "s59-3") && !kept.some((r) => r.id === "s0-0"), "the newest are kept");
 });
 
 test("a finished turn is told only when asked for, and its notice stays", async () => {

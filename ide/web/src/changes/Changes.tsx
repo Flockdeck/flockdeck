@@ -35,7 +35,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { RepoPicker } from "../repos/RepoPicker.tsx";
 import { AllChanges } from "../repos/AllChanges.tsx";
 import { ShelfList, shelve } from "./Shelf.tsx";
-import { remoteFailure } from "./remotefail.ts";
+import { GitFailure, gitFailure } from "./GitFailure.tsx";
 import { errorText } from "../app/errors.ts";
 import { NotARepo, notARepo } from "./MakeRepo.tsx";
 
@@ -244,7 +244,7 @@ export function ChangesTool() {
         {pushRejected && (
           <Card tone="error">
             <b role="alert">Push rejected</b>
-            <span>{remoteFailure(pushRejected)}</span>
+            <span>{gitFailure(pushRejected)}</span>
             <pre class="output">{pushRejected.replace(/^git push failed\n/, "")}</pre>
             <OwnerButton
               small
@@ -368,12 +368,7 @@ export function ChangesTool() {
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
         <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
-        {error && (
-          <div role="alert">
-            {remoteFailure(error) && <p class="is-bad">{remoteFailure(error)}</p>}
-            <pre class="output is-bad">{error}</pre>
-          </div>
-        )}
+        {error && <GitFailure text={error} />}
         <div class="actions">
           <OwnerButton
             variant="primary"

@@ -24,7 +24,10 @@ var lineLogTimeout = 10 * time.Second
 // them from there through the file's history as they move.
 func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.LineLogResult, error) {
 	res := proto.LineLogResult{Commits: []proto.LineChange{}}
-	if p.Start < 1 || p.End < p.Start {
+	// A file read is under proto.MaxFileSize bytes, so it has fewer lines than
+	// that. Past it, an end a device sent ran the placing of the lines, line
+	// by line, as good as for ever, before git said the file was shorter.
+	if p.Start < 1 || p.End < p.Start || p.End > proto.MaxFileSize {
 		return res, coded(proto.CodeInvalid, "pick the lines from line 1 on")
 	}
 	if tracked, err := readsVersions(ctx, dir, p.Path, "follow"); err != nil || !tracked {

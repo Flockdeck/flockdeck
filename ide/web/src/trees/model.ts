@@ -51,6 +51,18 @@ export function orderText(o: MergeOrder | undefined, nameOf: (path: string) => s
 /** Where the worktree at path stands in the merge order, if it was compared. */
 export const orderOf = (list: WorktreeList, path: string): MergeOrder | undefined => list.order?.find((o) => o.path === path);
 
+/** A worktree by its branch, as the overlap and merge order name it. */
+export const branchAt = (list: WorktreeList, path: string): string => list.worktrees.find((w) => w.path === path)?.branch ?? path;
+
+/** The branch of the repository's own checkout, which w's branch merges into and is rebased onto. */
+export const mainBranch = (list: WorktreeList, w: Pick<Worktree, "repo">): string => list.worktrees.find((x) => x.main && (x.repo ?? "") === (w.repo ?? ""))?.branch ?? "";
+
+/** Where the worktree at path stands for merging, as orderText says it: "" when it was not compared. */
+export function mergeLine(list: WorktreeList, path: string): string {
+  const w = list.worktrees.find((x) => x.path === path);
+  return w ? orderText(orderOf(list, path), (p) => branchAt(list, p), mainBranch(list, w)) : "";
+}
+
 /** What the worktree at path shares with the other tree of an overlap: the files, and whether they will conflict. */
 export function overlapText(o: Overlap, path: string, nameOf: (path: string) => string): string {
   const other = visible(nameOf(o.a === path ? o.b : o.a));

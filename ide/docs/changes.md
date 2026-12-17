@@ -8,6 +8,92 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.42 (17 December 2026)
+
+Sessions:
+
+- A turn Claude Code ends on an error says why and what to do.
+
+Team:
+
+- Each helper's line says where its branch stands for merging, and
+  which branches can land first.
+- An ended helper that finished has Review branch again.
+- A helper that needs you is in the waiting colour.
+- The phone's team starts with the summary line.
+- A helper that stopped without an answer offers Review branch and
+  Discard work..., as the team keeps each helper's worktree and
+  branch (protocol minor 25).
+
+Git:
+
+- A commit a hook stopped says so.
+- Git failures have a plain sentence above git's words, on the desk
+  and the phone.
+
+Phone:
+
+- A long provider name in a session's header is cut at 40%.
+- On its side with the keyboard up, the header and status line hide.
+- A dropped connection while typing shows its title and Try again.
+
+Pairing:
+
+- Verify says what a Watch device cannot do.
+- The Home Screen hint shows in Safari on iPhone and iPad, and says how.
+- A link for a desktop already paired says so, with Open.
+
+Desktop app:
+
+- The tray says "Connecting to Flockdeck" until it first reaches it.
+- The tray offers a release ready to install, with one notification.
+- Closing the window with unsaved edits asks first.
+- Started at sign-in, the app waits in the tray for a slow start.
+- "&" and "_" in tray menu names show as written.
+
+Performance:
+
+- A window keeps 100 answered requests in all, not 20 per session.
+- A worktree's status is counted as git writes it, not held whole.
+
+Fixes:
+
+- A port held by a leftover server of the provider's kind is named as
+  one, with "Stop it, or choose another port".
+- A worktree's folder name is cut to fit for a very long branch.
+- A second move to where a session already runs leaves it be.
+- Remote says not connected while the relay refuses the machine's
+  address.
+- A session out of usage is freed when its reset time comes, after a
+  sleep too.
+- Pairing links and grant challenges expire by the clock across a
+  sleep.
+- A line history asked for past any possible line is refused at once.
+- A terminal open in two windows answers a program's queries once and
+  no longer resizes it on each.
+- Saving a read-only file is refused, on every system.
+- Saving a file whose folder is gone names the folder.
+- Only the 200 problems shown for a file are kept from a language
+  server.
+- A language server that crashed three times ends its status with
+  what it said last, redacted, on Owner devices.
+- Two debugger steps at once no longer show a stop the program left.
+- A helper ended just as it finished still hands its answer to the
+  session waiting on it.
+- A session that ends while starting a helper no longer starts it.
+- A JPEG named .jfif or .HEIC is attached under a .jpg name, not
+  refused.
+- A bad terminal or history value in config.json resets only itself.
+- A merge refused since its review says whether the target moved or
+  the branch was already merged.
+- Whole-word search and replace know the letters of any script.
+- A notification tap for a desktop whose pairing is gone says so and
+  opens no other.
+- Every git message leaves out a login in a remote's address.
+- Push, pull and fetch give up on a remote that all but stops sending.
+- A staged update's record is kept with its program, so a crash can
+  no longer install a release that was not offered.
+
 ## v1.0.41 (17 December 2026)
 
 Sessions:

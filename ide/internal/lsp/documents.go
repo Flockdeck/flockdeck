@@ -77,7 +77,7 @@ func (m *Manager) Sync(c *api.Conn, q proto.LSPSyncParams) (proto.LSPSyncResult,
 		context.AfterFunc(c.Context(), func() { m.gone(c) })
 	}
 	m.ensure(s)
-	res.Server = s.status()
+	res.Server = s.status().as(c.Role())
 	return res, nil
 }
 

@@ -357,6 +357,31 @@ func (m *Manager) LimitCleared() {
 	}
 }
 
+// UsageReset ends the limit of each session that ran out of Claude usage and
+// whose reset time has come. Kept until a message was sent, a session went on
+// saying it was out "until 14:00" at 16:00, and the next morning after a
+// night's sleep, offering to move it elsewhere meanwhile; only a restart of
+// the host let it go. Its turn ended when it ran out, so it rests as idle,
+// or, with no Claude Code running, unknown, as a restart leaves it.
+func (m *Manager) UsageReset() {
+	now := m.clock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.State != proto.StateLimited || s.Limit == nil || s.Limit.ResetsAt == 0 || time.Unix(s.Limit.ResetsAt, 0).After(now) {
+			continue
+		}
+		s.Limit = nil
+		if s.term != nil {
+			s.rest(proto.StateIdle)
+		} else {
+			s.rest(proto.StateUnknown)
+		}
+		m.save()
+		m.changed(s)
+	}
+}
+
 func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessions.json") }
 
 // saveEvery is the least time between writes of sessions.json. A hook can

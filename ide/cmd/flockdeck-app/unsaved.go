@@ -18,6 +18,9 @@ const unsavedLoss = "Flockdeck has unsaved edits, and they will be lost. Cancel 
 
 func (g *unsavedGuard) set(on bool) { g.on.Store(on) }
 
+// pending reports whether the page has unsaved edits.
+func (g *unsavedGuard) pending() bool { return g.on.Load() }
+
 // mayLeave reports whether to go on with an action that ends the page: at once
 // with nothing unsaved, or once the person chooses yes.
 func (g *unsavedGuard) mayLeave(title, yes string) bool {

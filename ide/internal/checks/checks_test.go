@@ -499,3 +499,26 @@ func TestAMergeReadsItsSummaryOnce(t *testing.T) {
 		t.Errorf("the merge counted the branch's commits %d times, want once", counts)
 	}
 }
+
+// A merge refused because something moved since the review says what moved:
+// it said the branch had new commits when the branch it goes into had moved,
+// or when another device had already merged it, and sent the person to
+// review a branch that had not changed.
+func TestAMergeRefusedSinceTheReviewSaysWhatMoved(t *testing.T) {
+	ctx := context.Background()
+	passes := `{"checks":[{"name":"passes","command":"exit 0"}]}`
+	r, main, side, s := gated(t, passes, func(r *Runner, side string) { finished(t, r, side) })
+	write(t, main, "b.txt", "b")
+	commit(t, main, "elsewhere")
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil || !strings.Contains(err.Error(), s.Into+" has new commits since the review") {
+		t.Errorf("into moved: %v", err)
+	}
+
+	r, main, side, s = gated(t, passes, func(r *Runner, side string) { finished(t, r, side) })
+	git(t, main, "config", "user.name", "t")
+	git(t, main, "config", "user.email", "t@example.com")
+	git(t, main, "merge", "-q", "--no-ff", "--no-edit", "side")
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit, false); err == nil || !strings.Contains(err.Error(), "already merged") {
+		t.Errorf("merged elsewhere: %v", err)
+	}
+}

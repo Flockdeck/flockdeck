@@ -5,14 +5,14 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { managerOf, nodeLine, parentOf, sameNodes, tree, worktreeName, type Node } from "../../team/model.ts";
+import { managerOf, nodeLine, parentOf, sameNodes, teamSummary, tree, withCheckout, worktreeName, type Node } from "../../team/model.ts";
 import { useCurrent, useSelect } from "../../app/store.ts";
 import { memo } from "../../app/memo.ts";
 import type { Dot } from "../../sessions/row.ts";
 import { indentOf, startedBy } from "./model.ts";
 import { useRoles } from "../../team/roles.ts";
 import { useTeam } from "../../team/state.ts";
-import { MessageBox, Results, noHelpersText } from "../../team/TeamTab.tsx";
+import { DiscardWork, MessageBox, Results, helperMerge, noHelpersText, teamLandFirst, useWorktrees } from "../../team/TeamTab.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { end, endHelpers, endLabel } from "../../sessions/actions.ts";
 import { plural } from "../../app/text.ts";
@@ -33,7 +33,8 @@ const TeamRow = memo(function TeamRow(p: { id: string; name: string; depth: numb
           {p.name}
           <ProviderBadge id={p.provider} />
         </b>
-        <span class="muted">{p.line}</span>
+        {/* One that needs the person stands out among many. */}
+        <span class={p.dot === "waiting" ? "is-waiting" : "muted"}>{p.line}</span>
         {p.by && <span class="muted">{p.by}</span>}
         {/* The indent says it to the eye; a screen reader is told. */}
         {!p.by && p.parent && <span class="sr">started by {p.parent}</span>}
@@ -45,12 +46,16 @@ const TeamRow = memo(function TeamRow(p: { id: string; name: string; depth: numb
 export function Team(p: {
   onOpen: (sessionId: string) => void;
   onBranch: (sessionId: string, worktrees?: string[], worktree?: string) => void;
+  /** Opens Review on the branch of a helper whose session ended, which has no branch screen. */
+  onReview: (projectId: string, checkout: string) => void;
   onBack: () => void;
   /** Start with roleId chosen. */
   onStartTeam?: (roleId: string) => void;
 }) {
   const app = useApp();
-  const { projects = [] } = useAppPick("projects", "conn");
+  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
+  // The window reads the worktrees of the project it is on.
+  const worktrees = useWorktrees(projectId);
   const team = useTeam();
   const roles = useRoles([team], app.watchOnly) ?? [];
   const [picked, setPicked] = useState<string>();
@@ -73,32 +78,43 @@ export function Team(p: {
   );
   const groups = projects.map((x) => ({ project: x, nodes: nodes.filter((n) => n.projectId === x.id) })).filter((g) => g.nodes.length > 0);
   /** Open session, and the way to a helper's branch to merge it. */
-  const buttons = (n: Node) => (
-    <>
-      <Button disabledReason={n.open ? undefined : "The session has ended"} label={`Open session ${n.name}`} onClick={() => p.onOpen(n.id)}>
-        Open session
-      </Button>
-      {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
-        <Button variant="primary" label={`Branch and merge ${n.name}`} onClick={() => p.onBranch(n.id)}>
-          Branch and merge
+  /** found: the worktree of a helper whose session ended, found by its result's branch, for a host before minor 25. */
+  const buttons = (shown: Drawn, found?: string) => {
+    const n = withCheckout(shown, found);
+    return (
+      <>
+        <Button disabledReason={n.open ? undefined : "The session has ended"} label={`Open session ${n.name}`} onClick={() => p.onOpen(n.id)}>
+          Open session
         </Button>
-      )}
-      {/* In a worktree set each repository's branch merges on its own. */}
-      {n.open &&
-        n.checkout !== "" &&
-        n.worktrees.map((w) => (
-          <Button key={w} label={`Branch and merge ${worktreeName(n.checkout, w)} of ${n.name}`} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
-            Branch and merge {worktreeName(n.checkout, w)}
+        {n.open && n.checkout !== "" && n.worktrees.length === 0 && (
+          <Button variant="primary" label={`Branch and merge ${n.name}`} onClick={() => p.onBranch(n.id)}>
+            Branch and merge
           </Button>
-        ))}
-    </>
-  );
+        )}
+        {/* A helper whose session ended keeps its worktree: reviewed and merged from Review, or its work discarded. */}
+        {!n.open && n.checkout !== "" && n.worktrees.length === 0 && (
+          <Button variant="primary" label={`Review branch of ${n.name}`} onClick={() => p.onReview(n.projectId, n.checkout)}>
+            Review branch
+          </Button>
+        )}
+        <DiscardWork node={n} />
+        {/* In a worktree set each repository's branch merges on its own. */}
+        {n.open &&
+          n.checkout !== "" &&
+          n.worktrees.map((w) => (
+            <Button key={w} label={`Branch and merge ${worktreeName(n.checkout, w)} of ${n.name}`} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
+              Branch and merge {worktreeName(n.checkout, w)}
+            </Button>
+          ))}
+      </>
+    );
+  };
   const row = (n: Drawn) => {
     const parent = nodes.find((x) => x.id === parentOf(nodes, n.id))?.name;
     const s = picked === n.id ? app.state.sessions?.find((x) => x.id === n.id) : undefined;
     return (
       <div key={n.id}>
-        <TeamRow id={n.id} name={n.name} depth={n.depth} dot={n.dot} provider={n.provider} line={nodeLine(n, roleName(n.roleId), n.cost)} by={startedBy(n.depth, parent)} parent={parent} picked={picked === n.id} onPick={onPick} />
+        <TeamRow id={n.id} name={n.name} depth={n.depth} dot={n.dot} provider={n.provider} line={nodeLine(n, roleName(n.roleId), n.cost, n.projectId === projectId ? helperMerge(n, worktrees) : "")} by={startedBy(n.depth, parent)} parent={parent} picked={picked === n.id} onPick={onPick} />
         {picked === n.id && (
           <div class="phone-page">
             <div class="phone-actions">
@@ -117,9 +133,11 @@ export function Team(p: {
             <MessageBox node={n} />
             <Results
               node={n}
-              actions={(id) => {
+              // The window reads the worktrees of the project it is on only.
+              worktrees={n.projectId === projectId ? worktrees : undefined}
+              actions={(id, checkout) => {
                 const helper = nodes.find((x) => x.id === id);
-                return helper && buttons(helper);
+                return helper && buttons(helper, checkout);
               }}
             />
           </div>
@@ -150,6 +168,9 @@ export function Team(p: {
       {groups.map((g) => (
         <section key={g.project.id} aria-label={g.project.name}>
           <h2 class="phone-heading">{g.project.name}</h2>
+          {/* With many helpers, what they are doing in a line, as on the desk. */}
+          <p class="muted phone-page">{teamSummary(g.nodes)}</p>
+          {g.project.id === projectId && teamLandFirst(g.nodes, worktrees) && <p class="muted phone-page">{teamLandFirst(g.nodes, worktrees)}</p>}
           {g.nodes.map(row)}
         </section>
       ))}

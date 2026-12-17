@@ -441,7 +441,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `checks.allow` | Owner | |
 | `checks.run` | Owner | |
 | `checks.output` | Watch | |
-| `team.tree` | Watch | From minor 14, `perSession` and `onComputer`: how many helpers of one session may run at once, and how many on the computer. An older host has neither, and the window takes 4 and 8 |
+| `team.tree` | Watch | From minor 14, `perSession` and `onComputer`: how many helpers of one session may run at once, and how many on the computer. An older host has neither, and the window takes 4 and 8. From minor 25, a helper with a worktree of its own, or a worktree set, has `checkout`, that worktree or the set's folder, and `branch`, kept after its session ends, so the work of one that stopped without an answer can still be reviewed or discarded. A helper in its parent's folder has neither |
 | `team.results` | Owner | |
 | `team.roles.list` | Owner | |
 | `team.roles.save` | Owner | |

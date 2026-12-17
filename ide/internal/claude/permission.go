@@ -44,7 +44,9 @@ const (
 	maxOpen  = 32
 	// maxOpenSession keeps one session from taking all of maxOpen.
 	maxOpenSession = 8
-	maxClosed      = 100
+	// maxClosed is how many answered or closed requests are kept. A window
+	// keeps as many (settledKeptAll in web/src/sessions/requests.ts).
+	maxClosed = 100
 )
 
 type request struct {

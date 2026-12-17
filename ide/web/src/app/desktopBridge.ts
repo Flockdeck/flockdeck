@@ -55,6 +55,7 @@ export function connectDesktop(app: Controller, post: Post, target: EventTarget,
     const c = commandOf((e as CustomEvent).detail);
     if (c?.kind === "session") app.openSession(c.id);
     else if (c?.kind === "pair") void app.openPairing();
+    else if (c?.kind === "updates") app.openSettings("updates");
     else if (c?.kind === "quit") app.askQuit();
     else if (c?.kind === "shortcut") {
       // As from its keys: a modal dialog owns the keyboard.

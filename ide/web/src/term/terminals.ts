@@ -208,9 +208,37 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     (data) => app.transport.call("term.input", { id, data }),
     (e) => fail(errorText(e, app.machine)),
   );
+  // xterm sends a key, a paste or a click at once, as the event is handled,
+  // and answers a query in the output, such as where the cursor is, as it
+  // writes that output. Both come to onData. An answer is no one typing: every
+  // window showing the terminal answered, so the program read each answer
+  // once per window, and each window took the terminal's size from the
+  // others as it did, a phone and a desk resizing it in turn at every query.
+  let acting = 0;
+  const act = () => {
+    acting++;
+    setTimeout(() => acting--);
+  };
+  for (const type of ["keydown", "keypress", "paste", "input", "compositionend", "mousedown", "mouseup", "mousemove", "wheel", "touchstart", "touchend", "focus", "blur"]) {
+    element.addEventListener(type, act, { capture: true });
+  }
+  const paste = term.paste.bind(term);
+  term.paste = (data) => {
+    acting++;
+    try {
+      paste(data);
+    } finally {
+      acting--;
+    }
+  };
   term.onData((data) => {
     // xterm answers the queries in the replayed output; those are old.
     if (replay.replaying || app.readOnly) return;
+    if (acting === 0) {
+      // The window that sizes the terminal answers; with none, each does.
+      if (!sizedBy || sizer()) input(data);
+      return;
+    }
     takeSize();
     input(data);
   });

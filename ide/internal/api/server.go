@@ -152,21 +152,34 @@ func (s *Server) handle(method string, r route) {
 // carries proto.CheckoutParams has it, and names the scratch files with it.
 type ownersOnly interface{ OwnersOnly() bool }
 
+// perRole is event data each role reads its own way: an Owner reads more.
+type perRole interface{ ForRole(proto.Role) any }
+
 // Broadcast sends an event to every connection that has said hello, or for
-// data that is ownersOnly, to every Owner connection that has.
+// data that is ownersOnly, to every Owner connection that has. Data that is
+// perRole is sent to each connection as its role reads it.
 func (s *Server) Broadcast(event string, data any) {
 	owners := false
 	if o, ok := data.(ownersOnly); ok {
 		owners = o.OwnersOnly()
 	}
-	raw, err := json.Marshal(data)
-	if err != nil {
-		s.opts.Log.Printf("api: event %s: %v", event, err)
-		return
-	}
-	msg, err := json.Marshal(proto.Notification{Event: event, Data: raw})
-	if err != nil {
-		return
+	msgs := map[proto.Role][]byte{}
+	msgFor := func(r proto.Role) []byte {
+		if m, ok := msgs[r]; ok {
+			return m
+		}
+		d := data
+		if p, ok := data.(perRole); ok {
+			d = p.ForRole(r)
+		}
+		var msg []byte
+		if raw, err := json.Marshal(d); err != nil {
+			s.opts.Log.Printf("api: event %s: %v", event, err)
+		} else {
+			msg, _ = json.Marshal(proto.Notification{Event: event, Data: raw})
+		}
+		msgs[r] = msg
+		return msg
 	}
 	s.mu.Lock()
 	conns := make([]*Conn, 0, len(s.conns))
@@ -176,7 +189,9 @@ func (s *Server) Broadcast(event string, data any) {
 	s.mu.Unlock()
 	for _, c := range conns {
 		if c.greeted.Load() && (!owners || c.Role() == proto.RoleOwner) {
-			c.event(event, msg)
+			if msg := msgFor(c.Role()); msg != nil {
+				c.event(event, msg)
+			}
 		}
 	}
 }

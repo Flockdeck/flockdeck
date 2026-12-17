@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -230,10 +231,12 @@ func isWordByte(b byte) bool {
 	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
 
-// search is a query made ready: the pattern, and the files it looks in.
+// search is a query made ready: the pattern, the files it looks in, and
+// whether a match must be a whole word.
 type search struct {
-	re   *regexp.Regexp
-	mask fileMask
+	re    *regexp.Regexp
+	mask  fileMask
+	whole bool
 }
 
 // compile is the query made ready, or why it cannot be.
@@ -243,7 +246,7 @@ func compile(q Query) (search, error) {
 		return search{}, err
 	}
 	mask, err := parseMask(q.Mask)
-	return search{re, mask}, err
+	return search{re, mask, q.WholeWord}, err
 }
 
 // in is the files of dir a search reads, as eachTextFile takes them.
@@ -349,14 +352,21 @@ func searchIn(ctx context.Context, dir string, q Query, w io.Writer, inRepo bool
 				line, rest = rest, nil
 			}
 			line = bytes.TrimSuffix(line, []byte{'\r'})
-			at := match(re, line)
+			at := s.match(line)
 			if at == nil {
 				continue
 			}
 			from := at[0]
 			if q.Group > 0 {
-				if g := re.FindSubmatchIndex(line); len(g) > 2*q.Group && g[2*q.Group] >= 0 {
-					from = g[2*q.Group]
+				// The group of the match taken, which a whole word may make
+				// other than the first.
+				for _, g := range re.FindAllSubmatchIndex(line, -1) {
+					if g[0] == at[0] && g[1] == at[1] {
+						if len(g) > 2*q.Group && g[2*q.Group] >= 0 {
+							from = g[2*q.Group]
+						}
+						break
+					}
 				}
 			}
 			hit := proto.SearchHit{Path: shown(p), Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
@@ -686,19 +696,43 @@ func readText(root *os.Root, name string) ([]byte, bool) {
 	return data, true
 }
 
-// match is where re first matches some of line. A pattern such as \b or
-// a|^ matches no text in places; such a place is no hit.
-func match(re *regexp.Regexp, line []byte) []int {
-	at := re.FindIndex(line)
-	if at == nil || at[1] > at[0] {
+// match is where the pattern first matches some of line, as a hit. A pattern
+// such as \b or a|^ matches no text in places; such a place is no hit.
+func (s search) match(line []byte) []int {
+	at := s.re.FindIndex(line)
+	if at == nil || at[1] > at[0] && s.hit(line, at) {
 		return at
 	}
-	for _, at := range re.FindAllIndex(line, -1) {
-		if at[1] > at[0] {
+	for _, at := range s.re.FindAllIndex(line, -1) {
+		if at[1] > at[0] && s.hit(line, at) {
 			return at
 		}
 	}
 	return nil
+}
+
+// hit says whether the match at, of the pattern in line, is one. A whole
+// word stands apart from the letters and digits of any script: the pattern's
+// \b knows only ASCII's, so a whole-word "über" was found in "Hinüber" and
+// "test" in "testé". At each end that is a word's, as with \b, the
+// character beside it must not be one.
+func (s search) hit(line []byte, at []int) bool {
+	if !s.whole {
+		return true
+	}
+	first, _ := utf8.DecodeRune(line[at[0]:at[1]])
+	if before, _ := utf8.DecodeLastRune(line[:at[0]]); at[0] > 0 && wordRune(first) && wordRune(before) {
+		return false
+	}
+	last, _ := utf8.DecodeLastRune(line[at[0]:at[1]])
+	after, _ := utf8.DecodeRune(line[at[1]:])
+	return at[1] == len(line) || !wordRune(last) || !wordRune(after)
+}
+
+// wordRune is a letter, a digit or _ of any script, or a mark that goes on a
+// letter, as the accent of an e written with two code points does.
+func wordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r)
 }
 
 func skipped(skip []func(string) bool, p string) bool {

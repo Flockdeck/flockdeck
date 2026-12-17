@@ -374,7 +374,7 @@ test("on the phone a helper's row opens to a message box and End session, and a 
   const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
   t.after(() => view.unmount());
   await until(() => /waiting on api/.test(view.root.textContent!));
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
@@ -397,7 +397,7 @@ test("a Watch device's phone team has no message box and no End", { timeout: 200
   const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
   t.after(() => view.unmount());
   await until(() => view.root.querySelectorAll(".phone-row").length === 2);
   await settled(() => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === "api")!.click());
@@ -414,7 +414,7 @@ test("on the phone a screen reader hears who started each helper, which the eye 
   const app = deskController(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
   await until(() => (app.state.sessions?.length ?? 0) === 2);
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
   t.after(() => view.unmount());
   const row = (name: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".phone-row")].find((b) => b.querySelector("b")?.textContent === name);
   await until(() => !!row("api"));
@@ -451,7 +451,7 @@ for (const where of ["desk", "phone"] as const) {
     const app = deskController(createClient(host.connect), memoryStorage(), where === "desk" ? 1400 : 390);
     t.after(() => app.dispose());
     await until(() => (app.state.sessions?.length ?? 0) === 5);
-    const view = await mount(h(App.Provider, { value: app }, where === "desk" ? h(TeamTab, {}) : h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} })));
+    const view = await mount(h(App.Provider, { value: app }, where === "desk" ? h(TeamTab, {}) : h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} })));
     t.after(() => view.unmount());
     await until(() => /4 of 4 helpers running, the most at once: end api and web, finished, to start another/.test(view.root.textContent!));
     assert.match(view.root.textContent!, /docs[^]*working, ~\$1\.20/);
@@ -538,7 +538,7 @@ for (const phone of [false, true]) {
     t.after(() => app.dispose());
     await until(() => (app.state.sessions?.length ?? 0) === 2);
     await settled(() => app.switchProject(p.id));
-    const view = await mount(h(App.Provider, { value: app }, phone ? h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onBack: () => {} }) : h(TeamTab, {})));
+    const view = await mount(h(App.Provider, { value: app }, phone ? h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: () => {}, onBack: () => {} }) : h(TeamTab, {})));
     t.after(() => view.unmount());
     if (phone) {
       await until(() => [...view.root.querySelectorAll(".phone-row")].some((r) => r.textContent!.includes("Lead")));

@@ -181,9 +181,9 @@ func TestAClientThatLostAnEventReadsTheListAgain(t *testing.T) {
 	}
 }
 
-// A change of the device list is passed on while the sessions are followed,
-// and leaves the sessions as they are.
-func TestClientPassesOnAChangeOfTheDevices(t *testing.T) {
+// A change of the device list, or of the update status, is passed on while
+// the sessions are followed, and leaves the sessions as they are.
+func TestClientPassesOnAChangeOfTheDevicesAndTheUpdates(t *testing.T) {
 	host := newFakeHost(t, proto.Session{ID: "a", State: proto.StateWorking})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -194,6 +194,8 @@ func TestClientPassesOnAChangeOfTheDevices(t *testing.T) {
 	defer c.Close()
 	devices := make(chan struct{}, 4)
 	c.OnDevicesChanged(func() { devices <- struct{}{} })
+	updates := make(chan proto.UpdateStatus, 4)
+	c.OnUpdate(func(u proto.UpdateStatus) { updates <- u })
 	got := make(chan []proto.Session, 8)
 	go func() { _ = c.Sessions(ctx, func(s []proto.Session) { got <- s }) }()
 	<-got
@@ -202,6 +204,15 @@ func TestClientPassesOnAChangeOfTheDevices(t *testing.T) {
 	case <-devices:
 	case <-ctx.Done():
 		t.Fatal("the change of the devices was not passed on")
+	}
+	host.srv.Broadcast("host.update", proto.UpdateStatus{Latest: "1.0.42", Available: true})
+	select {
+	case u := <-updates:
+		if u.Latest != "1.0.42" || !u.Available {
+			t.Errorf("update %+v", u)
+		}
+	case <-ctx.Done():
+		t.Fatal("the update status was not passed on")
 	}
 	select {
 	case s := <-got:

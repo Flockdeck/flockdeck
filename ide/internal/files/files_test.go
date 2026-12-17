@@ -132,6 +132,43 @@ func TestASaveKeepsTheFilesMode(t *testing.T) {
 	}
 }
 
+// A read-only file is not saved over, on any system, and says why: renamed
+// over, it was replaced without a word on Linux and macOS, and on Windows the
+// save failed with "Access is denied". Nothing is left beside it.
+func TestASaveRefusesAReadOnlyFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "locked.txt")
+	if err := os.WriteFile(path, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	err := Write(dir, "locked.txt", Version([]byte("one")), []byte("two"))
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeInvalid || !strings.Contains(pe.Message, "read-only") {
+		t.Fatalf("saving a read-only file: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "one" {
+		t.Errorf("the file is now %q", b)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left beside it: %v", entries)
+	}
+}
+
+// A file kept after it was deleted, whose folder went too, is refused with
+// the folder named, not "there is nothing at that path".
+func TestASaveIntoAFolderThatIsGoneSaysSo(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	err := Write(dir, "gone/sub/a.txt", "", []byte("mine"))
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeNotFound || !strings.Contains(pe.Message, "gone/sub is gone") {
+		t.Fatalf("saving into a folder that is gone: %v", err)
+	}
+}
+
 func TestSaveRefusesAChangedFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1028,6 +1065,33 @@ func TestAProjectNamedForItsFolderHoldsNothingHidden(t *testing.T) {
 		x, err := p.Open(dir)
 		if err != nil || x.Name != want {
 			t.Errorf("%q: named %q, %v", folder, x.Name, err)
+		}
+	}
+}
+
+// A whole word stands apart from the letters of any script: \b knows only
+// ASCII's, so a whole-word "über" was found in "Hinüber", "test" in "testé"
+// and "café" in "cafés". A letter written with a combining accent is one
+// letter too.
+func TestAWholeWordIsWholeInAnyScript(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	put(t, dir, "u.txt", "Hinüber über\ntesté test\ncafés café.\ncafés\n")
+	for _, c := range []struct {
+		q    Query
+		want []string
+	}{
+		{Query{Text: "über", WholeWord: true}, []string{"u.txt:1:9"}},
+		{Query{Text: "test", WholeWord: true}, []string{"u.txt:2:7"}},
+		{Query{Text: "café", WholeWord: true}, []string{"u.txt:3:7"}},
+		{Query{Text: "cafe", WholeWord: true}, nil},
+		// The group is of the match taken, not of the first, which was refused.
+		{Query{Text: `(t)(\w+)`, Regex: true, WholeWord: true, Group: 2}, []string{"u.txt:2:8"}},
+	} {
+		var out bytes.Buffer
+		err := Search(context.Background(), dir, c.q, &out)
+		if got := hits(t, out.Bytes()); err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %v %v, want %v", c.q, got, err, c.want)
 		}
 	}
 }

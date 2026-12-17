@@ -12,10 +12,11 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, pairedAlreadyText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, lostPairingText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
-import { homeScreenText } from "../src/phone/pair/hint.tsx";
+import { HomeScreenHint, homeScreenText } from "../src/phone/pair/hint.tsx";
+import type { PushPlace } from "../src/notify/push.ts";
 import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import { RelayError } from "../src/net/remote/relay.ts";
@@ -461,6 +462,28 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   await until(() => dialled.includes("b"));
 });
 
+test("a tap for a desktop this browser no longer holds opens no other one and says the pairing is gone", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const dialled: unknown[] = [];
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [], open: (token: unknown) => (dialled.push(token), Promise.reject(new Error("locked"))) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  // Storage cleared, then paired again with another desktop: the tap is for b,
+  // and a is the only one held.
+  const other = await mount(h(RemoteRoot, { remote: remote([{ id: "a", name: "jim-pc", token: "a" } as unknown as Machine]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => other.unmount());
+  await until(() => other.root.textContent!.includes(lostPairingText));
+  assert.deepEqual(dialled, [], "the desktop that sent nothing is not opened");
+  // Storage cleared and nothing paired since.
+  const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined), tap: { machine: "b" } }));
+  t.after(() => none.unmount());
+  await until(() => none.root.textContent!.includes(lostPairingText));
+  assert.ok(none.root.textContent!.includes(scanToPairText));
+});
+
 test("on the remote page the system's back returns from a machine to the list instead of leaving the page", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
   const remote = {
@@ -475,6 +498,31 @@ test("on the remote page the system's back returns from a machine to the list in
   await settled(() => window.history.back());
   await until(() => view.root.querySelector("h1")?.textContent === "Flockdeck");
   assert.ok(window.history.length >= depth, "the page was not left");
+});
+
+test("a link for a desktop this device already paired with says so, and opens it, while Pair stays for one turned away", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  // The link's fingerprint is 48 zero bytes, which is the paired desktop's id.
+  const id = "A".repeat(64);
+  const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${id}`;
+  const remote = (machines: { id: string; name: string; token: string }[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, machine: async (x: string) => machines.find((m) => m.id === x), pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const other = await mount(h(RemoteRoot, { remote: remote([{ id: "b", name: "studio", token: "b" }]), incoming: incomingLinks(fragment) }));
+  t.after(() => other.unmount());
+  await until(() => other.root.querySelector("h1")?.textContent === "Pair this device");
+  await settled();
+  assert.ok(!other.root.textContent!.includes("already paired"), "a desktop not paired here says nothing of it");
+
+  const view = await mount(h(RemoteRoot, { remote: remote([{ id, name: "jim-pc", token: "a" }]), incoming: incomingLinks(fragment) }));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes(pairedAlreadyText("jim-pc")));
+  assert.ok(button(view.root, "Pair"), "pairing again stays, for a desktop that turned this device away");
+  await settled(() => button(view.root, "Open jim-pc").click());
+  await until(() => view.root.querySelector("h1")?.textContent === "Cannot reach jim-pc");
 });
 
 test("a machine that turns this device away keeps its headline while tried, and offers Forget beside it after two minutes", { timeout: 20000 }, async (t) => {
@@ -504,7 +552,7 @@ test("a machine that turns this device away keeps its headline while tried, and 
   assert.ok(has("Try again"), "and it is still tried");
 });
 
-test("the remote page with no link says what it is for, how to pair from Settings, and only on a phone about the Home Screen", { timeout: 20000 }, async (t) => {
+test("the remote page with no link says what it is for, how to pair from Settings, and in Safari on iPhone about the Home Screen", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
   const machine = (id: string, name: string) => ({ id, name, token: id }) as unknown as Machine;
   const remote = (machines: Machine[]) =>
@@ -516,6 +564,7 @@ test("the remote page with no link says what it is for, how to pair from Setting
   const words = (root: HTMLElement) => root.textContent!.replace(/\s+/g, " ");
   const route = "Settings > Devices > Pair a device";
 
+  onIPhone(t);
   const none = await mount(h(RemoteRoot, { remote: remote([]), incoming: incomingLinks(undefined) }));
   t.after(() => none.unmount());
   await until(() => words(none.root).includes(scanToPairText));
@@ -524,7 +573,6 @@ test("the remote page with no link says what it is for, how to pair from Setting
   assert.ok(!words(none.root).includes(addDesktopText), "with nothing paired there is no other desktop to add");
   const hint = [...none.root.querySelectorAll("p")].filter((p) => p.textContent === homeScreenText);
   assert.equal(hint.length, 1, "the Home Screen is mentioned once");
-  assert.ok(hint[0].classList.contains("phone-only"), "and only on a phone");
   assert.ok(button(none.root, "Pair this device"));
   // Scanning is the one path shown; a pasted link and email wait under Other ways to pair.
   const other = none.root.querySelector<HTMLDetailsElement>("details.remote-other")!;
@@ -573,11 +621,35 @@ test("a phone waiting to be verified keeps its safety code up, for the Verify di
   assert.match(verifyThereText("build-01"), /choose Verify/, "it names the button the machine shows");
 });
 
+/** Makes the page's browser Safari on an iPhone, in a tab, until the test ends. */
+function onIPhone(t: { after(f: () => unknown): void }) {
+  const was = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform");
+  Object.defineProperty(navigator, "platform", { value: "iPhone", configurable: true });
+  t.after(() => {
+    delete (navigator as { platform?: string }).platform;
+    if (was) Object.defineProperty(Navigator.prototype, "platform", was);
+  });
+}
+
+test("the Home Screen is spoken of in Safari on iPhone and iPad only, and not from the Home Screen", async (t) => {
+  const shown = (place: PushPlace) => HomeScreenHint({ place }) !== null;
+  assert.ok(shown({ platform: "iPhone", touchPoints: 5, standalone: false }));
+  assert.ok(shown({ platform: "MacIntel", touchPoints: 5, standalone: false }), "an iPad says it is a Mac");
+  assert.ok(!shown({ platform: "iPhone", touchPoints: 5, standalone: true }), "opened from the Home Screen");
+  assert.ok(!shown({ platform: "Linux armv8l", touchPoints: 5, standalone: false }), "Android");
+  assert.ok(!shown({ platform: "MacIntel", touchPoints: 0, standalone: false }), "a Mac");
+  assert.match(homeScreenText, /tap Share, then Add to Home Screen, open Flockdeck from there, and use Other ways to pair/);
+  const page = await mount(h(HomeScreenHint, { place: { platform: "Linux armv8l", touchPoints: 5, standalone: false } }));
+  t.after(() => page.unmount());
+  assert.equal(page.root.textContent, "");
+});
+
 test("a scanned link speaks of the Home Screen before the keys are made, not after", async (t) => {
   window.happyDOM.setURL("http://localhost/");
+  onIPhone(t);
   const remote = {
     secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
-    vault: { machines: async () => [], pending: async () => [] },
+    vault: { machines: async () => [], machine: async () => undefined, pending: async () => [] },
     tunnels: () => Promise.reject(new Error("offline")),
   } as unknown as Remote;
   const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${"A".repeat(64)}`;

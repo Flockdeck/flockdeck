@@ -62,7 +62,8 @@ type appShell struct {
 	prefs    keptFile[attention.Prefs]
 	// quitting is set once the app is on its way out.
 	quitting atomic.Bool
-	// unsaved asks before the tray or the menu ends the page's unsaved edits.
+	// unsaved asks before the tray, the menu or closing the window ends the
+	// page's unsaved edits.
 	unsaved unsavedGuard
 }
 
@@ -95,7 +96,7 @@ func main() {
 	if err == nil {
 		url, err = openHost(dir, 20*time.Second)
 	}
-	if hidden && err != nil {
+	if givesUp(err, hidden, dir != "") {
 		log.Fatal(err)
 	}
 	win := &appWindow{kept: newKeptFile[geometry](dir, "app-window.json", geometry{})}
@@ -112,6 +113,7 @@ func main() {
 	badge.service = &optionalService{name: "badge", inner: badge.d}
 	s := &appShell{win: win, link: &hostLink{dir: dir, changed: make(chan struct{}, 1)}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
 	s.unsaved.ask = s.confirm
+	win.losing, win.leave = s.closeLoses, s.mayClose
 	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
@@ -191,6 +193,15 @@ func main() {
 	}
 }
 
+// givesUp reports whether the app ends at once for err, the host not
+// opening as it starts. A window says why and stays. Started with no window,
+// at sign-in, when the machine is often slow to start the host, the app
+// stays in the tray where it keeps the host (keeping, with a state
+// directory): it starts the host again, says so if that fails, and the
+// window shows Flockdeck once it runs. With nothing to keep, nothing is
+// left to show.
+func givesUp(err error, hidden, keeping bool) bool { return err != nil && hidden && !keeping }
+
 // logTo sends the app's log to w, redacted: a desktop session may keep an
 // app's stderr in a file (~/.xsession-errors), and the host's address and
 // token go through the app.
@@ -264,12 +275,13 @@ func (s *appShell) onMessage(w application.Window, message string, from *applica
 	}
 }
 
-// Open, OpenSession, Pair, SetStartAtSignIn, RestartToUpdate and Quit are
-// attention.Actions.
+// Open, OpenSession, Pair, OpenUpdates, SetStartAtSignIn, RestartToUpdate,
+// RestartHost and Quit are attention.Actions.
 
 func (s *appShell) Open()                 { s.win.Open() }
 func (s *appShell) OpenSession(id string) { s.win.Do(command{Kind: "session", ID: id}) }
 func (s *appShell) Pair()                 { s.win.Do(command{Kind: "pair"}) }
+func (s *appShell) OpenUpdates()          { s.win.Do(command{Kind: "updates"}) }
 func (s *appShell) SetStartAtSignIn(on bool) {
 	s.link.setAutostart(on)
 }
@@ -289,6 +301,13 @@ func (s *appShell) RestartHost() {
 		guard.Go("restarting Flockdeck", s.keeper.restart)
 	}
 }
+
+// closeLoses reports whether closing the window now would lose the page's
+// unsaved edits: quitting asked already, where there were any.
+func (s *appShell) closeLoses() bool { return !s.quitting.Load() && s.unsaved.pending() }
+
+// mayClose asks whether to close the window and lose the page's unsaved edits.
+func (s *appShell) mayClose() bool { return s.unsaved.mayLeave("Close the window?", "Close") }
 
 // Quit asks the page's Quit question, which says what quitting stops, the
 // page's unsaved edits among it, when the host is there to quit; without one,

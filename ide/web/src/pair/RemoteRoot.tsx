@@ -21,7 +21,7 @@ import { retryOnReturn } from "../net/wake.ts";
 import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/name.ts";
-import { StorageUnavailable, type Machine } from "../net/remote/vault.ts";
+import { hostId, StorageUnavailable, type Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
@@ -117,6 +117,8 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
     case "name":
       return (
         <NameDevice
+          paired={() => remote.vault.machine(hostId(screen.link.fingerprint))}
+          onOpen={(machine) => open(machine)}
           onCancel={home}
           onPair={(name) => setScreen({ at: "pairing", pairing: startPairing(remote, screen.link, name, { passkey: enrolPasskey }) })}
         />
@@ -174,7 +176,9 @@ function Machines(p: {
   useEffect(
     () =>
       void load().then((machines) => {
-        const tapped = p.tap && (machines.find((m) => m.id === p.tap!.machine) ?? (machines.length === 1 ? machines[0] : undefined));
+        // A tap that names its desktop opens that one or none: the only
+        // other one did not send it.
+        const tapped = p.tap && (p.tap.machine ? machines.find((m) => m.id === p.tap!.machine) : machines.length === 1 ? machines[0] : undefined);
         if (tapped) p.onOpen(tapped);
       }),
     [],
@@ -190,7 +194,8 @@ function Machines(p: {
       <p>{landingText}</p>
       {p.badLink && <Banner tone="error" title={incompleteLinkText} />}
       {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
-      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
+      {held && p.tap && lostPairing(p.tap, held.machines) && <Banner tone="info" title={lostPairingText} />}
+      {p.tap && !p.tap.machine && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
@@ -369,6 +374,18 @@ const desktopFullText = "This desktop has the most devices it can pair. Remove o
 /** The line under the landing page's title: what the page is for. */
 export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
 
+/**
+ * Whether a notification tap came for a desktop this browser no longer holds:
+ * the one it names, or with none named, any. A paired device's storage can be
+ * cleared by the browser, which left the page asking to pair with no word of
+ * why.
+ */
+export const lostPairing = (tap: Tap, machines: readonly Machine[]): boolean =>
+  tap.machine ? !machines.some((m) => m.id === tap.machine) : machines.length === 0;
+
+/** What the page says when a tap came for a desktop it no longer holds. */
+export const lostPairingText = "A notification opened this page, but this browser no longer holds the pairing with that desktop. Its storage may have been cleared. Pair this device again from the desktop.";
+
 /** What the page says with no desktop paired: where the code to scan is. */
 export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Devices > Pair a device, with this device's camera.";
 
@@ -378,8 +395,14 @@ export const otherWaysText = "Paste the link that Pair a device or flockdeck rem
 /** What the page says once a desktop is paired: how to add another. */
 export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Devices > Pair a device.";
 
-function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
+/**
+ * paired: the desktop the link is for, if this device is already paired with
+ * it, when the link names one; onOpen opens it.
+ */
+function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void; paired?: () => Promise<Machine | undefined>; onOpen?: (m: Machine) => void }) {
   const [name, setName] = useState("");
+  const [paired, setPaired] = useState<Machine>();
+  useEffect(() => void p.paired?.().then(setPaired, () => {}), []);
   const clean = cleanName(name, "");
   const go = () => {
     if (clean) p.onPair(clean);
@@ -387,6 +410,15 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   return (
     <main class="remote-page">
       <h1>Pair this device</h1>
+      {paired && (
+        <Banner tone="info" title={pairedAlreadyText(paired.name)}>
+          <div class="remote-actions">
+            <Button variant="primary" onClick={() => p.onOpen?.(paired)}>
+              Open {paired.name}
+            </Button>
+          </div>
+        </Banner>
+      )}
       <form onSubmit={(e) => (e.preventDefault(), go())}>
         <Input label="Name this device" value={name} onInput={setName} />
       </form>
@@ -498,6 +530,10 @@ export const verifyThereText = (machine: string) =>
  * cannot be added later, and without it this device cannot grant access.
  */
 export const passkeyText = "Your browser may ask to save a passkey for Flockdeck. Save it: this device uses it to confirm it is you before it grants access to another device.";
+
+/** What a link for a desktop this device is already paired with says, above Pair. */
+export const pairedAlreadyText = (machine: string) =>
+  `This device is already paired with ${machine}. Open it instead. Pair again only if ${machine} no longer lets this device in: pairing again replaces this device's keys for ${machine}.`;
 
 /** A pairing link cut short, opened or pasted. */
 export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";

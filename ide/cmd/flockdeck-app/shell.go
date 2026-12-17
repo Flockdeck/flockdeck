@@ -5,6 +5,7 @@ import (
 	"log"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -12,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/jmwri/flockdeck/ide/cmd/flockdeck-app/attention"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // waitingIcon is the mark with its waiting slot, as the page's notifications
@@ -70,18 +72,33 @@ func trayMenu(items []attention.Item) *application.Menu {
 	menu := application.NewMenu()
 	for _, it := range items {
 		choose := it.Choose
+		label := menuText(runtime.GOOS, it.Label)
 		switch it.Kind {
 		case attention.Separator:
 			menu.AddSeparator()
 		case attention.Heading:
-			menu.Add(it.Label).SetEnabled(false)
+			menu.Add(label).SetEnabled(false)
 		case attention.Check:
-			menu.AddCheckbox(it.Label, it.Checked).OnClick(func(*application.Context) { go choose() })
+			menu.AddCheckbox(label, it.Checked).OnClick(func(*application.Context) { guard.Go("doing what a tray item says", choose) })
 		default:
-			menu.Add(it.Label).OnClick(func(*application.Context) { go choose() })
+			menu.Add(label).OnClick(func(*application.Context) { guard.Go("doing what a tray item says", choose) })
 		}
 	}
 	return menu
+}
+
+// menuText is label as the system's menu shows it as written. A Windows menu
+// takes "&" to underline the letter after it, and a Linux tray's takes "_",
+// so a session named "R&D" or "fix_login" would lose the mark; doubled, it
+// shows once.
+func menuText(goos, label string) string {
+	switch goos {
+	case "windows":
+		return strings.ReplaceAll(label, "&", "&&")
+	case "linux":
+		return strings.ReplaceAll(label, "_", "__")
+	}
+	return label
 }
 
 // dockBadge is the Badge: the count on the macOS dock icon, or the overlay on
@@ -159,7 +176,7 @@ func (s systemNotifier) Notify(n attention.Notice) {
 	}
 	err := s.ns.SendNotification(notifications.NotificationOptions{
 		ID: noticeID, Title: n.Title, Body: n.Body,
-		Data: map[string]any{"session": n.SessionID},
+		Data: map[string]any{"session": n.SessionID, "updates": n.Updates},
 	})
 	if err != nil {
 		log.Printf("notification: %v", err)
@@ -183,5 +200,6 @@ func clicked(r notifications.NotificationResult) (attention.Notice, bool) {
 		return attention.Notice{}, false
 	}
 	id, _ := r.Response.UserInfo["session"].(string)
-	return attention.Notice{SessionID: id}, true
+	updates, _ := r.Response.UserInfo["updates"].(bool)
+	return attention.Notice{SessionID: id, Updates: updates}, true
 }

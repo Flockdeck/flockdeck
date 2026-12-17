@@ -60,7 +60,7 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string, 
     const state = !s ? "exited" : h.state === "unknown" ? "unknown" : s.state;
     all.set(h.sessionId, {
       parent: h.parentId,
-      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
+      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: h.checkout ?? "" }) },
     });
   }
   // A manager closed while its helpers run is kept as a node: they stay under it, and
@@ -120,6 +120,12 @@ const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateL
 export const worktreeName = (checkout: string, worktree: string): string =>
   (worktree.startsWith(checkout) ? worktree.slice(checkout.length).replace(/^[\\/]/, "") : worktree).replaceAll("\\", "/");
 
+/**
+ * n with its worktree: the one the host names (from minor 25), else found,
+ * the worktree its result's branch is in, for an older host.
+ */
+export const withCheckout = <N extends Node>(n: N, found: string | undefined): N => (n.checkout === "" && found ? { ...n, checkout: found } : n);
+
 /** A helper whose session ended with no answer stored: stopped, or it failed. */
 export const stopped = (n: Node) => n.depth > 0 && n.state === "exited" && !n.finished;
 
@@ -141,14 +147,14 @@ export function placesText(n: Pick<Node, "running" | "holding">, onComputer: num
   return onComputer >= cap ? `${onComputer} of ${cap} helpers on this machine, the most at once: another starts when one is ended` : "";
 }
 
-/** What a node's line says: its role, state, what it waits on, files, places and cost, as far as known. */
-export function nodeLine(n: Node, role: string | undefined, cost = ""): string {
+/** What a node's line says: its role, state, what it waits on, files, where its branch stands for merging, places and cost, as far as known. */
+export function nodeLine(n: Node, role: string | undefined, cost = "", merge = ""): string {
   const state = n.finished && n.state === "exited" ? "finished" : stopped(n) ? stoppedText : (n.doing ?? n.state);
   const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   // Who it is blocked on, while it is not working itself.
   // An ended session waits on nobody: its helpers work on, and what they answer is given it once resumed.
   const blocked = !n.waitingOn.length || n.state === "working" ? "" : n.state === "exited" ? `${nameList(n.waitingOn)} still at work, ${n.waitingOn.length === 1 ? "its answer" : "their answers"} kept for when it is resumed` : `waiting on ${nameList(n.waitingOn)}`;
-  return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : "", cost, n.places].filter(Boolean).join(", ");
+  return [role, waiting || state, blocked, n.files ? `${plural(n.files, "file")} edited` : "", merge, cost, n.places].filter(Boolean).join(", ");
 }
 
 /** A finished helper's branch to review: its worktree, or one worktree of its set. */

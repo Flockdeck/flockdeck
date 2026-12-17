@@ -11,7 +11,7 @@ import { Button, Checkbox, Dialog, ErrorText, Status } from "../controls/index.t
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { QRCode } from "./QRCode.tsx";
-import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
+import { compareThenOwner, grantReady, deviceName, timeLeft, verifyText } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy, Loading } from "../app/bits.tsx";
 import { ReadFailed } from "../app/ReadFailed.tsx";
@@ -163,7 +163,7 @@ export function Grant({ ask, onClose, onVerified }: { ask: GrantAsk; onClose: ()
         </p>
       )}
       {ask.kind === "owner" && <p>It will be able to type in terminals, run commands, change files and grant access to others.</p>}
-      {ask.kind === "verify" && <p>It will be able to watch.</p>}
+      {ask.kind === "verify" && <p>{verifyText}</p>}
       {compared && <p>{comparedText}</p>}
       {device && !compared && (
         <>

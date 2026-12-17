@@ -4,6 +4,7 @@
 // Pull and Push act on each repository that has something to do.
 import { Writers } from "../changes/Writers.tsx";
 import { SubjectHint } from "../changes/SubjectHint.tsx";
+import { GitFailure } from "../changes/GitFailure.tsx";
 import { useEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import type { Change, Repo } from "../../../proto/ts/proto.ts";
@@ -125,11 +126,7 @@ export function AllChanges(p: { header: ComponentChildren }) {
             Recent messages
           </button>
         </div>
-        {x.error && (
-          <pre class="output is-bad" role="alert">
-            {x.error}
-          </pre>
-        )}
+        {x.error && <GitFailure text={x.error} />}
         <div class="actions">
           <OwnerButton variant="primary" busyLabel={x.busy === "commit" ? "Committing..." : undefined} disabledReason={commitAllBlocked(x.checked, x.message)} onClick={() => void commit()}>
             {commitAllLabel(x.checked)}

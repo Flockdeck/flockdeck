@@ -303,6 +303,21 @@ func TestAPortHeldByAnotherProgramIsRefused(t *testing.T) {
 	}
 }
 
+// A server of the kind already on the port, such as one a Flockdeck that was
+// killed left running, is named as that, not as some other program.
+func TestAPortHeldByALeftoverServerSaysSo(t *testing.T) {
+	r := newRig(t, nil)
+	left := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	defer left.Close()
+	r.spec.port = left.Listener.Addr().(*net.TCPAddr).Port
+	if _, err := r.prepare(); err == nil || !strings.Contains(err.Error(), "Fake is already answering on port") {
+		t.Fatalf("Prepare = %v, want the leftover server named", err)
+	}
+	if n := r.startCount(); n != 0 {
+		t.Errorf("the server was started %d times over the leftover one", n)
+	}
+}
+
 // Two providers cannot share a port.
 func TestTwoProvidersCannotShareAPort(t *testing.T) {
 	r := newRig(t, nil)

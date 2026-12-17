@@ -30,7 +30,7 @@ func Register(srv *api.Server, m *Manager) {
 		if err := files.MayOpen(c, q); err != nil {
 			return proto.LSPStatusResult{}, err
 		}
-		return m.Status(q)
+		return m.Status(q, c.Role())
 	}))
 	// In order with each other, so an older text never replaces a newer one.
 	srv.HandleOrdered("lsp.sync", api.Func(func(_ context.Context, c *api.Conn, q proto.LSPSyncParams) (proto.LSPSyncResult, error) {
@@ -107,8 +107,9 @@ func Register(srv *api.Server, m *Manager) {
 	}))
 }
 
-// Status is the checkout's servers and the problems they last reported.
-func (m *Manager) Status(q proto.CheckoutParams) (proto.LSPStatusResult, error) {
+// Status is the checkout's servers, as role reads them, and the problems they
+// last reported.
+func (m *Manager) Status(q proto.CheckoutParams, role proto.Role) (proto.LSPStatusResult, error) {
 	res := proto.LSPStatusResult{Servers: []proto.LSPServer{}, Files: []proto.LSPFileDiagnostics{}}
 	dir, err := m.opts.Resolve(q)
 	if err != nil {
@@ -121,7 +122,7 @@ func (m *Manager) Status(q proto.CheckoutParams) (proto.LSPStatusResult, error) 
 		if k.project != q.ProjectID || k.checkout != dir {
 			continue
 		}
-		res.Servers = append(res.Servers, s.status())
+		res.Servers = append(res.Servers, s.status().as(role))
 		for p, d := range s.diags {
 			f := s.fileDiagnostics(p, d)
 			b, err := json.Marshal(f)

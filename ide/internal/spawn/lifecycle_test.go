@@ -128,3 +128,50 @@ func TestAHelperStoppedPartWayIsReported(t *testing.T) {
 		t.Fatalf("a helper cut short by a restart: %q %v", got, err)
 	}
 }
+
+// A helper that finished and was ended while its answer was being stored was
+// reported as exited with no answer to a wait for it, and a wait for every
+// helper said none was running: the lead took it to have failed, and the
+// answer came after. Either wait now has its answer.
+func TestAHelperEndedAsItsAnswerIsStoredIsWaitedForWithIt(t *testing.T) {
+	for _, named := range []bool{true, false} {
+		team, sessions := newTeam(t, t.TempDir(), true)
+		id := start(t, team, "x")
+		hold := make(chan struct{})
+		team.checkout.(*fakeCheckout).hold = hold
+		team.Event(proto.Session{ID: id, Name: "helper", State: proto.StateFinished}, "the answer")
+		sessions.end(id)
+		var ids []string // none: every helper with something to wait for
+		if named {
+			ids = []string{id}
+		}
+		got := make(chan string, 1)
+		go func() {
+			s, _ := team.Wait(context.Background(), lead.ID, ids, 10*time.Second)
+			got <- s
+		}()
+		select {
+		case s := <-got:
+			close(hold)
+			team.bg.Wait()
+			t.Fatalf("waiting for %v returned before the answer was stored: %q", ids, s)
+		case <-time.After(300 * time.Millisecond):
+		}
+		close(hold)
+		if s := <-got; !strings.Contains(s, "final answer:\nthe answer") {
+			t.Fatalf("waiting for %v, the manager was told %q", ids, s)
+		}
+		team.bg.Wait()
+	}
+}
+
+// In a project that starts helpers unasked, a lead that ended before its
+// spawn got through had its helper started all the same, with no one to
+// answer to. It is refused as one asked about is.
+func TestAnUnaskedSpawnOfALeadThatEndedIsRefused(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	f.end(lead.ID)
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"}); !errors.Is(err, errParentGone) || len(f.started) != 0 {
+		t.Fatalf("started %v: %v", f.started, err)
+	}
+}

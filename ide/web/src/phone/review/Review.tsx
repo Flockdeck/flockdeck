@@ -5,6 +5,7 @@ import { errorText } from "../../app/errors.ts";
 import { undoLastCommit } from "../../gitlog/branchops.ts";
 import { Writers } from "../../changes/Writers.tsx";
 import { SubjectHint } from "../../changes/SubjectHint.tsx";
+import { GitFailure } from "../../changes/GitFailure.tsx";
 import { Fragment } from "preact";
 import { foldFrom } from "../../review/later.ts";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -434,11 +435,7 @@ function Changes(p: { fresh: boolean; onOpen: (path: string) => void; show?: str
           </OwnerButton>
         </Card>
       )}
-      {gitError && (
-        <pre class="output is-bad" role="alert">
-          {gitError}
-        </pre>
-      )}
+      {gitError && <GitFailure text={gitError} />}
       {!app.watchOnly && (
         <>
           {committing && (

@@ -205,3 +205,32 @@ func TestAPanicAsALimitEndsIsRecovered(t *testing.T) {
 		t.Error("the limit did not end")
 	}
 }
+
+// Those waiting on a limit are told once it ends, by its reset time after a
+// sleep too, and not while it lasts or as it begins.
+func TestTheEndOfALimitIsToldOnce(t *testing.T) {
+	tr, c := newTracker()
+	ended := make(chan struct{}, 4)
+	tr.Ended(func() { ended <- struct{}{} })
+	tr.Hit(proto.LimitUsage)
+	tr.Windows([]proto.UsageWindow{{Name: "five_hour", Percent: 100, ResetsAt: c.now.Add(3 * time.Hour).Unix()}})
+	c.passTo(c.now.Add(recheck))
+	select {
+	case <-ended:
+		t.Fatal("told of an end while the limit lasts")
+	case <-time.After(50 * time.Millisecond):
+	}
+	c.now = c.now.Add(8 * time.Hour)
+	c.passTo(c.now.Add(recheck))
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not told the limit ended")
+	}
+	tr.Clear()
+	select {
+	case <-ended:
+		t.Fatal("told again with nothing limited")
+	case <-time.After(50 * time.Millisecond):
+	}
+}

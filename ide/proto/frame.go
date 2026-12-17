@@ -50,9 +50,11 @@ import (
 //   - 23: limits.clear, a limit with no reset time ended by the person.
 //   - 24: sessions.moveTo's AfterTurn and Session's MovingTo, a move that
 //     waits for the turn to end.
+//   - 25: Helper's Checkout and Branch, the work of a helper whose session
+//     ended, kept for Team to review or discard.
 const (
 	Major = 1
-	Minor = 24
+	Minor = 25
 )
 
 // How a local client connects.

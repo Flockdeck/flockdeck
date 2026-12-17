@@ -513,6 +513,33 @@ func TestAScratchEventReachesOwnersOnly(t *testing.T) {
 	}
 }
 
+// roleNotice is a notice whose detail only an Owner reads.
+type roleNotice struct{ detail string }
+
+func (n roleNotice) ForRole(r proto.Role) any {
+	if r == proto.RoleOwner {
+		return proto.HostNotice{Kind: proto.NoticeOffline, Message: n.detail}
+	}
+	return proto.HostNotice{Kind: proto.NoticeOffline}
+}
+
+// Data that says how each role reads it reaches each connection that way:
+// the Owner reads the detail, a device that only watches does not.
+func TestAnEventIsSentAsEachRoleReadsIt(t *testing.T) {
+	s := New(Options{})
+	watch, _ := connect(t, s, proto.RoleWatch)
+	owner, _ := connect(t, s, proto.RoleOwner)
+	watch.hello()
+	owner.hello()
+	s.Broadcast("host.notice", roleNotice{detail: "C:/Users/someone/secret-project"})
+	if f := watch.next(); bytes.Contains(f.Payload, []byte("secret-project")) || !bytes.Contains(f.Payload, []byte(`"host.notice"`)) {
+		t.Errorf("the Watch connection got %s", f.Payload)
+	}
+	if f := owner.next(); !bytes.Contains(f.Payload, []byte("secret-project")) {
+		t.Errorf("the Owner got %s", f.Payload)
+	}
+}
+
 // A handler that panics is answered with an internal error, which keeps the
 // panic's text to the log, and the connection goes on answering.
 func TestAPanickingHandlerIsAnsweredAndTheConnectionLives(t *testing.T) {

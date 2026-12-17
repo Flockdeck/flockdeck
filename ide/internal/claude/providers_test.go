@@ -636,3 +636,127 @@ func TestAMoveAfterTheTurnWaitsForItToEnd(t *testing.T) {
 		t.Fatalf("between turns: %+v", back)
 	}
 }
+
+// A second window's move to where the session already runs, arriving once
+// the first window's has been made, leaves it be: starting it again would
+// cut short the turn it began since, and a move after the turn is not
+// waited for.
+func TestASecondMoveToTheSameProviderLeavesTheSessionBe(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "SessionStart"})
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+	launches := len(f.terms.started)
+	for _, afterTurn := range []bool{false, true} {
+		again, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local", AfterTurn: afterTurn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again.LaunchID != moved.LaunchID || len(f.terms.started) != launches {
+			t.Errorf("after turn %v: started again, %d launches", afterTurn, len(f.terms.started))
+		}
+		if again.MovingTo != "" || again.State != proto.StateWorking || strings.Contains(again.Notice, "during its turn") {
+			t.Errorf("after turn %v: %+v", afterTurn, again)
+		}
+	}
+	// It is free for the next action, not left claimed.
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID}); err != nil {
+		t.Errorf("a move back afterwards: %v", err)
+	}
+}
+
+// A turn that ended on an error that is not a limit says so, with what to do
+// and Claude Code's own words, where it would otherwise read as finished.
+// Telling the session something next clears it, and a limit has none: the
+// session's limit says it.
+func TestATurnThatFailedSaysWhyAndWhatToDo(t *testing.T) {
+	long := strings.Repeat("x", detailLimit+10)
+	cases := []struct {
+		payload  string
+		provider string
+		want     []string
+	}{
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed","error_details":"401 {\"type\":\"error\"}\n invalid x-api-key"}`, "", []string{"refused Claude Code's sign-in", "Settings > Claude and API keys", `Claude Code said: 401 {"type":"error"} invalid x-api-key`}},
+		{`{"hook_event_name":"StopFailure","error":"authentication_failed"}`, "local", []string{"refused its key", "Settings > Providers"}},
+		{`{"hook_event_name":"StopFailure","error":"invalid_request","error_details":"model: claude-nope"}`, "", []string{"model name it does not know", "/model", "Claude Code said: model: claude-nope"}},
+		{`{"hook_event_name":"StopFailure","error":"server_error"}`, "", []string{"at the API's end", "in a moment"}},
+		{`{"hook_event_name":"StopFailure","error":"rate_limit"}`, "local", []string{"too many requests"}},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "local", []string{"the account's billing"}},
+		{`{"hook_event_name":"StopFailure","error":"max_output_tokens"}`, "", []string{"the most Claude Code can write at once"}},
+		{`{"hook_event_name":"StopFailure","error":"something_new"}`, "", []string{"stopped on an error", "terminal shows what Claude Code said"}},
+		{`{"hook_event_name":"StopFailure","error":"unknown","error_details":"` + long + `"}`, "", []string{"Claude Code said: " + long[:detailLimit] + "…"}},
+		{`{"hook_event_name":"StopFailure","error":"billing_error"}`, "", nil},
+		{`{"hook_event_name":"Stop"}`, "", nil},
+	}
+	for _, c := range cases {
+		f := newFixture(t)
+		noKeyInTheEnvironment(t)
+		f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+		s := f.start(t, proto.SessionStartParams{Provider: c.provider})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(c.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		got := f.get(t, s.ID).Notice
+		if c.want == nil && got != "" {
+			t.Errorf("%s on %q: notice %q, want none", c.payload, c.provider, got)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s on %q: notice %q does not say %q", c.payload, c.provider, got, w)
+			}
+		}
+		if strings.Contains(got, long) {
+			t.Errorf("notice %q repeats more than %d characters of Claude Code's words", got, detailLimit)
+		}
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+		if n := f.get(t, s.ID).Notice; n != "" {
+			t.Errorf("%s: the next prompt left the notice %q", c.payload, n)
+		}
+	}
+}
+
+// A session that ran out stops saying so once its reset time has come, as a
+// restart would have it, and not before; one out of credit, with no reset
+// time, stays out.
+func TestASessionThatRanOutIsFreeOnceItsResetHasCome(t *testing.T) {
+	f := newFixture(t)
+	noKeyInTheEnvironment(t)
+	at := time.Unix(1765738800, 0)
+	limits := &fakeLimits{resets: at.Add(time.Hour).Unix()}
+	f.o.Providers, f.o.Limits = &fakeProviders{}, limits
+	f.clock = func() time.Time { return at }
+	ranOut := func(payload string) proto.Session {
+		s := f.start(t, proto.SessionStartParams{})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		return s
+	}
+	usage := ranOut(`{"hook_event_name":"StopFailure","error":"rate_limit"}`)
+	limits.resets = 0 // credit that ran out has no reset time
+	credit := ranOut(`{"hook_event_name":"StopFailure","error":"billing_error"}`)
+	f.UsageReset()
+	if got := f.get(t, usage.ID); got.State != proto.StateLimited || got.Limit == nil {
+		t.Fatalf("free before its reset: %+v", got)
+	}
+	f.clock = func() time.Time { return at.Add(9 * time.Hour) } // slept through it
+	f.UsageReset()
+	if got := f.get(t, usage.ID); got.State != proto.StateIdle || got.Limit != nil {
+		t.Errorf("past its reset: state %s, limit %+v", got.State, got.Limit)
+	}
+	if got := f.get(t, credit.ID); got.State != proto.StateLimited || got.Limit == nil {
+		t.Errorf("out of credit: state %s, limit %+v", got.State, got.Limit)
+	}
+}

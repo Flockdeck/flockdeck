@@ -844,3 +844,27 @@ func (l *lateConn) Close() error {
 	l.once.Do(func() { close(l.done) })
 	return l.ReadWriteCloser.Close()
 }
+
+// Two steps at once, from two windows or a key held, both found the program
+// stopped. One moved it on; the adapter refused the other as the program ran,
+// and that one put back the stop the program had passed, so the windows
+// showed it stopped while it ran. A step now finds the state and moves the
+// program on in one: the second finds it running and has nothing to put back.
+func TestOfTwoStepsAtOnceOnlyTheOneThatMovedTheProgramPutsItBack(t *testing.T) {
+	g := New(Deps{Broadcast: func(string, any) {}})
+	stop := proto.DebugState{Session: "s", ProjectID: "p", State: proto.DebugStopped, Reason: "breakpoint", Path: "main.go", Line: 3}
+	s := &session{g: g, state: stop}
+	first, movedFirst := s.resumed()
+	second, movedSecond := s.resumed()
+	if first.State != proto.DebugStopped || movedFirst == 0 || second.State != proto.DebugRunning || movedSecond != 0 {
+		t.Fatalf("the steps found %s (moved %d) and %s (moved %d)", first.State, movedFirst, second.State, movedSecond)
+	}
+	s.restore(second, movedSecond) // refused: the program ran
+	if got := s.current(); got.State != proto.DebugRunning {
+		t.Fatalf("after the second step was refused: %+v", got)
+	}
+	s.restore(first, movedFirst) // refused too: nothing moved it
+	if got := s.current(); got != stop {
+		t.Fatalf("after the first step was refused: %+v, want %+v", got, stop)
+	}
+}

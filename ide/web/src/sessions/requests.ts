@@ -12,19 +12,31 @@ export type AnswerExtra = Pick<RequestAnswerParams, "reason" | "choice" | "typed
 export const settledKept = 20;
 
 /**
+ * How many answered requests are kept in all, newest first: as many as the
+ * host keeps (maxClosed in internal/claude), so a window open all day holds
+ * no more than one that has just read them.
+ */
+export const settledKeptAll = 100;
+
+/**
  * The requests worth keeping: every open one, and the newest answered ones of
- * each session. Without this the list grows for as long as the window is open.
+ * each session, up to settledKeptAll in all. Without this the list grows for
+ * as long as the window is open, as sessions end and new ones start.
  */
 export function keepRequests(list: PendingRequest[]): PendingRequest[] {
   const count = new Map<string, number>();
   const keep = new Set<PendingRequest>();
+  let settled = 0;
   for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
     if (r.outcome === "open") {
       keep.add(r);
       continue;
     }
     const n = count.get(r.sessionId) ?? 0;
-    if (n < settledKept) keep.add(r);
+    if (n < settledKept && settled < settledKeptAll) {
+      keep.add(r);
+      settled++;
+    }
     count.set(r.sessionId, n + 1);
   }
   return list.filter((r) => keep.has(r));

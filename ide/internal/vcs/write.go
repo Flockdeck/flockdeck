@@ -284,6 +284,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		if len(changes) > 0 && nothingStaged(ctx, dir, changes) {
 			return res, coded(proto.CodeGit, "Git found nothing to commit in the files you ticked.")
 		}
+		if hookStopped(ctx, dir, err) {
+			return res, &proto.Error{Code: proto.CodeGit, Message: hookStoppedMessage, Detail: strings.Join(detailOf(gitx.ErrorOutput(err)), "\n")}
+		}
 		return res, gitFailed(err)
 	}
 	head, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
@@ -591,4 +594,26 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		}
 	}
 	return nil
+}
+
+// hookStoppedMessage is a commit's failure when a hook of the repository's
+// stopped it. git adds nothing of its own, so what the hook printed was all
+// there was to read, with no word of where it came from.
+const hookStoppedMessage = "A hook in this repository stopped the commit. Fix what it reports below, then commit again."
+
+// hookStopped reports whether a commit in dir that failed with err was
+// stopped by one of the repository's hooks: git said nothing fatal of its
+// own, it did not run out of time, and there is a hook that runs before a
+// commit.
+func hookStopped(ctx context.Context, dir string, err error) bool {
+	// A commit given up on at its deadline was stopped by the wait.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	for _, line := range strings.Split(gitx.ErrorOutput(err), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "fatal:") {
+			return false
+		}
+	}
+	return gitx.CommitHooks(ctx, dir)
 }

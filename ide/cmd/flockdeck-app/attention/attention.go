@@ -5,11 +5,13 @@
 package attention
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -50,6 +52,8 @@ type Actions interface {
 	// RestartHost asks the person, saying what is running, then ends the
 	// host that stopped answering and starts it again.
 	RestartHost()
+	// OpenUpdates opens the window's Updates, where a release is installed.
+	OpenUpdates()
 	Quit()
 }
 
@@ -77,8 +81,11 @@ var DefaultPrefs = Prefs{Notify: true, Helpers: true}
 // browser's does, it names no project, command or session.
 type Notice struct {
 	SessionID string
-	Title     string
-	Body      string
+	// Updates says it is about a release ready to install: clicked, it
+	// opens Updates.
+	Updates bool
+	Title   string
+	Body    string
 }
 
 // The notices' fixed text, as the page's own notifications have it.
@@ -161,12 +168,23 @@ type Desk struct {
 	startAtSignIn *bool
 	// restart says the app is to restart into an update's version.
 	restart bool
-	// down says the host went away and has not come back: what needs it is
-	// not offered, and the menu says so.
-	down bool
+	// reached says the app has had the host since it started, and down
+	// that the host went away and has not come back. Until it is reached,
+	// and while it is down, what needs it is not offered, and the menu
+	// says why.
+	reached bool
+	down    bool
 	// hung says the host holds on but has stopped answering: the menu
 	// offers to restart it.
 	hung bool
+	// update is the release the host has found ready to install, by name,
+	// "" for none; updateKnown says the host has told it since it
+	// connected: what it says first notifies of nothing. updateSeen is the
+	// last release told of or known, so that one is told of once, though
+	// a check hides it while it runs.
+	update      string
+	updateKnown bool
+	updateSeen  string
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
@@ -342,6 +360,7 @@ func (d *Desk) Disconnected() {
 	d.states, d.stuck = nil, nil
 	d.notices = nil
 	d.waiting = nil
+	d.update, d.updateKnown = "", false
 	d.down = true
 	d.mu.Unlock()
 	d.redraw()
@@ -350,8 +369,8 @@ func (d *Desk) Disconnected() {
 // Connected is told the app has the host again.
 func (d *Desk) Connected() {
 	d.mu.Lock()
-	was := d.down
-	d.down = false
+	was := d.down || !d.reached
+	d.down, d.reached = false, true
 	d.mu.Unlock()
 	if was {
 		d.redraw()
@@ -370,9 +389,11 @@ func (d *Desk) SetHung(on bool) {
 	}
 }
 
-// notRunning is the menu's line, and the tooltip, while the host is away;
-// notAnswering while it runs but has stopped answering.
+// connecting is the menu's line, and the tooltip, until the app has reached
+// the host; notRunning while the host is away; notAnswering while it runs
+// but has stopped answering.
 const (
+	connecting   = "Connecting to Flockdeck"
 	notRunning   = "Flockdeck is not running: starting it again"
 	notAnswering = "Flockdeck is not answering"
 	// RestartLabel is the menu item that restarts a host that is not
@@ -410,9 +431,45 @@ func (d *Desk) SetRestartPending(on bool) {
 	}
 }
 
+// SetUpdate is told the host's update status: when it has found a release to
+// install, the menu offers it, and finding one while the app runs shows a
+// notification, as the window does, unless the window has the focus.
+func (d *Desk) SetUpdate(u proto.UpdateStatus) {
+	v := ""
+	if u.Available && u.Latest != "" && u.Phase == "idle" {
+		v = cmp.Or(whatsnew.Named(u.Latest), u.Latest)
+	}
+	d.mu.Lock()
+	same := d.update == v
+	tell := v != "" && v != d.updateSeen && d.updateKnown
+	d.update, d.updateKnown = v, true
+	if v != "" {
+		d.updateSeen = v
+	}
+	d.mu.Unlock()
+	if same {
+		return
+	}
+	d.redraw()
+	if tell && !d.window.Focused() {
+		d.mu.Lock()
+		// It replaces any notice about sessions, which is then not to be taken back.
+		d.standsFor = nil
+		d.mu.Unlock()
+		d.notifier.Notify(Notice{Updates: true, Title: noticeTitle, Body: updateBody(v)})
+	}
+}
+
+// updateBody is what tells of release v, as the window's notice does.
+func updateBody(v string) string { return "Flockdeck " + v + " is ready to install" }
+
 // Clicked is told that a notification was clicked: it opens the session it
-// was about.
+// was about, or Updates.
 func (d *Desk) Clicked(n Notice) {
+	if n.Updates {
+		d.actions.OpenUpdates()
+		return
+	}
 	if n.SessionID == "" {
 		d.actions.Open()
 		return
@@ -427,11 +484,8 @@ func (d *Desk) redraw() {
 	d.mu.Lock()
 	n := len(d.waiting)
 	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
-	switch {
-	case d.hung:
-		m.Tooltip = notAnswering
-	case d.down:
-		m.Tooltip = notRunning
+	if why := d.awayLocked(); why != "" {
+		m.Tooltip = why
 	}
 	d.mu.Unlock()
 	d.badge.SetCount(n)
@@ -455,6 +509,10 @@ func (d *Desk) items() []Item {
 	if d.restart {
 		items = append(items, Item{Kind: Action, Label: "Restart to update", Choose: a.RestartToUpdate})
 	}
+	// A host that stopped answering installs nothing.
+	if d.update != "" && !d.hung {
+		items = append(items, Item{Kind: Action, Label: "Install Flockdeck " + d.update + "…", Choose: a.OpenUpdates})
+	}
 	if len(d.waiting) > 0 {
 		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: "Needs you"})
 		for i, s := range d.waiting {
@@ -466,14 +524,12 @@ func (d *Desk) items() []Item {
 			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
 		}
 	}
-	if d.down || d.hung {
+	if why := d.awayLocked(); why != "" {
 		// Pairing and the sign-in setting are the host's: chosen now, they
 		// would do nothing.
-		items = append(items, Item{Kind: Separator})
+		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: why})
 		if d.hung {
-			items = append(items, Item{Kind: Heading, Label: notAnswering}, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
-		} else {
-			items = append(items, Item{Kind: Heading, Label: notRunning})
+			items = append(items, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
 		}
 		return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
 	}
@@ -483,6 +539,20 @@ func (d *Desk) items() []Item {
 		items = append(items, Item{Kind: Check, Label: "Start at sign-in", Checked: on, Choose: func() { a.SetStartAtSignIn(!on) }})
 	}
 	return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
+}
+
+// awayLocked is why the host cannot be asked anything now, "" when it can.
+// d.mu is held.
+func (d *Desk) awayLocked() string {
+	switch {
+	case d.hung:
+		return notAnswering
+	case d.down:
+		return notRunning
+	case !d.reached:
+		return connecting
+	}
+	return ""
 }
 
 // sessionLabel is how the menu names a waiting session.

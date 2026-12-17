@@ -15,7 +15,7 @@ import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
-import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, projectTeams, teamRows, teamSummary, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
+import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, projectTeams, stopped, teamRows, withCheckout, teamSummary, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
 import { useRoles } from "./roles.ts";
 import { useTeam } from "./state.ts";
 import { ProviderBadge } from "../providers/ProviderBadge.tsx";
@@ -26,12 +26,60 @@ import { plural } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { startOrAsk } from "../sessions/memory.ts";
 import { ReadFailed } from "../app/ReadFailed.tsx";
+import type { WorktreeList } from "../../../proto/ts/proto.ts";
+import { branchAt, landFirstText, mergeLine } from "../trees/model.ts";
+import { useTreesWith } from "../trees/actions.ts";
+
+/** The worktrees of projectId as the window's forecast last read them, with their merge order; undefined until read. */
+export function useWorktrees(projectId: string | undefined): WorktreeList | undefined {
+  const app = useApp();
+  return useSelect(app.forecast.store, (f) => (f.projectId === projectId ? f.list : undefined));
+}
+
+/**
+ * Where a helper's branch stands for merging: whether it merges cleanly now,
+ * and which branches would then need a rebase. "" for a session in no
+ * worktree of its own, in a worktree set, whose repositories merge on their
+ * own, or before the worktrees are read.
+ */
+export const helperMerge = (n: Node, list: WorktreeList | undefined): string =>
+  list && n.depth > 0 && n.checkout !== "" && n.worktrees.length === 0 ? mergeLine(list, n.checkout) : "";
+
+/** The worktree a helper's branch is in, from the worktrees read: a helper whose session ended keeps its branch but not its folder. */
+export const checkoutOfBranch = (list: WorktreeList | undefined, branch: string): string | undefined => list?.worktrees.find((w) => !w.main && w.branch === branch)?.path;
+
+/** Which branches may merge first, breaking no other, once a helper has finished: "" before. */
+export const teamLandFirst = (nodes: readonly Node[], list: WorktreeList | undefined): string =>
+  list && finishedBranches(nodes).length > 0 ? landFirstText(list, (p) => branchAt(list, p)) : "";
+
+/**
+ * Discard work... (or Remove... once nothing is left in it) for a helper that
+ * stopped without an answer: its worktree is kept with its work, as for any
+ * worktree, under the same confirmation as Worktrees. Nothing for a worktree
+ * set, whose repositories are each removed in Worktrees, or before the
+ * worktrees are read.
+ */
+export function DiscardWork({ node, small }: { node: Node; small?: boolean }) {
+  const app = useApp();
+  const { projectId } = useAppPick("projectId");
+  const { list, act } = useTreesWith(app, projectId, app.state.sessions ?? [], (m) => app.say(m));
+  const w = stopped(node) && node.worktrees.length === 0 ? list?.worktrees.find((x) => x.path === node.checkout) : undefined;
+  if (!w || !act || app.watchOnly) return null;
+  const r = act.removal(w);
+  return (
+    <OwnerButton small={small} variant="danger" label={`${r.label.replace(/\.\.\.$/, "")} of ${node.name}`} disabledReason={r.blocked} onClick={r.run}>
+      {r.label}
+    </OwnerButton>
+  );
+}
 
 /**
  * What the helpers of node returned to it, for an Owner. actions gives what
- * goes with each answer, by the helper's session: the way to its branch.
+ * goes with each answer, by the helper's session and the worktree its branch
+ * is in, when known: the way to its branch. worktrees: those of node's
+ * project, which say where each branch stands for merging.
  */
-export function Results({ node, actions }: { node: Node; actions?: (sessionId: string) => ComponentChildren }) {
+export function Results({ node, actions, worktrees }: { node: Node; actions?: (sessionId: string, checkout: string | undefined) => ComponentChildren; worktrees?: WorktreeList | undefined }) {
   const app = useApp();
   useAppPick("conn");
   const team = useTeam();
@@ -48,15 +96,18 @@ export function Results({ node, actions }: { node: Node; actions?: (sessionId: s
       <b>Returned to {node.name}</b>
       {read.error && <ReadFailed load={read} />}
       {unread > 0 && <SendNow node={node} unread={unread} />}
-      {results.map((r) => (
-        <div class="team-result" key={r.sessionId}>
-          <div class="muted">
-            {[r.branch, plural(r.commits.length, "commit"), plural(r.files.length, "file"), r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
+      {results.map((r) => {
+        const at = r.branch ? checkoutOfBranch(worktrees, r.branch) : undefined;
+        return (
+          <div class="team-result" key={r.sessionId}>
+            <div class="muted">
+              {[r.branch, plural(r.commits.length, "commit"), plural(r.files.length, "file"), at && worktrees ? mergeLine(worktrees, at) : "", r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
+            </div>
+            <pre class="output">{r.finalMessage || "No final answer."}</pre>
+            {actions && <div class="actions">{actions(r.sessionId, at)}</div>}
           </div>
-          <pre class="output">{r.finalMessage || "No final answer."}</pre>
-          {actions && <div class="actions">{actions(r.sessionId)}</div>}
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }
@@ -155,8 +206,11 @@ export function MessageBox({ node }: { node: Node }) {
 /**
  * Open session, and the way to review and merge a helper's work. named puts
  * the session's name in each button's spoken name, for a result's buttons.
+ * checkout: the worktree of a helper whose session ended, found by its
+ * result's branch, for a host before minor 25.
  */
-function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
+function NodeButtons({ node: shown, named, checkout }: { node: Node; named?: boolean; checkout?: string | undefined }) {
+  const node = withCheckout(shown, checkout);
   const app = useApp();
   const s = useSelect(app.store, (st) => st.sessions?.find((x) => x.id === node.id));
   const of = (text: string) => (named ? `${text} of ${node.name}` : undefined);
@@ -195,6 +249,7 @@ function NodeButtons({ node, named }: { node: Node; named?: boolean }) {
           Review branch
         </Button>
       )}
+      <DiscardWork node={node} small />
       {node.checkout !== "" &&
         node.worktrees.map((w) => (
           <Button small key={w} label={of(`Review ${worktreeName(node.checkout, w)}`)} onClick={() => app.showReview(w)}>
@@ -442,6 +497,8 @@ export function TeamTab() {
   const app = useApp();
   useAppPick("conn");
   const { team, roles, rolesRead, sessionsRead, nodes, roleName, projectId } = useNodes();
+  const worktrees = useWorktrees(projectId);
+  const first = teamLandFirst(nodes, worktrees);
   const [picked, setPicked] = useState<string>();
   const [open, toggle, unfold] = useOpenFolds();
   const summary = teamSummary(nodes);
@@ -500,6 +557,7 @@ export function TeamTab() {
         {team?.pending.map((a) => <AskRow key={a.id} ask={a} />)}
         {nodes.length === 0 && <NoHelpers read={sessionsRead} />}
         {summary && <p class="muted team-summary">{summary}</p>}
+        {first && <p class="muted team-summary">{first}</p>}
         <NextFinished nodes={nodes} onPick={setPicked} />
         <div ref={graph} onKeyDown={arrows}>
           {teamRows(nodes, open).map((r) => {
@@ -516,7 +574,7 @@ export function TeamTab() {
               <div key={n.id} {...place}>
                 <button
                   type="button"
-                  class="team-node"
+                  class={n.dot === "waiting" ? "team-node team-needs" : "team-node"}
                   data-key={n.id}
                   aria-pressed={n.id === withResults?.id}
                   onClick={() => setPicked(n.id)}
@@ -529,7 +587,7 @@ export function TeamTab() {
                       {n.name}
                       <ProviderBadge id={n.provider} />
                     </b>
-                    <span class="list-line">{nodeLine(n, roleName(n.roleId), n.cost)}</span>
+                    <span class={n.dot === "waiting" ? "list-line is-waiting" : "list-line"}>{nodeLine(n, roleName(n.roleId), n.cost, helperMerge(n, worktrees))}</span>
                   </span>
                 </button>
               </div>
@@ -545,9 +603,10 @@ export function TeamTab() {
             <Results
               key={withResults.id}
               node={withResults}
-              actions={(id) => {
+              worktrees={worktrees}
+              actions={(id, checkout) => {
                 const helper = nodes.find((n) => n.id === id);
-                return helper && <NodeButtons node={helper} named />;
+                return helper && <NodeButtons node={helper} named checkout={checkout} />;
               }}
             />
           </>

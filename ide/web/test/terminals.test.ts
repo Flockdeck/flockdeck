@@ -173,3 +173,31 @@ test("a terminal names its colours from the editor's: errors red, success green,
   assert.equal(theme.brightBlue, tokens["--lk"]);
   assert.equal(theme.brightBlack, tokens["--com"]);
 });
+
+test("a query in a terminal's output is answered once, by the window that sizes it, and moves no size", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const desk = deskController(createClient(host.connect), memoryStorage());
+  const phone = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => {
+    for (const app of [desk, phone]) app.dispose(), app.transport.close();
+  });
+  await until(() => desk.state.conn.status === "connected" && phone.state.conn.status === "connected");
+  const fake = host.terminals.get(s.termId!)!;
+  Object.assign(fake, { cols: 80, rows: 24, sizedBy: desk.windowId });
+  for (const app of [desk, phone]) {
+    const held = terminal(app, s.termId!, "claude");
+    await new Promise<void>((r) => held.onReady(r));
+  }
+  host.calls.length = 0;
+  fake.input = "";
+  // Where is the cursor? Each xterm answers with ESC [ row ; col R.
+  host.output(s.termId!, "\x1b[6n");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(fake.input.match(/\x1b\[\d+;\d+R/g)?.length ?? 0, 1, JSON.stringify(fake.input));
+  assert.deepEqual(
+    host.calls.filter((c) => c.method === "term.resize"),
+    [],
+  );
+});
