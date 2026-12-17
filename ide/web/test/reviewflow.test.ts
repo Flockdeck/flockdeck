@@ -12,7 +12,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { BranchDiff, MergeTab, ignoreSpaceKey } from "../src/review/Review.tsx";
+import { BranchDiff, MergeTab, ignoreSpaceKey, selfMergeText } from "../src/review/Review.tsx";
 import { pairFiles, branchFiles, noLinesText, askTarget, resolvePrompt } from "../src/review/model.ts";
 import { diffMove, stepFrom } from "../src/review/keys.ts";
 import { MergeCard, blockedInFolder } from "../src/review/merge/MergeCard.tsx";
@@ -654,4 +654,13 @@ test("a rebase of a worktree that stops on conflicts opens the worktree's Change
   assert.ok(app.paneShown("changes"));
   const conflicts = app.state.layout.groups.flatMap((g) => g.tabs).filter((x) => x.kind === "conflict");
   assert.deepEqual(conflicts.map((x) => [x.kind === "conflict" && x.path, x.kind === "conflict" && x.checkout]), [["a.txt", checkout]]);
+});
+
+test("Review and Merge of the branch work is merged into say where work to review comes from, with New session", { timeout: 20000 }, async (t) => {
+  for (const view of ["diff", "merge"] as const) {
+    const { app, root } = await shown(t, { branch: "main", into: "main" }, view);
+    await until(() => root.textContent!.includes(selfMergeText("main")));
+    await settled(() => button(root, "New session").click());
+    assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "newSession")), `${view}: New session opens`);
+  }
 });
