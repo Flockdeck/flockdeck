@@ -30,6 +30,12 @@ Local models:
 - The mlx-asm kind is "Local (mlx-asm)".
 - Cancel download is Pause download, and says what came down is kept.
 
+Help and logs:
+
+- The log's row says tokens and keys are hidden in it.
+- Check this machine has Copy report.
+- The phone's More has a Help and logs row.
+
 Projects:
 
 - Two projects of one name read "web (in shop)" and "web (in blog)".
