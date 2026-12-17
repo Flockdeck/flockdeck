@@ -1,4 +1,4 @@
-// What the server Flockdeck runs for an Ollama provider is doing: stopped,
+// What the server Flockdeck runs for a local provider is doing: stopped,
 // starting, downloading, loading, ready or refused, with any warning.
 import { useRef } from "preact/hooks";
 import type { Provider } from "../../../proto/ts/proto.ts";
@@ -13,7 +13,7 @@ export function ProviderStatusLine(p: { provider: Pick<Provider, "id" | "kind" |
   const done = st?.completed ?? 0;
   if (st?.state !== "downloading" || !st.total) start.current = undefined;
   else if (!start.current || done < start.current.done) start.current = { at: Date.now(), done };
-  const [text, progress] = statusParts(st, start.current && st?.total ? leftText(start.current, done, st.total, Date.now()) : "");
+  const [text, progress] = statusParts(st, start.current && st?.total ? leftText(start.current, done, st.total, Date.now()) : "", p.provider?.kind);
   if (!text) return null;
   return (
     <span class={"provider-status provider-" + st!.state}>

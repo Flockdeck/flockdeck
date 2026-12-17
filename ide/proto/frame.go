@@ -45,9 +45,11 @@ import (
 //   - 20: sessions.queue's Was, a queued prompt changed meanwhile not
 //     replaced.
 //   - 21: RemoteState's DefaultRelay, the relay Settings can go back to.
+//   - 22: provider kind mlxasm, with its settings, and ProviderPreset's
+//     Unavailable.
 const (
 	Major = 1
-	Minor = 21
+	Minor = 22
 )
 
 // How a local client connects.

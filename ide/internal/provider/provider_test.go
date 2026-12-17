@@ -2,6 +2,7 @@ package provider
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -158,5 +159,81 @@ func TestASessionOnAProviderAlwaysHasItsOwnToken(t *testing.T) {
 	}
 	if SettingsEnv(Anthropic(), "", "opus") != nil {
 		t.Error("Anthropic's settings set env")
+	}
+}
+
+// onSystem runs the checks as on a machine with system goos.
+func onSystem(t *testing.T, goos string) {
+	t.Helper()
+	was := hostOS
+	hostOS = goos
+	t.Cleanup(func() { hostOS = was })
+}
+
+// An mlx-asm provider names files on the machine by full path, and runs
+// only on a Mac, where mlx-asm serves.
+func TestAnMLXASMProviderIsCheckedBeforeItIsKept(t *testing.T) {
+	dir := t.TempDir()
+	mlx := Provider{Name: "M", Kind: proto.ProviderMLXASM, ModelPath: filepath.Join(dir, "Qwen4.gguf")}
+	with := func(p Provider, change func(*Provider)) Provider { change(&p); return p }
+	onSystem(t, "darwin")
+	got, err := checked(mlx)
+	if err != nil || got.Model != MLXASMModel || got.ContextLength != DefaultContextLength ||
+		got.IdleTimeout != DefaultIdleTimeout || got.Port != DefaultMLXASMPort || got.DraftCount != 0 {
+		t.Errorf("mlx-asm defaults: %+v %v", got, err)
+	}
+	if got.Address() != "http://127.0.0.1:11436" || got.ModelsAt(got.Address()) != "http://127.0.0.1:11436/v1/models" {
+		t.Errorf("mlx-asm address %s", got.Address())
+	}
+	if env := envMap(ClaudeEnv(got, got.Address(), got.Model)); env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] != "65536" {
+		t.Errorf("claude is not told the context length: %v", env)
+	}
+	drafted, err := checked(with(mlx, func(p *Provider) { p.DraftPath = filepath.Join(dir, "draft.gguf") }))
+	if err != nil || drafted.DraftCount != DefaultDraftCount {
+		t.Errorf("a draft model's count: %+v %v", drafted, err)
+	}
+	if _, err := checked(with(mlx, func(p *Provider) { p.Q4, p.Program = true, filepath.Join(dir, "build", "mlx-asm") })); err != nil {
+		t.Errorf("4-bit weights with a program path refused: %v", err)
+	}
+	refused := map[string]Provider{
+		"no model file":          with(mlx, func(p *Provider) { p.ModelPath = "" }),
+		"a relative model file":  with(mlx, func(p *Provider) { p.ModelPath = "Qwen4.gguf" }),
+		"a model not GGUF":       with(mlx, func(p *Provider) { p.ModelPath = filepath.Join(dir, "Qwen4.bin") }),
+		"a relative draft":       with(mlx, func(p *Provider) { p.DraftPath = "draft.gguf" }),
+		"a relative program":     with(mlx, func(p *Provider) { p.Program = "build/mlx-asm" }),
+		"more draft tokens than mlx-asm takes": with(mlx, func(p *Provider) { p.DraftPath, p.DraftCount = filepath.Join(dir, "d.gguf"), 8 }),
+		"a short context":        with(mlx, func(p *Provider) { p.ContextLength = 1024 }),
+		"a privileged port":      with(mlx, func(p *Provider) { p.Port = 80 }),
+		"a program of two lines": with(mlx, func(p *Provider) { p.Program = filepath.Join(dir, "mlx-asm\nx") }),
+	}
+	for name, p := range refused {
+		if _, err := checked(p); err == nil {
+			t.Errorf("%s was kept", name)
+		}
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		onSystem(t, goos)
+		if _, err := checked(mlx); err == nil || !strings.Contains(err.Error(), "only on a Mac") {
+			t.Errorf("on %s = %v, want refused with the reason", goos, err)
+		}
+	}
+}
+
+// mlx-asm is offered other than on a Mac too, with why it cannot run there.
+func TestTheMLXASMPresetSaysWhyItCannotRun(t *testing.T) {
+	preset := func() proto.ProviderPreset {
+		i := slices.IndexFunc(Presets(), func(p proto.ProviderPreset) bool { return p.Provider.Kind == proto.ProviderMLXASM })
+		if i < 0 {
+			t.Fatal("no mlx-asm preset")
+		}
+		return Presets()[i]
+	}
+	onSystem(t, "darwin")
+	if got := preset().Unavailable; got != "" {
+		t.Errorf("on a Mac the preset says %q", got)
+	}
+	onSystem(t, "linux")
+	if got := preset().Unavailable; got != "mlx-asm serves models only on a Mac. Use it on a Mac, or add a Local (Ollama) provider." {
+		t.Errorf("on Linux the preset says %q", got)
 	}
 }

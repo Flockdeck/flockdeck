@@ -39,6 +39,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/internal/provider/filestore"
 	"github.com/jmwri/flockdeck/ide/internal/provider/httpprobe"
+	"github.com/jmwri/flockdeck/ide/internal/provider/mlxasm"
 	"github.com/jmwri/flockdeck/ide/internal/provider/ollama"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/redact"
@@ -373,8 +374,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Program: ollama.Find, Memory: ollama.SystemMemory{}, TrayURL: "http://127.0.0.1:11434", LoadTimeout: 10 * time.Minute,
 	}, filepath.Join(dir, "downloads"), func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) }, logger)
 	defer ollamaServers.Close()
+	// mlx-asm, which the user builds, likewise on a port of its own.
+	mlxasmServers := mlxasm.ForProviders(mlxasm.Options{}, func(st proto.ProviderStatus) { host.Broadcast("provider.status", st) })
+	defer mlxasmServers.Close()
 	providers, err := provider.New(provider.Options{
-		Store: filestore.In(dir), Probe: httpprobe.New(), Ollama: ollamaServers,
+		Store: filestore.In(dir), Probe: httpprobe.New(), Ollama: ollamaServers, MLXASM: mlxasmServers,
 		NamedBy: func(id string) []string { return provider.NamedBy(id, projects.List(), roles.List()) },
 	})
 	if err != nil {
