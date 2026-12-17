@@ -381,6 +381,31 @@ func Version(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// openOnDisk opens name in root as OpenFile does, and refuses what it opened
+// unless that is a file or folder on a disk. A device loses what is written to
+// it and may wait on a read. Windows 10 opens a path such as nul.txt as one;
+// os.Root opens names relative to the folder, where Windows maps no device
+// names, so this is a second guard, on what was opened, not on its name.
+func openOnDisk(root *os.Root, name string, flag int, perm fs.FileMode) (*os.File, error) {
+	f, err := root.OpenFile(name, flag, perm)
+	if err != nil {
+		return nil, err
+	}
+	return keptOnDisk(f)
+}
+
+// keptOnDisk is f when it is a file or folder on a disk; otherwise it closes f
+// and refuses it.
+func keptOnDisk(f *os.File) (*os.File, error) {
+	if !diskHandle(f) {
+		f.Close()
+		return nil, errDevice
+	}
+	return f, nil
+}
+
+var errDevice = api.Errorf(proto.CodeInvalid, "that name opens a device, not a file; rename it")
+
 func readRegular(root *os.Root, c string) ([]byte, error) {
 	// Stat first: opening a pipe would wait for its writer.
 	fi, err := root.Stat(c)
@@ -390,7 +415,7 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 	if !diskfile.Regular(fi, filepath.Join(root.Name(), c)) {
 		return nil, api.Errorf(proto.CodeInvalid, "that is not a file")
 	}
-	f, err := root.Open(c)
+	f, err := openOnDisk(root, c, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -593,7 +618,7 @@ func Create(dir, p string, kind proto.EntryKind, content []byte) error {
 			if err != nil {
 				return err
 			}
-			f, err := root.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			f, err := openOnDisk(root, at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 			if err != nil {
 				return err
 			}
