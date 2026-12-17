@@ -145,6 +145,7 @@ function NoSessions() {
         {resumes && <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>}
         <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
       </div>
+      <span class="muted">F1 lists the keyboard shortcuts.</span>
     </div>
   );
 }

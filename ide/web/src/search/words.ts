@@ -13,11 +13,15 @@ const others: Record<string, string[]> = {
   reopen: ["restore", "undo"],
   settings: ["preferences", "options", "config"],
   terminal: ["shell", "console"],
+  shell: ["terminal", "console"],
+  new: ["start", "create", "open"],
+  files: ["explorer", "tree", "sidebar"],
+  shortcuts: ["hotkeys", "keybindings", "keymap"],
   export: ["download"],
   bookmark: ["mark", "favourite", "favorite"],
   bookmarks: ["marks", "favourites", "favorites"],
   problems: ["errors", "warnings", "diagnostics"],
-  session: ["agent", "claude"],
+  session: ["agent", "claude", "chat", "conversation"],
   sessions: ["agents"],
   find: ["search"],
   search: ["find"],
@@ -37,6 +41,16 @@ const others: Record<string, string[]> = {
   pin: ["stick"],
   queue: ["later"],
 };
+
+/**
+ * What a setting is found by for query: its name, then those of its other
+ * words that hold the query, as Settings' own search matches them.
+ */
+export function alsoWords(name: string, also: readonly string[] | undefined, query: string): string {
+  const q = query.trim().toLowerCase();
+  const hit = q ? (also ?? []).filter((w) => w.toLowerCase().includes(q)) : [];
+  return hit.length > 0 ? `${name} ${hit.join(" ")}` : name;
+}
 
 /**
  * What an action is found by for query: its name, then those other words for

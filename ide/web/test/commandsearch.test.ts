@@ -133,6 +133,12 @@ test("Everything finds settings, and symbols once a server of the checkout runs"
   const setting = [...view.root.querySelectorAll<HTMLElement>(".command-row")].find((r) => r.textContent!.includes("Inlay hints"))!;
   await settled(() => setting.click());
   assert.equal(app.activeTab()?.kind, "settings");
+  // And by the other words Settings' own search finds each by.
+  for (const [typed, found] of [["theme", "Accent"], ["format on save", "Reformat files with the language server when they are saved"]]) {
+    input.value = typed;
+    await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+    await until(() => rows().some((r) => r.includes(found)));
+  }
 });
 
 test("Ctrl+Shift+F searches the files for the selected text, when it is on one line", { timeout: 30000 }, async (t) => {
@@ -239,6 +245,20 @@ test("an action is found by the other words people type for it", { timeout: 3000
   assert.ok(labels().includes("End session..."), JSON.stringify(labels()));
   await type("preferences");
   assert.equal(labels()[0], "Settings");
+  // What someone new types for what they want first.
+  for (const [typed, found] of [
+    ["new terminal", "New shell"],
+    ["open terminal", "New shell"],
+    ["hotkeys", "Keyboard shortcuts"],
+    ["keybindings", "Keyboard shortcuts"],
+    ["new chat", "New session"],
+    ["start claude", "New session"],
+    ["file tree", "Files"],
+    ["explorer", "Files"],
+  ]) {
+    await type(typed!);
+    assert.ok(labels().slice(0, 3).includes(found!), `${typed}: ${JSON.stringify(labels().slice(0, 3))}`);
+  }
 });
 
 test("the command box offers the session you were just in first, after any waiting, and the one on screen last", { timeout: 30000 }, async (t) => {
