@@ -21,7 +21,7 @@ import { retryOnReturn } from "../net/wake.ts";
 import { machineBackoff, remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/name.ts";
-import { StorageUnavailable, type Machine } from "../net/remote/vault.ts";
+import { hostId, StorageUnavailable, type Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
@@ -117,6 +117,8 @@ export function RemoteRoot({ remote, incoming, tap }: { remote: Remote; incoming
     case "name":
       return (
         <NameDevice
+          paired={() => remote.vault.machine(hostId(screen.link.fingerprint))}
+          onOpen={(machine) => open(machine)}
           onCancel={home}
           onPair={(name) => setScreen({ at: "pairing", pairing: startPairing(remote, screen.link, name, { passkey: enrolPasskey }) })}
         />
@@ -378,8 +380,14 @@ export const otherWaysText = "Paste the link that Pair a device or flockdeck rem
 /** What the page says once a desktop is paired: how to add another. */
 export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Devices > Pair a device.";
 
-function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
+/**
+ * paired: the desktop the link is for, if this device is already paired with
+ * it, when the link names one; onOpen opens it.
+ */
+function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void; paired?: () => Promise<Machine | undefined>; onOpen?: (m: Machine) => void }) {
   const [name, setName] = useState("");
+  const [paired, setPaired] = useState<Machine>();
+  useEffect(() => void p.paired?.().then(setPaired, () => {}), []);
   const clean = cleanName(name, "");
   const go = () => {
     if (clean) p.onPair(clean);
@@ -387,6 +395,15 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   return (
     <main class="remote-page">
       <h1>Pair this device</h1>
+      {paired && (
+        <Banner tone="info" title={pairedAlreadyText(paired.name)}>
+          <div class="remote-actions">
+            <Button variant="primary" onClick={() => p.onOpen?.(paired)}>
+              Open {paired.name}
+            </Button>
+          </div>
+        </Banner>
+      )}
       <form onSubmit={(e) => (e.preventDefault(), go())}>
         <Input label="Name this device" value={name} onInput={setName} />
       </form>
@@ -498,6 +515,10 @@ export const verifyThereText = (machine: string) =>
  * cannot be added later, and without it this device cannot grant access.
  */
 export const passkeyText = "Your browser may ask to save a passkey for Flockdeck. Save it: this device uses it to confirm it is you before it grants access to another device.";
+
+/** What a link for a desktop this device is already paired with says, above Pair. */
+export const pairedAlreadyText = (machine: string) =>
+  `This device is already paired with ${machine}. Open it instead. Pair again only if ${machine} no longer lets this device in: pairing again replaces this device's keys for ${machine}.`;
 
 /** A pairing link cut short, opened or pasted. */
 export const incompleteLinkText = "That pairing link is incomplete. Copy all of it, or make a new one on your desktop with Pair a device.";

@@ -99,6 +99,8 @@ test("when a device opens the pairing link, the dialog moves on to its safety co
   await settled(() => host.pairDevice("Pixel"));
   await until(() => view.root.querySelector(".dialog h2")?.textContent === 'Verify "Pixel"?', 5000);
   assert.match(view.root.textContent!, /12345/, "its safety code is shown to compare");
+  // What Watch means is said before it is granted, with Owner as the next step.
+  assert.ok(view.root.querySelector(".dialog")!.textContent!.includes("It will see sessions but not answer Claude, type or change settings. You can make it an Owner next."));
   // Verified, it can watch; making it an Owner, to answer Claude from it, comes next, and Cancel leaves it Watch.
   const tick = () => settled(() => [...view.root.querySelectorAll<HTMLLabelElement>(".dialog label")].find((l) => l.textContent === "The codes match")!.click());
   await tick();

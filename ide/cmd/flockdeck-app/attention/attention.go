@@ -168,9 +168,12 @@ type Desk struct {
 	startAtSignIn *bool
 	// restart says the app is to restart into an update's version.
 	restart bool
-	// down says the host went away and has not come back: what needs it is
-	// not offered, and the menu says so.
-	down bool
+	// reached says the app has had the host since it started, and down
+	// that the host went away and has not come back. Until it is reached,
+	// and while it is down, what needs it is not offered, and the menu
+	// says why.
+	reached bool
+	down    bool
 	// hung says the host holds on but has stopped answering: the menu
 	// offers to restart it.
 	hung bool
@@ -366,8 +369,8 @@ func (d *Desk) Disconnected() {
 // Connected is told the app has the host again.
 func (d *Desk) Connected() {
 	d.mu.Lock()
-	was := d.down
-	d.down = false
+	was := d.down || !d.reached
+	d.down, d.reached = false, true
 	d.mu.Unlock()
 	if was {
 		d.redraw()
@@ -386,9 +389,11 @@ func (d *Desk) SetHung(on bool) {
 	}
 }
 
-// notRunning is the menu's line, and the tooltip, while the host is away;
-// notAnswering while it runs but has stopped answering.
+// connecting is the menu's line, and the tooltip, until the app has reached
+// the host; notRunning while the host is away; notAnswering while it runs
+// but has stopped answering.
 const (
+	connecting   = "Connecting to Flockdeck"
 	notRunning   = "Flockdeck is not running: starting it again"
 	notAnswering = "Flockdeck is not answering"
 	// RestartLabel is the menu item that restarts a host that is not
@@ -479,11 +484,8 @@ func (d *Desk) redraw() {
 	d.mu.Lock()
 	n := len(d.waiting)
 	m := Menu{Tooltip: tooltip(n), Waiting: n, Items: d.items()}
-	switch {
-	case d.hung:
-		m.Tooltip = notAnswering
-	case d.down:
-		m.Tooltip = notRunning
+	if why := d.awayLocked(); why != "" {
+		m.Tooltip = why
 	}
 	d.mu.Unlock()
 	d.badge.SetCount(n)
@@ -522,14 +524,12 @@ func (d *Desk) items() []Item {
 			items = append(items, Item{Kind: Action, Label: sessionLabel(s), Choose: func() { a.OpenSession(id) }})
 		}
 	}
-	if d.down || d.hung {
+	if why := d.awayLocked(); why != "" {
 		// Pairing and the sign-in setting are the host's: chosen now, they
 		// would do nothing.
-		items = append(items, Item{Kind: Separator})
+		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: why})
 		if d.hung {
-			items = append(items, Item{Kind: Heading, Label: notAnswering}, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
-		} else {
-			items = append(items, Item{Kind: Heading, Label: notRunning})
+			items = append(items, Item{Kind: Action, Label: RestartLabel, Choose: a.RestartHost})
 		}
 		return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
 	}
@@ -539,6 +539,20 @@ func (d *Desk) items() []Item {
 		items = append(items, Item{Kind: Check, Label: "Start at sign-in", Checked: on, Choose: func() { a.SetStartAtSignIn(!on) }})
 	}
 	return append(items, Item{Kind: Separator}, Item{Kind: Action, Label: "Quit Flockdeck", Choose: a.Quit})
+}
+
+// awayLocked is why the host cannot be asked anything now, "" when it can.
+// d.mu is held.
+func (d *Desk) awayLocked() string {
+	switch {
+	case d.hung:
+		return notAnswering
+	case d.down:
+		return notRunning
+	case !d.reached:
+		return connecting
+	}
+	return ""
 }
 
 // sessionLabel is how the menu names a waiting session.

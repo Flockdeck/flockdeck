@@ -152,7 +152,10 @@ export const pushPlace = (): PushPlace => ({
   standalone: globalThis.matchMedia?.("(display-mode: standalone)").matches ?? false,
 });
 
-/** Safari on iPhone and iPad gives push only to a page opened from the Home Screen. */
+/**
+ * Safari on iPhone and iPad gives push only to a page opened from the Home
+ * Screen, and keeps what such a page stores apart from Safari's.
+ */
 export function needsHomeScreen(p: PushPlace): boolean {
   const apple = /iPhone|iPad|iPod/.test(p.platform) || (p.platform === "MacIntel" && p.touchPoints > 1);
   return apple && !p.standalone;

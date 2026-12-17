@@ -40,12 +40,13 @@ func (f *fakes) Quit()                    { f.quit++ }
 
 func (f *fakes) menu() Menu { return f.menus[len(f.menus)-1] }
 
-// newDesk's clock moves a minute each time it is read, so that changes a
-// test makes one after another are as far apart as they would be in use;
-// a test of what happens close together sets its own.
+// newDesk is connected to the host. Its clock moves a minute each time it is
+// read, so that changes a test makes one after another are as far apart as
+// they would be in use; a test of what happens close together sets its own.
 func newDesk() (*Desk, *fakes) {
 	f := &fakes{}
 	d := New(f, f, f, f, f)
+	d.Connected()
 	at := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 	d.now = func() time.Time { at = at.Add(time.Minute); return at }
 	return d, f
