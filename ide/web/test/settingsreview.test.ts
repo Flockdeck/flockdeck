@@ -35,7 +35,11 @@ test("each page says whose settings it holds: this device's, or the host's, whic
   const hostPage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "host" })));
   t.after(() => hostPage.unmount());
   await settled();
-  assert.equal(hostPage.root.querySelector(".banner")?.textContent, readOnlyText("build-01"));
+  // With the way to change them: make this device an Owner, and where.
+  assert.equal(
+    hostPage.root.querySelector(".banner")?.textContent,
+    readOnlyText("build-01") + "To act from this device, make it an Owner: on build-01 or an Owner device, open Settings > Devices and choose Make Owner.",
+  );
   const devicePage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "device" })));
   t.after(() => devicePage.unmount());
   assert.match(words(devicePage.root), /Kept on this device\. Each device has its own\./);

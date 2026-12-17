@@ -4,6 +4,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
 import { Announce, Banner } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
+import { raiseText } from "../devices/trouble.ts";
 import "./settings.css";
 
 /** The pages that have what query names, in their name or a setting's or its aliases, with the settings it names. */
@@ -33,7 +34,11 @@ export function KeptBy({ keptBy, allProjects, someOnDevice }: { keptBy: "host" |
   return (
     <>
       {line && <p class="muted settings-kept">{line}</p>}
-      {app.watchOnly && <Banner tone="info" title={readOnlyText(app.machine)} />}
+      {app.watchOnly && (
+        <Banner tone="info" title={readOnlyText(app.machine)}>
+          <span>{raiseText(app.machine)}</span>
+        </Banner>
+      )}
     </>
   );
 }

@@ -40,6 +40,7 @@ export const pages: {
       Accent: ["theme", "colour", "color"],
       Layout: ["panes", "panels", "dock", "sidebar"],
       "Keep versions for": ["retention", "how long"],
+      "Space for versions": ["storage", "disk space"],
       "Start Flockdeck when you sign in": ["autostart", "start at login", "launch at startup"],
       "Ask before starting a session when memory is low": ["RAM", "out of memory"],
       "Local history": ["backup", "earlier versions"],
@@ -94,7 +95,7 @@ export const pages: {
     aliases: {
       "Reformat files with the language server when they are saved": ["format on save", "formatter"],
       "Run the latest tests again when a file is saved": ["rerun on save", "watch tests"],
-      "Ask before a session starts a helper": ["spawn", "team"],
+      "Ask before a session starts a helper": ["spawn", "team", "helpers", "subagents"],
       "Model for new sessions": ["default model", "opus", "sonnet", "haiku"],
       "Provider for new sessions": ["default provider"],
     },
@@ -114,7 +115,7 @@ export const pages: {
     page: lazy(() => import("./claude/ClaudeSettings.tsx").then((m) => m.ClaudeSettings)),
     keptBy: "host",
     settings: ["Sign-in", "Claude Code", "Install Claude Code", "Update Claude Code", "API keys"],
-    aliases: { "Sign-in": ["sign in", "log in", "login", "Claude account", "subscription"] },
+    aliases: { "Sign-in": ["sign in", "log in", "login", "sign out", "log out", "switch account", "Claude account", "subscription"], "API keys": ["token", "secret", "ANTHROPIC_API_KEY"] },
   },
   {
     id: "providers",
@@ -141,8 +142,8 @@ export const pages: {
     settings: ["Remote access", "Join code from another desktop", "Invite", "Account", "Plan", "Billing", "Desktops", "Add another desktop", "Delete account", "Relay"],
     aliases: { "Remote access": ["phone", "reach from anywhere", "away from the computer"], Billing: ["subscription", "invoice", "payment"], "Add another desktop": ["join code"] },
   },
-  { id: "devices", label: "Devices", page: lazy(() => import("../devices/Devices.tsx").then((m) => m.DevicesPage)), keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"], aliases: { "Pair a device": ["add phone", "QR code"], Revoke: ["remove device", "lost phone"] } },
-  { id: "audit", label: "Audit log", page: lazy(() => import("./AuditLog.tsx").then((m) => m.AuditLog)), keptBy: "host", settings: ["Audit log"] },
+  { id: "devices", label: "Devices", page: lazy(() => import("../devices/Devices.tsx").then((m) => m.DevicesPage)), keptBy: "host", settings: ["Devices", "Pair a device", "Make Owner", "Make Watch", "Revoke", "Allow pairing by email"], aliases: { "Pair a device": ["add phone", "QR code"], "Make Owner": ["permissions", "full access"], "Make Watch": ["read only", "view only"], Revoke: ["remove device", "lost phone"] } },
+  { id: "audit", label: "Audit log", page: lazy(() => import("./AuditLog.tsx").then((m) => m.AuditLog)), keptBy: "host", settings: ["Audit log"], aliases: { "Audit log": ["security", "who did what"] } },
   {
     id: "updates",
     label: "Updates",

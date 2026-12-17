@@ -1784,7 +1784,7 @@ export class Controller {
 
   /** Puts every pane back where it started, with Files showing, and closes the tabs of panes moved into the editor. */
   resetLayout(): void {
-    this.desk.panes.reset();
+    this.say("The panes are back where they started", { label: "Undo", run: this.desk.panes.reset() });
   }
 
   setPaneSize(area: Area, px: number | undefined): void {
