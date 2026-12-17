@@ -14,7 +14,7 @@ import { Shell } from "../src/app/Shell.tsx";
 import { mount, settled, until } from "./dom.ts";
 import { measureAsync } from "./renders.ts";
 
-test("a working lead's tools redraw neither its terminal nor the lines over it", { timeout: 120000 }, async (t) => {
+test("a working lead's tools redraw neither its terminal and lines, nor the team's lines", { timeout: 120000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const lead = host.addSession(p.id, "lead", { state: "working", tool: "Read" });
@@ -43,10 +43,19 @@ test("a working lead's tools redraw neither its terminal nor the lines over it",
     }
   };
   const drawn = await measureAsync("10 tools of a working lead, its tab and Team open", tools);
-  // Before, each tool drew its terminal and the five lines over it: 25 renders
-  // in the tab.
+  // Before, each tool drew its terminal and the five lines over it (25 renders
+  // in the tab), and the 21 lines of Team (31 renders).
   assert.equal(drawn.get("SessionTab"), 10, "the tab's head shows the tool");
-  for (const name of ["TerminalView", "Lazy", "LimitNotice", "StuckNotice", "HelpersLine", "FinishedLine", "QueuedLine"]) {
+  for (const name of ["TerminalView", "Lazy", "LimitNotice", "StuckNotice", "HelpersLine", "FinishedLine", "QueuedLine", "TeamLine", "StateDot"]) {
     assert.ok(!drawn.has(name), `${name} drawn ${drawn.get(name)} times`);
   }
+  // A helper's state shows in its line, and draws that line alone.
+  const helper = helpers[1]!;
+  const state = await measureAsync("a helper starting work", async () => {
+    Object.assign(helper, { state: "working" });
+    host.emit("session.changed", { ...helper });
+    await settled();
+  });
+  assert.equal(state.get("TeamLine"), 1, "its own line");
+  await until(() => view.root.querySelector(`.team-line[data-key="${helper.id}"] .dot-working`) !== null);
 });

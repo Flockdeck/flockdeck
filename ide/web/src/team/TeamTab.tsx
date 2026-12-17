@@ -11,7 +11,8 @@ import { end, endHelpers, queueAfter, queuePrompt, sessionMenu, whyNoEnd } from 
 import { cost } from "../usage/model.ts";
 import { ToolHeader } from "../dock/ToolHeader.tsx";
 import { dot, termSize, type Dot } from "../sessions/model.ts";
-import { useSelect } from "../app/store.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { AnswerAll, AskRow } from "./SpawnAsk.tsx";
 import { finishedBranches, managerOf, nextFinished, nodeLine, parentOf, projectTeams, teamRows, teamSummary, worktreeName, type Node, type TeamRow, sameNodes } from "./model.ts";
@@ -292,6 +293,35 @@ function FoldRow(p: { fold: Extract<TeamRow, { fold: unknown }>["fold"]; class: 
   );
 }
 
+/** What a line of the Team tool window does when clicked or opened for its menu. */
+interface LineHandlers {
+  open(node: Pick<Node, "id" | "open">, projectId: string): void;
+  menu(e: MouseEvent, id: string): void;
+}
+
+/**
+ * A line of the Team tool window: its dot and its name. Its props are what it
+ * shows, so a node whose tool changes, which every working helper does at
+ * each step, draws no line, and one whose state changes draws its own.
+ */
+const TeamLine = memo(function TeamLine(p: { id: string; projectId: string; dot: Dot; label: string; depth: number; open: boolean; on: { current: LineHandlers } }) {
+  return (
+    <button
+      type="button"
+      class="row team-line"
+      data-key={p.id}
+      style={{ paddingLeft: `${10 + 16 * p.depth}px` }}
+      // An ended helper has no session to open: Team shows what it returned.
+      title={p.open ? undefined : "Show it in Team"}
+      onClick={() => p.on.current.open(p, p.projectId)}
+      onContextMenu={(e) => p.on.current.menu(e, p.id)}
+    >
+      <StateDot state={p.dot} />
+      <span class="ellipsis">{p.label}</span>
+    </button>
+  );
+});
+
 const noManagerText = 'No role can start helpers. Edit a role under Roles and tick "Can start helpers".';
 
 /**
@@ -311,6 +341,11 @@ export function TeamTool() {
   const summary = teamSummary(nodes);
   const lines = useRef<HTMLDivElement>(null);
   useRoving(lines, ".team-line");
+  const on = useCurrent<LineHandlers>({
+    // A session opens in its own project; an ended helper is shown in its project's Team.
+    open: (node, project) => (node.open ? app.openSession(node.id) : app.switchProject(project, () => app.showTeamNode(node.id))),
+    menu: nodeMenu,
+  });
   const arrows = (e: KeyboardEvent) => {
     const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line");
     if (arrowFocus(e.key, items, e.target)) e.preventDefault();
@@ -362,21 +397,16 @@ export function TeamTool() {
               "fold" in r ? (
                 <FoldRow key={`fold-${r.fold.parent}`} fold={r.fold} class="row team-line" style={{ paddingLeft: `${10 + 16 * r.fold.depth}px` }} onToggle={toggle} />
               ) : (
-                <button
+                <TeamLine
                   key={r.node.id}
-                  type="button"
-                  class="row team-line"
-                  data-key={r.node.id}
-                  style={{ paddingLeft: `${10 + 16 * r.node.depth}px` }}
-                  // An ended helper has no session to open: Team shows what it returned.
-                  title={r.node.open ? undefined : "Show it in Team"}
-                  // A session opens in its own project; an ended helper is shown in its project's Team.
-                  onClick={() => (r.node.open ? app.openSession(r.node.id) : app.switchProject(t.id, () => app.showTeamNode(r.node.id)))}
-                  onContextMenu={(e) => nodeMenu(e, r.node.id)}
-                >
-                  <StateDot state={r.node.dot} />
-                  <span class="ellipsis">{[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}</span>
-                </button>
+                  id={r.node.id}
+                  projectId={t.id}
+                  dot={r.node.dot}
+                  label={[r.node.name, roleName(r.node.roleId)].filter(Boolean).join(" · ")}
+                  depth={r.node.depth}
+                  open={r.node.open}
+                  on={on}
+                />
               ),
             )}
           </Fragment>
