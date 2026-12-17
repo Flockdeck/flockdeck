@@ -294,7 +294,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       />
     );
   } else if (screen?.kind === "team")
-    body = <Team onOpen={openSession} onBranch={showBranch} onBack={() => nav.set({ screen: undefined })} onStartTeam={(startRole) => nav.set({ tab: "start", screen: undefined, startMode: "new", startRole })} />;
+    body = <Team onOpen={openSession} onBranch={showBranch} onReview={(projectId, checkout) => review({ projectId, checkout })} onBack={() => nav.set({ screen: undefined })} onStartTeam={(startRole) => nav.set({ tab: "start", screen: undefined, startMode: "new", startRole })} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} onTeam={showTeam} onReview={() => nav.set({ tab: "review", screen: undefined, reviewFile: undefined })} />;
   else if (screen?.kind === "conversation" && !app.watchOnly)
     body = <Reader key={screen.conversationId} projectId={screen.projectId} conversationId={screen.conversationId} find={screen.find} onStarted={openSession} onBack={() => nav.set({ screen: undefined })} />;

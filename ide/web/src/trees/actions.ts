@@ -8,7 +8,7 @@ import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/paths.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { discardText, ignoredText, treeName } from "./model.ts";
+import { branchAt, discardText, ignoredText, mainBranch, treeName } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
 import { errorText } from "../app/errors.ts";
 
@@ -53,9 +53,9 @@ export function treeActions(app: Controller, c: TreeContext) {
   const here = (w: Worktree, sessions = c.sessions) => runningIn(sessions, projectId, w.path);
   const isBranch = (w: Worktree) => !w.main && !w.prunable;
   /** A worktree by its branch, as the overlap and merge order name it. */
-  const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
+  const nameOf = (path: string) => branchAt(list, path);
   // The branch of the repository's own checkout, which a worktree's branch is rebased onto.
-  const projectBranch = (w: Worktree) => list.worktrees.find((x) => x.main && (x.repo ?? "") === (w.repo ?? ""))?.branch ?? "";
+  const projectBranch = (w: Worktree) => mainBranch(list, w);
   // In a folder of repositories, the branches read are none of theirs; a checkout's branch is one.
   const onto = (w: Worktree) => (w.repo || branches.includes(projectBranch(w)) ? projectBranch(w) : "");
   const rebases = (w: Worktree) => isBranch(w) && !w.merged && !!w.behind && !!onto(w);
