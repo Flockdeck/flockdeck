@@ -75,7 +75,7 @@ func TestApplyWhileTheLastReplacedProgramIsStillRunning(t *testing.T) {
 	if err := os.WriteFile(staged, []byte("the new program"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -729,37 +729,38 @@ func TestStageWaitsOutAMomentsHoldOnTheStagedUpdate(t *testing.T) {
 	}
 }
 
-// If the record of what is staged cannot be written, the staging directory
-// already holds the new release; the old record must not survive to name it,
-// or the next exit installs one release under another's version. On Windows a
-// record another process is reading cannot be replaced, which is how it fails.
-func TestStageNeverLeavesARecordForAnotherRelease(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("only Windows refuses to replace a file another handle has open")
-	}
-	name, archive := buildArchive(t, "the new program")
-	h := sha256.Sum256(archive)
-	srv := releaseServer(t, name, archive, hex.EncodeToString(h[:]))
+// A host stopped at any step of staging a release over another, killed or by
+// a power cut, leaves a record that names the program staged beside it, or
+// none. One written after the swap named the release before over the new
+// one's program, and the next exit installed a release the top bar had not
+// offered: an older one, when the new download was a rollback.
+func TestARecordAlwaysNamesTheProgramStagedBesideIt(t *testing.T) {
+	nameA, archA := buildArchive(t, "program A")
+	hA := sha256.Sum256(archA)
+	srvA := releaseServer(t, nameA, archA, hex.EncodeToString(hA[:]))
+	nameB, archB := buildArchive(t, "program B")
+	hB := sha256.Sum256(archB)
+	srvB := releaseServer(t, nameB, archB, hex.EncodeToString(hB[:]))
 	dir := t.TempDir()
-	first, err := Stage(context.Background(), fetchRelease(t, srv.URL+"/release"), dir)
-	if err != nil {
-		t.Fatalf("Stage: %v", err)
-	}
-	// The record names another release than the one staged next.
-	if err := save(dir, &Pending{Version: "v9.9.8", Binary: first.Binary}); err != nil {
+	relA, relB := fetchRelease(t, srvA.URL+"/release"), fetchRelease(t, srvB.URL+"/release")
+	relA.Notes, relB.Notes = "A", "B"
+	if _, err := Stage(context.Background(), relA, dir); err != nil {
 		t.Fatal(err)
 	}
-
-	held, err := os.Open(pendingPath(dir))
-	if err != nil {
+	checkEachRename(t, func(step string) {
+		p, ok := Load(dir)
+		if !ok {
+			return
+		}
+		if got, err := os.ReadFile(p.Binary); err != nil || string(got) != "program "+p.Notes {
+			t.Errorf("%s: the record names release %s beside %q (%v)", step, p.Notes, got, err)
+		}
+	})
+	if _, err := Stage(context.Background(), relB, dir); err != nil {
 		t.Fatal(err)
 	}
-	defer held.Close()
-	if _, err := Stage(context.Background(), fetchRelease(t, srv.URL+"/release"), dir); err == nil {
-		t.Fatal("Stage replaced a record another handle held open")
-	}
-	if p, ok := Load(dir); ok {
-		t.Errorf("Load = %s staged, over a staging directory that now holds another release", p.Version)
+	if p, ok := Load(dir); !ok || p.Notes != "B" {
+		t.Errorf("Load = %+v, %v; want B staged", p, ok)
 	}
 }
 
@@ -810,7 +811,7 @@ func TestApplySwapsTheBinaryAndMovesTheOldOneAside(t *testing.T) {
 	if err := os.WriteFile(staged, []byte("the new program"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -894,7 +895,7 @@ func stageWithCompanion(t *testing.T, dir, companion string) {
 		}
 	}
 	p := &Pending{Version: "v9.9.9", Binary: filepath.Join(staging, binaryName), Companion: filepath.Join(staging, companion)}
-	if err := save(dir, p); err != nil {
+	if err := recordAt(dir, p); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1028,7 +1029,7 @@ func TestApplyWaitsOutAMomentsHoldOnTheNewProgram(t *testing.T) {
 	if err := os.WriteFile(staged, []byte("the new program"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1064,7 +1065,7 @@ func TestApplyLeavesTheProgramInPlaceWhenNothingIsStaged(t *testing.T) {
 
 func TestLoadIgnoresARecordWhoseDownloadHasGone(t *testing.T) {
 	dir := t.TempDir()
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: filepath.Join(dir, "staging", binaryName)}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v9.9.9", Binary: filepath.Join(dir, "staging", binaryName)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := Load(dir); ok {
@@ -1278,4 +1279,14 @@ func TestAReplaceStoppedBetweenItsRenamesIsFinished(t *testing.T) {
 	if got, _ := os.ReadFile(target); string(got) != "old" {
 		t.Errorf("with only the old one beside it, the program holds %q", got)
 	}
+}
+
+// recordAt records p as staged in the update directory dir, as Stage leaves
+// it.
+func recordAt(dir string, p *Pending) error {
+	folder := filepath.Dir(pendingPath(dir))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	return save(folder, p)
 }

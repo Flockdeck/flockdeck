@@ -119,7 +119,7 @@ func stageBundle(t *testing.T, dir string) {
 	p := &Pending{Version: "v9.9.9", Bundle: staged,
 		Binary:    filepath.Join(staged, "MacOS", binaryName),
 		Companion: filepath.Join(staged, "MacOS", "flockdeck-app")}
-	if err := save(dir, p); err != nil {
+	if err := recordAt(dir, p); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -235,7 +235,7 @@ func TestApplyRefusesAProgramWithoutABundleInsideABundle(t *testing.T) {
 	dir, flat := t.TempDir(), t.TempDir()
 	contents, exe := installBundle(t)
 	writeTree(t, flat, map[string]string{binaryName: "new program"})
-	if err := save(dir, &Pending{Version: "v1.0.0", Binary: filepath.Join(flat, binaryName)}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v1.0.0", Binary: filepath.Join(flat, binaryName)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -382,7 +382,7 @@ func TestApplyThroughALinkedFolder(t *testing.T) {
 	dir := filepath.Join(root, "update")
 	staged := filepath.Join(dir, "staging", binaryName)
 	writeTree(t, filepath.Dir(staged), map[string]string{binaryName: "the new program"})
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
+	if err := recordAt(dir, &Pending{Version: "v9.9.9", Binary: staged}); err != nil {
 		t.Fatal(err)
 	}
 

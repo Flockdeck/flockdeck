@@ -18,12 +18,9 @@ import (
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
-// commitMu keeps two stagings in this process from interleaving the end of
-// their work. Each one swaps the staging folder and then writes pending.json,
-// two separate steps, so with the version picker and the background check
-// finishing together the record could name one release while the folder held
-// the other's binary. Downloads still run side by side; only the swap and the
-// write are taken in turn, and the later one wins, whole.
+// commitMu keeps two stagings in this process from swapping the staging
+// folder at once: each moves the one there aside before putting its own in.
+// Downloads still run side by side, and the later swap wins, whole.
 var commitMu sync.Mutex
 
 // Stage downloads the release, checks it and unpacks the binary under dir,
@@ -100,13 +97,13 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 	// the next time the staging is replaced or discarded.
 	_ = os.Remove(archive)
 
-	commitMu.Lock()
-	defer commitMu.Unlock()
+	// The record goes in the download's own folder, so the one rename that
+	// puts the download in place puts it there too. Written after that
+	// rename, a host stopped between the two, killed or by a power cut, left
+	// the record before naming this download's program: the next exit
+	// installed one release while the top bar had offered another, a
+	// rollback one way or an update the other.
 	staging := filepath.Join(dir, "staging")
-	if err := swapStaging(dir, work, staging); err != nil {
-		return nil, err
-	}
-
 	p := &Pending{
 		Version: rel.Version,
 		Binary:  filepath.Join(staging, files.binary),
@@ -120,11 +117,13 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 	if files.bundle != "" {
 		p.Bundle = filepath.Join(staging, files.bundle)
 	}
-	if err := save(dir, p); err != nil {
-		// The staging directory holds this release now, and a record still
-		// naming the one before would have it installed under that one's
-		// version. Nothing staged is better than that.
-		Discard(dir)
+	if err := save(work, p); err != nil {
+		return nil, err
+	}
+
+	commitMu.Lock()
+	defer commitMu.Unlock()
+	if err := swapStaging(dir, work, staging); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -373,18 +372,21 @@ func download(ctx context.Context, url, dest, want string, size int64) error {
 	return nil
 }
 
-func pendingPath(dir string) string { return filepath.Join(dir, "pending.json") }
+// pendingPath is the record of what is staged in the update directory dir. It
+// is inside the staging folder, which it describes, so the two are put in
+// place, and taken away, together.
+func pendingPath(dir string) string { return recordIn(filepath.Join(dir, "staging")) }
 
-// save records what is staged. It goes through store.WriteAtomic rather than a
-// temporary file of its own: two instances staging at once each get a
-// temporary of their own there, and on Windows a read of pending.json by the
-// other at that moment is waited out instead of failing the rename.
-func save(dir string, p *Pending) error {
+// recordIn is the record a download's folder holds of itself.
+func recordIn(folder string) string { return filepath.Join(folder, "pending.json") }
+
+// save records in folder, a download's own, what it holds.
+func save(folder string, p *Pending) error {
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return err
 	}
-	return store.WriteAtomic(pendingPath(dir), data)
+	return store.WriteAtomic(recordIn(folder), data)
 }
 
 // Load returns the update waiting to be applied, if there is one.
