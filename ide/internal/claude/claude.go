@@ -235,6 +235,9 @@ type Manager struct {
 	stats    sampler
 	// processes reads the process trees of quiet sessions, for checkStuck.
 	processes ProcessSampler
+	// working has a mark when a session is told of as working, to wake
+	// WatchStuck, which sleeps while none is.
+	working chan struct{}
 	// stuckChecked is when checkStuck last ran, to tell a computer that
 	// slept between two checks.
 	stuckChecked time.Time
@@ -287,7 +290,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, typeAfter: typeAfter, searchRead: maxSearchRead, exportRead: maxExportRead, pageTurns: maxPageTurns, pageRead: maxPageRead, going: goingFor, again: startAgainWait, reviveAfter: reviveAfter, clock: time.Now, saveEvery: saveEvery, saveFile: statefile.Save, retryEvery: retrySave, processes: procTrees{}, working: make(chan struct{}, 1)}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -455,6 +458,12 @@ func (m *Manager) changed(s *session) {
 		x.FilesTouched, s.filesSent = slices.Clone(s.FilesTouched), len(s.FilesTouched)
 	}
 	m.o.Broadcast("session.changed", x)
+	if s.State == proto.StateWorking {
+		select {
+		case m.working <- struct{}{}:
+		default:
+		}
+	}
 	m.typeQueued(s)
 }
 

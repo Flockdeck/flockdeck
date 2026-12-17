@@ -22,6 +22,8 @@ type hostLink struct {
 
 	mu sync.Mutex
 	c  *desk.Client
+	// changed has a mark when c is set or cleared.
+	changed chan struct{}
 }
 
 // retry is how long the link waits before it looks for the host again.
@@ -78,7 +80,14 @@ func (h *hostLink) set(c *desk.Client) {
 	h.mu.Lock()
 	h.c = c
 	h.mu.Unlock()
+	select {
+	case h.changed <- struct{}{}:
+	default:
+	}
 }
+
+func (h *hostLink) linked() bool             { return h.client() != nil }
+func (h *hostLink) changes() <-chan struct{} { return h.changed }
 
 func (h *hostLink) client() *desk.Client {
 	h.mu.Lock()
