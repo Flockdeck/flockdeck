@@ -321,3 +321,27 @@ func TestModelsAreReadThroughTheHost(t *testing.T) {
 		t.Errorf("models %v %v", models, err)
 	}
 }
+
+// refusingRuntime refuses every start with a reason the user can fix.
+type refusingRuntime struct{}
+
+func (refusingRuntime) Prepare(context.Context, provider.Provider, string) (string, error) {
+	return "", &provider.Refusal{Why: "Ollama is not installed on this machine", Fix: "Get it from ollama.com"}
+}
+
+func (refusingRuntime) Release(provider.Provider) {}
+
+// A runtime's refusal reaches Test's caller as a coded error with its fix,
+// not as an internal error the API words "something went wrong".
+func TestATestTheRuntimeRefusesSaysWhatFixesIt(t *testing.T) {
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: refusingRuntime{}})
+	p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Test(context.Background(), p.ID)
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then test it again." {
+		t.Fatalf("test: %#v", err)
+	}
+}

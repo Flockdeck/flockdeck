@@ -253,12 +253,17 @@ func (s *Service) Release(p Provider) {
 }
 
 // Test makes the provider with id ready as a session would, and lets it go.
+// A refusal says what fixes it, then to test again, as a session start says
+// to start again.
 func (s *Service) Test(ctx context.Context, id string) error {
 	p, err := s.Find(id)
 	if err != nil {
 		return err
 	}
 	if _, err := s.Prepare(ctx, p, ""); err != nil {
+		if refused := (*Refusal)(nil); errors.As(err, &refused) {
+			return refused.Message("test it again")
+		}
 		return err
 	}
 	s.Release(p)
