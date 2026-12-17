@@ -26,9 +26,9 @@ function reached(start: string): Set<string> {
   return seen;
 }
 
-test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, the scratch languages, what the controller does rarely, nor the views' own helpers", () => {
+test("the entry carries neither the controls as a whole, the views' small pieces, the device texts, the session texts, the scratch languages, what the controller does rarely, the views' own helpers, the full button, the tab's mark, nor the limits' view words", () => {
   const entry = reached("main.tsx");
-  assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx") && entry.has("trees/forecast.ts"), "the walk reaches the entry's own modules");
+  assert.ok(entry.has("app/controller.ts") && entry.has("app/lazy.tsx") && entry.has("trees/forecast.ts") && entry.has("controls/PlainButton.tsx"), "the walk reaches the entry's own modules");
   const kept = ["controls/index.ts", "controls/Rows.tsx", "controls/Field.tsx", "app/bits.tsx", "devices/model.ts", "sessions/model.ts", "sessions/row.ts", "scratch/languages.ts"];
   // The controller loads these when first used: git in every repository at
   // once, closing a project, following renames on disk, the clashes' words.
@@ -36,7 +36,10 @@ test("the entry carries neither the controls as a whole, the views' small pieces
   // What only views use, from modules the entry takes one thing of: the file
   // operations, the remote encodings, links that leave the page, polling.
   const views = ["files/ops.ts", "net/remote/text.ts", "app/links.ts", "app/viewreads.ts"];
-  for (const k of [...kept, ...rare, ...views]) assert.ok(!entry.has(k), `${k} is in the entry`);
+  // A view that did not load offers to try again with a plain button; the tab's
+  // mark and title follow the sessions from just after the first paint.
+  const later = ["controls/Button.tsx", "app/favicon.ts", "limits/words.ts"];
+  for (const k of [...kept, ...rare, ...views, ...later]) assert.ok(!entry.has(k), `${k} is in the entry`);
 });
 
 // PhoneShell is loaded with import() once the page is a phone's: what it
