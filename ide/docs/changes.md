@@ -59,6 +59,14 @@ Fixes:
 
 - A window holds each checkout once, however long it stays open.
 - Finished helpers of ended sessions go after a week, while running.
+- System errors name the file or program and what to do, in place of
+  "something went wrong".
+- A provider that cannot start says why and what to do, on Test and
+  on a start.
+
+Security:
+
+- `flockdeck remote desktops` leaves out ids not in the relay's form.
 
 Site:
 
