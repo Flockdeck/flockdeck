@@ -1264,3 +1264,56 @@ func changesOf(t *testing.T, g Git, dir, base string) (branch string, commits, f
 	}
 	return branch, commits, files
 }
+
+// A lead that runs for weeks keeps the keepRead newest helpers whose answers
+// it has read. An answer it has not read stays, and so does a helper that is
+// a session of its own.
+func TestALeadKeepsItsNewestReadHelpers(t *testing.T) {
+	dir := t.TempDir()
+	results := filepath.Join(dir, "results")
+	if err := os.MkdirAll(results, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	records := map[string]record{
+		"unread":  {Result: proto.Result{SessionID: "unread", FinishedAt: start.Format(time.RFC3339)}, ParentID: lead.ID},
+		"resumed": {Result: proto.Result{SessionID: "resumed", FinishedAt: start.Format(time.RFC3339), ReadByParent: true}, ParentID: lead.ID},
+	}
+	var want []string
+	for i := range keepRead + 5 {
+		id := fmt.Sprintf("h%02d", i)
+		at := start.Add(time.Duration(i) * time.Hour).Format(time.RFC3339)
+		records[id] = record{Result: proto.Result{SessionID: id, FinishedAt: at, ReadByParent: true}, ParentID: lead.ID}
+		if i >= 5 {
+			want = append(want, id)
+		}
+	}
+	for id, r := range records {
+		b, _ := json.Marshal(r)
+		if err := os.WriteFile(filepath.Join(results, id+".json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := Open(Options{StateDir: dir, Roles: roles})
+	if err != nil {
+		t.Fatal(err)
+	}
+	team.Bind(&fakeSessions{list: []proto.Session{lead, {ID: "resumed"}}})
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	slices.Sort(kept)
+	want = append(want, "resumed", "unread")
+	slices.Sort(want)
+	if !slices.Equal(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+	if _, err := os.Stat(filepath.Join(results, "h00.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the oldest read helper's file was left: %v", err)
+	}
+}
