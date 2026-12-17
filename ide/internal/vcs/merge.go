@@ -54,9 +54,10 @@ func (p place) merging(ctx context.Context, dir string) bool {
 // at is where the checkout dir stands. The commit, the branch, the folder's
 // place in its repository and the git directory are asked in the one run
 // that checks the folder is a repository, so what follows need not ask again,
-// and so is where a merge under way would be marked. HEAD's full name is HEAD itself when it is detached. A HEAD with no commit
-// fails the run, as --verify did; the "--" keeps a file named HEAD from
-// making the name ambiguous.
+// and so is where a merge under way would be marked. HEAD's full name is
+// HEAD itself when it is detached. A HEAD with no commit fails the run, as
+// --verify did; without the "--", a file named HEAD beside such a HEAD would
+// be taken as a path and the run would pass.
 func at(ctx context.Context, dir string) (place, error) {
 	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "--git-path", "MERGE_HEAD", "HEAD", "--symbolic-full-name", "HEAD", "--")
 	if err != nil {
