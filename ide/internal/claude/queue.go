@@ -124,7 +124,8 @@ func (m *Manager) moveAfterTurn(id, to string) (proto.Session, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, err := m.find(id)
-	if err != nil || s.term == nil || s.busy || s.State != proto.StateWorking && s.State != proto.StateWaiting {
+	// One on that provider already is left to MoveTo, which leaves it be.
+	if err != nil || s.term == nil || s.busy || s.Provider == to || s.State != proto.StateWorking && s.State != proto.StateWaiting {
 		return proto.Session{}, false
 	}
 	s.MovingTo = to

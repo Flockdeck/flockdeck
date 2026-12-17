@@ -636,3 +636,37 @@ func TestAMoveAfterTheTurnWaitsForItToEnd(t *testing.T) {
 		t.Fatalf("between turns: %+v", back)
 	}
 }
+
+// A second window's move to where the session already runs, arriving once
+// the first window's has been made, leaves it be: starting it again would
+// cut short the turn it began since, and a move after the turn is not
+// waited for.
+func TestASecondMoveToTheSameProviderLeavesTheSessionBe(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	moved, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "SessionStart"})
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "carry on"})
+	launches := len(f.terms.started)
+	for _, afterTurn := range []bool{false, true} {
+		again, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local", AfterTurn: afterTurn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again.LaunchID != moved.LaunchID || len(f.terms.started) != launches {
+			t.Errorf("after turn %v: started again, %d launches", afterTurn, len(f.terms.started))
+		}
+		if again.MovingTo != "" || again.State != proto.StateWorking || strings.Contains(again.Notice, "during its turn") {
+			t.Errorf("after turn %v: %+v", afterTurn, again)
+		}
+	}
+	// It is free for the next action, not left claimed.
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID}); err != nil {
+		t.Errorf("a move back afterwards: %v", err)
+	}
+}
