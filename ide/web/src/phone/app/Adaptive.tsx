@@ -17,11 +17,11 @@ export function Adaptive(p: { desk?: () => ComponentChildren }) {
   const { width, fullIde } = useAppPick("width", "fullIde");
   useEffect(() => reportShowing(app, document), [app]);
   // The mark of a page opened by a tap leaves the address whichever client
-  // is shown; only the phone acts on it.
+  // is shown, and either acts on it.
   const [fromPush] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(history.state, "", url)));
   // Chosen on a phone, the desktop window stays until Phone layout in its status bar.
   const phone = width === "phone" && !fullIde;
   const isPhone = useCurrent(phone);
   useEffect(() => answerAsks(() => isPhone.current), []);
-  return phone ? <PhoneShell fromPush={fromPush} /> : p.desk ? <>{p.desk()}</> : <Shell />;
+  return phone ? <PhoneShell fromPush={fromPush} /> : p.desk ? <>{p.desk()}</> : <Shell fromPush={fromPush} />;
 }

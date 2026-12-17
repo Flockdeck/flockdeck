@@ -35,7 +35,7 @@ import { useKeyboard } from "./keyboard.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/paths.ts";
-import { onPushTap, tapIsFor } from "./pushTap.ts";
+import { usePushTap } from "./pushTap.ts";
 import type { TapTarget } from "./tapTarget.ts";
 import { roster } from "../sessions/groups.ts";
 import { followBack } from "./back.ts";
@@ -149,25 +149,8 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
     };
   }, []);
   // A push notification tapped: acted on once the sessions are known.
-  const [tapped, setTapped] = useState(!!fromPush);
+  usePushTap(!!fromPush, useContext(RemoteContext)?.machineId, (target) => go(target));
   const [compared, setCompared] = useState<HistoryView>();
-  // A tap for another machine is the remote window's to open.
-  const machineId = useContext(RemoteContext)?.machineId;
-  useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
-  // With the requests read too, so that a session waiting on one opens on its cards.
-  const { requestsRead } = useAppPick("requestsRead");
-  useEffect(() => {
-    const sessions = app.state.sessions;
-    if (!tapped || !sessions || !requestsRead) return;
-    setTapped(false);
-    // A Watch device, or a host without remote, has no devices to show. A page
-    // from before an update cannot load what a tap opens, and shows the list.
-    const devices = app.transport.call("devices.list", {}).then((l) => l.devices ?? [], () => []);
-    void Promise.all([import("./tapTarget.ts"), devices]).then(
-      ([{ tapTarget }, d]) => go(tapTarget(sessions, Date.now(), d)),
-      () => go(undefined),
-    );
-  }, [tapped, known, requestsRead]);
   const go = (target: TapTarget | undefined) => {
     if (target?.kind === "devices") nav.set({ tab: "more", screen: undefined });
     else if (target?.kind === "session") openSession(target.sessionId);
