@@ -37,7 +37,6 @@ import type { Desk, DeskHost } from "../desk/desk.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, holdViews, releaseViews, type Store } from "./store.ts";
 import type { Area, PaneId, Panes, Place as PanePlace, Rect } from "../dock/state.ts";
-import { followBadge, followFavicon, followTitle } from "./favicon.ts";
 import { readGrouping } from "../sessions/grouping.ts";
 import { activeTab, emptyLayout, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { versionName } from "./text.ts";
@@ -379,9 +378,16 @@ export class Controller {
         });
       }),
     );
-    this.#offs.push(followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)), this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    this.#offs.push(this.#tellNewClashes(), this.#quietWhileHidden(), this.#followRecentSessions());
+    // The tab's mark, title and the app's badge follow the sessions from just after the first paint.
+    void import("./favicon.ts").then(({ followBadge, followFavicon, followTitle }) => {
+      if (this.#disposed) return;
+      this.#offs.push(followFavicon(this.store), followBadge(this.store), followTitle(this.store, globalThis.document, () => (this.#remote ? this.machine : undefined)));
+    });
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
+
+  #disposed = false;
 
   /** Whether the window is hidden and has gone quiet (whileHidden). */
   #quiet = false;
@@ -430,6 +436,7 @@ export class Controller {
   }
 
   dispose(): void {
+    this.#disposed = true;
     if (this.#quiet) releaseViews();
     void this.#gitLoaded?.then((g) => g.dispose());
     this.forecast.dispose();
