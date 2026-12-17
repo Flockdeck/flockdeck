@@ -238,6 +238,14 @@ test("Settings search narrows the pages to those with a matching setting, and En
   assert.deepEqual(findSettings("default model"), [{ id: "project", matched: ["Model for new sessions"] }]);
   assert.deepEqual(findSettings("default provider"), [{ id: "project", matched: ["Provider for new sessions"] }]);
   assert.deepEqual(findSettings("sound"), [{ id: "notifications", matched: ["System notification"] }]);
+  // And the other words people use for settings that are there.
+  assert.deepEqual(findSettings("log out"), [{ id: "claude", matched: ["Sign-in"] }]);
+  assert.deepEqual(findSettings("token"), [{ id: "claude", matched: ["API keys"] }]);
+  assert.deepEqual(findSettings("disk space"), [{ id: "general", matched: ["Space for versions"] }]);
+  assert.deepEqual(findSettings("subagents"), [{ id: "project", matched: ["Ask before a session starts a helper"] }]);
+  assert.deepEqual(findSettings("read only"), [{ id: "devices", matched: ["Make Watch"] }]);
+  assert.deepEqual(findSettings("permissions"), [{ id: "devices", matched: ["Make Owner"] }]);
+  assert.deepEqual(findSettings("security"), [{ id: "audit", matched: ["Audit log"] }]);
 
   const { app } = await desk(t);
   const view = await mount(h(App.Provider, { value: app }, h(SettingsTab, {})));
