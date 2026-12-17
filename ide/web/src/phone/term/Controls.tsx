@@ -274,17 +274,18 @@ export function Controls(p: {
         {!app.watchOnly && (
           <>
             <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>
-              Attach photo
+              Attach photos
             </Button>
             <input
               ref={picker}
               type="file"
               hidden
+              multiple
               accept={imageTypes.join(",")}
               onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
+                const files = [...(e.currentTarget.files ?? [])];
                 e.currentTarget.value = "";
-                if (file) photo.attach(p.session, file);
+                photo.attach(p.session, files);
               }}
             />
           </>

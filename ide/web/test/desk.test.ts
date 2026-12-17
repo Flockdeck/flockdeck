@@ -523,3 +523,15 @@ test("a first connection that fails says so until one works, not Connecting agai
   host.down = false;
   await until(() => !text().includes("Cannot reach Flockdeck on"));
 });
+
+test("a session tab's Attach images picks several at once, as the phone's does", async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const m = host.addSession(p.id, "Moves", { state: "idle" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.sessions !== undefined);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: m.id })));
+  assert.match(html, />Attach images</);
+  assert.match(html, /<input type="file" hidden multiple accept=/);
+});

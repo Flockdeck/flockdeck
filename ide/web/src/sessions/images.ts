@@ -1,6 +1,6 @@
 // Images for a session, on the desk and the phone alike: those attached to a
 // session about to start, each uploaded as it is picked, the session starting
-// only once they are all there; and one sent to a running session.
+// only once they are all there; and those sent to a running session.
 import { useState } from "preact/hooks";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
@@ -39,15 +39,22 @@ export function useImageUploads(projectId: string | undefined) {
   };
 }
 
-/** An image sent to a running session, and whether it is still on its way: over the relay that takes a while. */
+/**
+ * Images sent to a running session, one after another so their paths go into
+ * Claude's prompt in the order picked, and whether any is still on its way:
+ * over the relay that takes a while.
+ */
 export function useSessionAttach() {
   const app = useApp();
   const [attaching, setAttaching] = useState(false);
   return {
     attaching,
-    attach(session: Session, file: File) {
+    attach(session: Session, files: readonly File[]) {
+      if (files.length === 0) return;
       setAttaching(true);
-      void attachToSession(app, session, file).finally(() => setAttaching(false));
+      void (async () => {
+        for (const f of files) await attachToSession(app, session, f);
+      })().finally(() => setAttaching(false));
     },
   };
 }
