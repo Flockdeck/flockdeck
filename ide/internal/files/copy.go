@@ -148,7 +148,7 @@ func copyFile(root *os.Root, from, to string, c copied) error {
 	if isStateFile(in) {
 		return errProtected
 	}
-	out, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, c.mode)
+	out, err := openOnDisk(root, to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, c.mode)
 	if err != nil {
 		return err
 	}
