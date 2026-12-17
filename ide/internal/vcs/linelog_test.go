@@ -38,6 +38,8 @@ func TestLineLogRefuses(t *testing.T) {
 		{PathParams: proto.PathParams{Path: "a.txt"}, Start: 0, End: 1},
 		{PathParams: proto.PathParams{Path: "a.txt"}, Start: 3, End: 2},
 		{PathParams: proto.PathParams{Path: "../a.txt"}, Start: 1, End: 1},
+		// An end no file read can reach is refused before anything is done.
+		{PathParams: proto.PathParams{Path: "a.txt"}, Start: 1, End: 1 << 60},
 	} {
 		_, err := LineLog(ctx, work, p)
 		code(t, err, proto.CodeInvalid)
