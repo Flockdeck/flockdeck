@@ -61,6 +61,8 @@ Fixes:
 - Saving a file whose folder is gone names the folder.
 - Only the 200 problems shown for a file are kept from a language
   server.
+- A language server that crashed three times ends its status with
+  what it said last, redacted, on Owner devices.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
