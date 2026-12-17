@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // The watcher polls the folders a client has looked at. A native watch holds a
@@ -111,6 +112,7 @@ func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context
 	// day, and waited on its end once for each.
 	if _, had := t.holders[held]; !had {
 		t.holders[held] = context.AfterFunc(held, func() {
+			defer guard.Recover("letting a window's hold on a checkout go")
 			w.mu.Lock()
 			delete(t.holders, held)
 			w.mu.Unlock()
