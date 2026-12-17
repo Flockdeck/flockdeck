@@ -348,7 +348,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	limits := limit.New(limit.Options{Changed: func(l proto.Limits) {
 		host.Broadcast("limits.changed", l)
 	}})
-	limit.Register(host, limits)
 	book, err := meter.Open(dir, func(event string, data any) {
 		host.Broadcast(event, data)
 		if u, ok := data.(proto.Usage); ok {
@@ -413,6 +412,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
+	// A limit the person clears is cleared from the sessions that ran into it,
+	// so the next host does not bring it back.
+	limit.Register(host, limits, sessions.LimitCleared)
 	// However the host stops, the sessions running then start again with the
 	// next host. Stop is told as the stop begins, so a session's process that
 	// the system ends meanwhile is not taken for one that ended on its own,

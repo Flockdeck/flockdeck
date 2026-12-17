@@ -544,3 +544,33 @@ func TestARefusalSaysToDoAgainWhatWasBeingDone(t *testing.T) {
 		t.Errorf("start: %v", err)
 	}
 }
+
+// Credit that ran out has no reset time. Once the person clears the limit it
+// stays cleared through a restart, while the session still shows it ran out;
+// running out again after that is told again.
+func TestAClearedLimitStaysClearedAfterARestart(t *testing.T) {
+	f := newFixture(t)
+	noKeyInTheEnvironment(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	out := f.start(t, proto.SessionStartParams{})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "StopFailure", Error: "billing_error"})
+	f.LimitCleared()
+
+	f.o.Limits = &fakeLimits{}
+	m, _ := f.reopen(t)
+	if hits := f.o.Limits.(*fakeLimits).hits; len(hits) != 0 {
+		t.Errorf("a cleared limit came back after the restart: %v", hits)
+	}
+	if got := sessionOf(t, m, out.ID); got.State != proto.StateLimited || got.Limit == nil {
+		t.Errorf("the session after the restart: %+v", got)
+	}
+
+	f.Apply(out.ID, out.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	f.Apply(out.ID, out.LaunchID, Event{Name: "StopFailure", Error: "billing_error"})
+	f.o.Limits = &fakeLimits{}
+	f.reopen(t)
+	if hits := f.o.Limits.(*fakeLimits).hits; !slices.Equal(hits, []proto.LimitReason{proto.LimitBilling}) {
+		t.Errorf("running out again, after the restart: %v", hits)
+	}
+}

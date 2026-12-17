@@ -313,6 +313,7 @@ func (s *session) follow(e Event) bool {
 			// server's, and Continue locally would not help.
 			s.rest(proto.StateLimited)
 			s.Limit = &proto.SessionLimit{Reason: reason}
+			s.cleared = false
 		} else if s.Background == 0 {
 			s.rest(proto.StateFinished)
 		} else {

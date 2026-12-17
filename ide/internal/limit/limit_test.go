@@ -107,7 +107,7 @@ func TestAWatchWindowReadsTheLimit(t *testing.T) {
 	tr, _ := newTracker()
 	tr.Hit(proto.LimitBilling)
 	srv := api.New(api.Options{})
-	Register(srv, tr)
+	Register(srv, tr, nil)
 	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var got proto.Limits
 	if e := watch.Call("limits.get", proto.Empty{}, &got); e != nil || !got.Limited {
@@ -161,12 +161,14 @@ func TestALimitEndsSoonAfterWakingPastItsReset(t *testing.T) {
 
 // Credit that ran out has no reset time, and with every session moved off
 // Anthropic no turn ends well to clear it: an Owner ends it, and every
-// window hears so. A Watch window may not.
+// window hears so, as do the sessions that ran into it. A Watch window may
+// not.
 func TestAnOwnerEndsALimitWithNoResetTime(t *testing.T) {
 	tr, c := newTracker()
 	tr.Hit(proto.LimitBilling)
 	srv := api.New(api.Options{})
-	Register(srv, tr)
+	sessions := 0
+	Register(srv, tr, func() { sessions++ })
 	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
 	var got proto.Limits
 	if e := watch.Call("limits.clear", proto.Empty{}, &got); e == nil {
@@ -181,5 +183,25 @@ func TestAnOwnerEndsALimitWithNoResetTime(t *testing.T) {
 	}
 	if last := c.calls[len(c.calls)-1]; last.Limited {
 		t.Errorf("windows were last told %+v", last)
+	}
+	if sessions != 1 {
+		t.Errorf("the sessions were told of %d clears, want the Owner's one", sessions)
+	}
+}
+
+// A panic as a limit ends, such as in what hears of it, is recovered: the
+// timer runs reset in a goroutine of its own.
+func TestAPanicAsALimitEndsIsRecovered(t *testing.T) {
+	tr, c := newTracker()
+	tr.o.Changed = func(l proto.Limits) {
+		if !l.Limited {
+			panic("changed")
+		}
+	}
+	tr.Windows([]proto.UsageWindow{{Percent: 100, ResetsAt: c.now.Add(30 * time.Second).Unix()}})
+	c.now = c.now.Add(time.Minute)
+	c.f()
+	if tr.State().Limited {
+		t.Error("the limit did not end")
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/guard"
 )
 
 // Timer is a pending call that can be cancelled.
@@ -165,6 +166,8 @@ const recheck = time.Minute
 // reset ends a limit whose reset time has come, and looks again in recheck
 // at one whose reset time has not.
 func (t *Tracker) reset() {
+	// The timer runs this in a goroutine of its own.
+	defer guard.Recover("ending a limit whose reset came")
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.o.Now()
@@ -177,8 +180,9 @@ func (t *Tracker) reset() {
 	t.publish()
 }
 
-// Register adds limits.get and limits.clear to srv.
-func Register(srv *api.Server, t *Tracker) {
+// Register adds limits.get and limits.clear to srv. cleared, if set, is told
+// after the person clears the limit, and may call back into t.
+func Register(srv *api.Server, t *Tracker, cleared func()) {
 	srv.Handle("limits.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Limits, error) {
 		return t.State(), nil
 	}))
@@ -187,6 +191,9 @@ func Register(srv *api.Server, t *Tracker) {
 	// off Anthropic, none does. The person says when it is over.
 	srv.Handle("limits.clear", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Limits, error) {
 		t.Clear()
+		if cleared != nil {
+			cleared()
+		}
 		return t.State(), nil
 	}))
 }
