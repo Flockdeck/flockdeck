@@ -162,6 +162,7 @@ test("a project with no sessions offers Resume only when it has an earlier conve
   const resume = () => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Resume");
   assert.ok(!resume(), "Resume with nothing to resume");
   assert.match(view.root.textContent!, /Start Claude, or open a file\./);
+  assert.match(view.root.textContent!, /F1 lists the keyboard shortcuts\./, "where a new user learns what the keys do");
   host.earlier = [{ conversationId: "c1", title: "Fix the login", updatedAt: "2026-12-01T10:00:00Z" }];
   await settled(() => app.switchProject(p.id));
   view.unmount();
