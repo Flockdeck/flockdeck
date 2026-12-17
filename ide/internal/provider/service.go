@@ -22,11 +22,16 @@ type Runtime interface {
 }
 
 // Server is a runtime that runs the provider's server itself, so it has a
-// status and can download the provider's model.
+// status.
 type Server interface {
 	Runtime
 	// Status is where p's server is now.
 	Status(p Provider) proto.ProviderStatus
+}
+
+// Downloader is a server that can also download the provider's model.
+type Downloader interface {
+	Server
 	// Download starts downloading p's model and returns once it has
 	// started; the status says how it goes.
 	Download(p Provider) error
@@ -70,9 +75,10 @@ type Service struct {
 type Options struct {
 	Store Store
 	Probe Probe
-	// Ollama runs the servers of Ollama providers; a service's server is
-	// only checked for an answer.
+	// Ollama and MLXASM run the servers of those kinds of provider; a
+	// service's server is only checked for an answer.
 	Ollama Runtime
+	MLXASM Runtime
 	// NamedBy is what names the provider with id as its own, such as "the
 	// project orchard", which keeps it from being removed. It may be nil.
 	NamedBy func(id string) []string
@@ -92,6 +98,7 @@ func New(o Options) (*Service, error) {
 		runtimes: map[proto.ProviderKind]Runtime{
 			proto.ProviderCustom: reachable{o.Probe},
 			proto.ProviderOllama: o.Ollama,
+			proto.ProviderMLXASM: o.MLXASM,
 		},
 	}, nil
 }
@@ -280,9 +287,9 @@ func (s *Service) Download(id string) error {
 	if err != nil {
 		return err
 	}
-	server, ok := s.runtimes[p.Kind].(Server)
-	if !ok {
-		return api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
+	server, err := s.downloader(p)
+	if err != nil {
+		return err
 	}
 	return server.Download(p)
 }
@@ -293,11 +300,22 @@ func (s *Service) CancelDownload(id string) error {
 	if err != nil {
 		return err
 	}
-	server, ok := s.runtimes[p.Kind].(Server)
-	if !ok {
-		return api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
+	server, err := s.downloader(p)
+	if err != nil {
+		return err
 	}
 	return server.CancelDownload(p)
+}
+
+// downloader is the runtime that downloads p's model, or why there is none.
+func (s *Service) downloader(p Provider) (Downloader, error) {
+	if server, ok := s.runtimes[p.Kind].(Downloader); ok {
+		return server, nil
+	}
+	if p.Local() {
+		return nil, api.Errorf(proto.CodeInvalid, "%s runs the model file it was given; Flockdeck downloads none for it", p.Name)
+	}
+	return nil, api.Errorf(proto.CodeInvalid, "%s's models are downloaded on its own server", p.Name)
 }
 
 // Models is the model ids the server of the provider with id lists. The

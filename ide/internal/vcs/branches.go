@@ -173,12 +173,14 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 
 // writesFiles checks what every command that writes the working tree needs:
 // a repository, and no setting of its own that makes git run a program as it
-// compares, writes or merges files or signs a commit.
-func writesFiles(ctx context.Context, dir string) error {
-	if _, err := repo(ctx, dir); err != nil {
-		return err
+// compares, writes or merges files or signs a commit. It gives the
+// checkout's prefix (see repo).
+func writesFiles(ctx context.Context, dir string) (prefix string, err error) {
+	prefix, err = repo(ctx, dir)
+	if err != nil {
+		return "", err
 	}
-	return gitFailed(gitx.UnsafeWriteConfig(ctx, dir))
+	return prefix, gitFailed(gitx.UnsafeWriteConfig(ctx, dir))
 }
 
 // Switch checks out local branch name, or with remote the remote-tracking
@@ -186,7 +188,8 @@ func writesFiles(ctx context.Context, dir string) error {
 // carries changes in the working tree across, and refuses when one would be
 // written over.
 func Switch(ctx context.Context, dir, name string, remote bool) error {
-	if err := writesFiles(ctx, dir); err != nil {
+	prefix, err := writesFiles(ctx, dir)
+	if err != nil {
 		return err
 	}
 	if !remote {
@@ -199,7 +202,7 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 			}
 			return coded(proto.CodeConflict, fmt.Sprintf("%s is checked out in the worktree %s, and a branch can be checked out in one place only. Open that worktree, or make a new branch from %s", name, filepath.Base(other), name))
 		}
-		if err := switchTargets(ctx, dir, "refs/heads/"+name); err != nil {
+		if err := switchTargets(ctx, dir, prefix, "refs/heads/"+name); err != nil {
 			return err
 		}
 		return gitFailed(gitx.WriteIndex(dir, "", "switch", "--no-guess", "--end-of-options", name))
@@ -212,7 +215,7 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	} else if !there {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
 	}
-	if err := switchTargets(ctx, dir, "refs/remotes/"+name); err != nil {
+	if err := switchTargets(ctx, dir, prefix, "refs/remotes/"+name); err != nil {
 		return err
 	}
 	// Named in full: git refuses a bare name a tag also has, and the local
@@ -255,11 +258,12 @@ func CreateBranch(ctx context.Context, dir, name, from string, switchTo bool) er
 	if !switchTo {
 		return gitFailed(gitx.WriteIndex(dir, "", "branch", "--no-track", "--end-of-options", name, start))
 	}
-	if err := writesFiles(ctx, dir); err != nil {
+	prefix, err := writesFiles(ctx, dir)
+	if err != nil {
 		return err
 	}
 	if start != "HEAD" {
-		if err := switchTargets(ctx, dir, start); err != nil {
+		if err := switchTargets(ctx, dir, prefix, start); err != nil {
 			return err
 		}
 	}

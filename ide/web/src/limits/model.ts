@@ -1,7 +1,7 @@
 // Where a session that ran out of Claude usage can continue meanwhile, and
 // which sessions left Anthropic for that.
 import type { Provider, Session } from "../../../proto/ts/proto.ts";
-import { anthropicId, isAnthropic } from "../providers/model.ts";
+import { anthropicId, isAnthropic, runsHere } from "../providers/model.ts";
 
 /**
  * The providers a session can continue on, and the one offered first: its
@@ -10,7 +10,7 @@ import { anthropicId, isAnthropic } from "../providers/model.ts";
  */
 export function continueChoices(providers: readonly Provider[], projectProvider: string | undefined): { list: Provider[]; first: string | undefined } {
   const list = providers.filter((p) => !isAnthropic(p.id));
-  const first = list.find((p) => p.id === projectProvider) ?? list.find((p) => p.kind === "ollama") ?? list[0];
+  const first = list.find((p) => p.id === projectProvider) ?? list.find((p) => runsHere(p.kind)) ?? list[0];
   return { list, first: first?.id };
 }
 

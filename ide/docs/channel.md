@@ -467,7 +467,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
 | `push.showing` | Watch | The sessions the calling window has on screen while its page is in view, and from minor 8 `focused`, whether the window has the focus; kept until the connection closes (8.8) |
-| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page |
+| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page. From minor 21, `defaultRelay` is the relay used when none is chosen; `remote.set` with it as `relay` goes back to it. An older host sends none |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
 | `remote.billingLink` | Owner | |
@@ -487,12 +487,12 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `keys.list` | Owner | |
 | `keys.set` | Owner | |
 | `keys.remove` | Owner | |
-| `providers.list` | Owner | The built-in Anthropic provider first, then the user's, and the presets to add one from. A provider's token is never sent: `hasToken` says whether one is kept |
-| `providers.set` | Owner | Adds a provider, or changes the one with the id given. An empty token keeps the one kept, unless `clearToken`. Each change, here and in `providers.remove`, sends the new list as `providers.changed` to Owner connections, so every window shows the same one |
+| `providers.list` | Owner | The built-in Anthropic provider first, then the user's, and the presets to add one from. A provider's token is never sent: `hasToken` says whether one is kept. From minor 22 a preset may have `unavailable`, why its kind cannot run on the machine, such as mlx-asm other than on a Mac; it is listed all the same |
+| `providers.set` | Owner | Adds a provider, or changes the one with the id given. An empty token keeps the one kept, unless `clearToken`. Each change, here and in `providers.remove`, sends the new list as `providers.changed` to Owner connections, so every window shows the same one. From minor 22, kind `mlxasm` is an mlx-asm the user built, with `program` (the program in its checkout; empty finds `mlx-asm` on PATH), `modelPath`, and optionally `draftPath` and `draftCount` (1 to 7), `q4`, `contextLength`, `idleTimeout` and `port`. Paths are absolute, on the machine; the host never downloads the program or a model. Refused other than on a Mac, where mlx-asm serves |
 | `providers.remove` | Owner | Sessions running on it keep running. Refused while a project or role names it, with their names |
 | `providers.test` | Owner | Makes the provider's server ready as a session start would, and lets it go: an error says why a session on it would be refused |
 | `providers.models` | Owner | The model ids the provider's server lists, read by the host |
-| `providers.status` | Owner | Where the server Flockdeck runs for an Ollama provider is: stopped, starting, downloading (with bytes done of total), loading, ready (with the GPU memory the model uses) or refused (with the reason), and a warning when the Ollama app has a model loaded too. Another provider has no state |
+| `providers.status` | Owner | Where the server Flockdeck runs for an Ollama provider, or from minor 22 an mlx-asm provider, is: stopped, starting, downloading (with bytes done of total), loading, ready (with the GPU memory the model uses) or refused (with the reason), and a warning when the Ollama app has a model loaded too. Another provider has no state |
 | `providers.pull` | Owner | Starts downloading an Ollama provider's model and returns; `provider.status` events, which go to Owner connections only, follow the download. Only the Download button calls it |
 | `providers.cancelPull` | Owner | From minor 15. Ends the download `providers.pull` started; its status then says it was cancelled, with `model_missing`, and Ollama keeps what came down, so a download again goes on from there. With no download under way, `conflict` |
 | `claude.status` | Owner | |

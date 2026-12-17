@@ -8,7 +8,11 @@ export const kindNames: Record<ProviderKind, string> = {
   anthropic: "Anthropic",
   custom: "Anthropic-compatible service",
   ollama: "Local (Ollama)",
+  mlxasm: "mlx-asm (local)",
 };
+
+/** The program Flockdeck runs for a provider of a kind whose server runs on the machine. */
+const programNames: Partial<Record<ProviderKind, string>> = { ollama: "Ollama", mlxasm: "mlx-asm" };
 
 /** A provider's extra variables as lines of NAME=value, for editing. */
 export const envText = (env: readonly EnvPair[] | undefined) => (env ?? []).map((e) => `${e.name}=${e.value}`).join("\n");
@@ -37,7 +41,7 @@ export function parseEnv(text: string): { env: EnvPair[] } | { error: string } {
  * What the server Flockdeck runs for a provider is doing, as a line of text;
  * empty for a provider whose server Flockdeck does not run.
  */
-export const statusText = (st: ProviderStatus | undefined): string => statusParts(st).join("");
+export const statusText = (st: ProviderStatus | undefined, kind?: ProviderKind): string => statusParts(st, "", kind).join("");
 
 /** Where a download was when it was first seen: when, and how many bytes it had. */
 export interface Sample {
@@ -61,17 +65,18 @@ export function leftText(start: Sample, done: number, total: number, now: number
  * statusText in two: what is happening, read out as it changes, and how far
  * a download has got, shown after it but not read out at every percent.
  */
-export function statusParts(st: ProviderStatus | undefined, left = ""): [string, string] {
+export function statusParts(st: ProviderStatus | undefined, left = "", kind?: ProviderKind): [string, string] {
   if (st?.state === "downloading" && st.total) return ["Downloading the model", `: ${sizeText(st.completed ?? 0)} of ${sizeText(st.total)}${left}`];
-  return [stateText(st), ""];
+  return [stateText(st, kind), ""];
 }
 
-function stateText(st: ProviderStatus | undefined): string {
+function stateText(st: ProviderStatus | undefined, kind: ProviderKind = "ollama"): string {
   switch (st?.state) {
     case "stopped":
       return "Stopped. It starts with the first session.";
     case "starting":
-      return "Starting Ollama...";
+      // mlx-asm loads its model before it answers.
+      return kind === "mlxasm" ? "Starting mlx-asm and loading the model..." : `Starting ${programNames[kind] ?? "the server"}...`;
     case "downloading":
       return "Downloading the model...";
     case "loading":
@@ -84,13 +89,24 @@ function stateText(st: ProviderStatus | undefined): string {
   return "";
 }
 
-/** Whether a status says the model is missing, or its download failed, so a download is the next step. */
-export const needsDownload = (st: ProviderStatus | undefined) => st?.state === "refused" && (st.code === "model_missing" || st.code === "pull_failed");
+/**
+ * Whether a status says an Ollama provider's model is missing, or its
+ * download failed, so a download is the next step. mlx-asm runs a file the
+ * user gives, which nothing here downloads.
+ */
+export const needsDownload = (st: ProviderStatus | undefined, kind: ProviderKind | undefined) =>
+  kind === "ollama" && st?.state === "refused" && (st.code === "model_missing" || st.code === "pull_failed");
 
 /** What a provider's row says it runs on. */
 export function providerLine(p: Provider): string {
+  if (p.kind === "mlxasm") return [kindNames.mlxasm, `port ${p.port}`, fileName(p.modelPath)].filter(Boolean).join(", ");
   const where = p.kind === "ollama" ? `Ollama on port ${p.port}` : p.baseUrl;
   return [kindNames[p.kind], where, p.model].filter(Boolean).join(", ");
+}
+
+/** The last part of a path, on any system. */
+function fileName(path: string | undefined): string {
+  return path?.split(/[\\/]/).pop() ?? "";
 }
 
 /** The scheme, host and port of an address, or the text when it is not one. */

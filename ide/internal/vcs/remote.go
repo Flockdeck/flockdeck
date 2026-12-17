@@ -36,12 +36,9 @@ func Pull(ctx context.Context, dir string, mode proto.PullMode) (proto.PullResul
 	// starts an operation, so none may be under way.
 	check := writesFiles
 	if mode != "" {
-		check = func(ctx context.Context, dir string) error {
-			_, err := startsOperation(ctx, dir)
-			return err
-		}
+		check = startsOperation
 	}
-	if err := check(ctx, dir); err != nil {
+	if _, err := check(ctx, dir); err != nil {
 		return res, err
 	}
 	out, err := gitx.Pull(dir, gitx.PullMode(mode))

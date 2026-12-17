@@ -39,7 +39,7 @@ export function DownloadButton(p: { provider: Provider }) {
     <>
       <OwnerButton
         small
-        variant={needsDownload(st) ? "primary" : undefined}
+        variant={needsDownload(st, "ollama") ? "primary" : undefined}
         disabledReason={noOllama ? "Install Ollama from ollama.com first" : undefined}
         busyLabel={busy ? "Downloading..." : undefined}
         onClick={() => void pulling.run(() => app.transport.call("providers.pull", { id: p.provider.id }))}
@@ -73,6 +73,11 @@ export function useProviderTests() {
       try {
         await app.transport.call("providers.test", { id: x.id });
         setTested((t) => ({ ...t, [x.id]: "Reachable" }));
+        // mlx-asm was started for the test, and says what it serves.
+        if (x.kind === "mlxasm") {
+          const { models } = await app.transport.call("providers.models", { id: x.id });
+          setTested((t) => ({ ...t, [x.id]: servingText(models) }));
+        }
       } catch (e) {
         setTested((t) => ({ ...t, [x.id]: errorText(e, app.machine) }));
       }
@@ -95,17 +100,24 @@ export function askRemove(app: Controller, list: Loaded<ProviderList>, x: Provid
   });
 }
 
+/** What a tested mlx-asm says it serves. */
+export const servingText = (models: readonly string[]) => (models.length ? `Ready, serving ${models.join(", ")}` : "Reachable");
+
 /** A preset as the form starts with it. */
 export const fromPreset = (preset: ProviderPreset): Provider => ({ ...preset.provider, id: "" });
 
-/** Choose a kind of provider, then Add opens the form for it. */
+/**
+ * Choose a kind of provider, then Add opens the form for it. A kind that
+ * cannot run on the machine is listed, and says why when chosen.
+ */
 export function AddProvider(p: { presets: readonly ProviderPreset[]; onAdd: (start: Provider) => void }) {
   const [preset, setPreset] = useState("");
+  const unavailable = p.presets.find((x) => x.id === preset)?.unavailable;
   return (
     <div class="actions">
-      <Select label="Add" value={preset} options={[{ value: "", label: "Choose a kind" }, ...p.presets.map((x) => ({ value: x.id, label: x.name }))]} onInput={setPreset} />
+      <Select label="Add" value={preset} options={[{ value: "", label: "Choose a kind" }, ...p.presets.map((x) => ({ value: x.id, label: x.name }))]} onInput={setPreset} hint={unavailable} />
       <OwnerButton
-        disabledReason={preset ? undefined : "Choose a kind of provider"}
+        disabledReason={!preset ? "Choose a kind of provider" : unavailable}
         onClick={() => {
           const found = p.presets.find((x) => x.id === preset);
           if (found) p.onAdd(fromPreset(found));

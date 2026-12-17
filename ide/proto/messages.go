@@ -1490,11 +1490,13 @@ type KeySetParams struct {
 type ProviderKind string
 
 // Provider kinds. Anthropic is the built-in default, which runs Claude Code
-// as it is set up on the computer.
+// as it is set up on the machine. MLXASM, from minor 22, is an mlx-asm the
+// user built, run by the host on a model file the user gives, on a Mac.
 const (
 	ProviderAnthropic ProviderKind = "anthropic"
 	ProviderCustom    ProviderKind = "custom"
 	ProviderOllama    ProviderKind = "ollama"
+	ProviderMLXASM    ProviderKind = "mlxasm"
 )
 
 // EnvPair is one variable a provider adds to Claude Code's environment.
@@ -1536,12 +1538,23 @@ type Provider struct {
 	ModelsURL string       `json:"modelsUrl,omitempty"`
 	Env       []EnvPair    `json:"env,omitempty"`
 	HasToken  bool         `json:"hasToken,omitempty"`
-	// The Ollama server's settings, for kind ollama only.
+	// The settings of a server the host runs: ContextLength, IdleTimeout
+	// and Port for kinds ollama and mlxasm, KVCacheType and Parallel for
+	// ollama only.
 	ContextLength int    `json:"contextLength,omitempty"`
 	KVCacheType   string `json:"kvCacheType,omitempty"`
 	Parallel      int    `json:"parallel,omitempty"`
 	IdleTimeout   string `json:"idleTimeout,omitempty"` // a Go duration, such as 10m
 	Port          int    `json:"port,omitempty"`
+	// The mlx-asm server's settings, for kind mlxasm only, from minor 22.
+	// Program is the path of the mlx-asm program in its checkout, or empty
+	// to find it on PATH; ModelPath and DraftPath are GGUF files on the
+	// machine. Q4 runs the model with 4-bit weights.
+	Program    string `json:"program,omitempty"`
+	ModelPath  string `json:"modelPath,omitempty"`
+	DraftPath  string `json:"draftPath,omitempty"`
+	DraftCount int    `json:"draftCount,omitempty"`
+	Q4         bool   `json:"q4,omitempty"`
 }
 
 // ProviderPreset is a kind of provider the user can add, with what the form
@@ -1550,6 +1563,9 @@ type ProviderPreset struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Provider Provider `json:"provider"`
+	// Unavailable, from minor 22, is why this kind cannot run on the
+	// machine; it is offered all the same, with the reason.
+	Unavailable string `json:"unavailable,omitempty"`
 }
 
 // ProviderList answers the providers methods. The built-in Anthropic provider

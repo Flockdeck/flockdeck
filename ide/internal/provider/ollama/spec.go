@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/provider"
+	"github.com/jmwri/flockdeck/ide/internal/provider/localserver"
 )
 
 // defaultIdleTimeout is provider.DefaultIdleTimeout as a duration. The
@@ -74,7 +75,15 @@ func (s Spec) validate() error {
 func (s Spec) hostPort() string { return "127.0.0.1:" + strconv.Itoa(s.Port) }
 
 // baseURL is what `claude` is given as ANTHROPIC_BASE_URL.
-func (s Spec) baseURL() string { return "http://" + s.hostPort() }
+func (s Spec) baseURL() string { return localserver.BaseURL(s.Port) }
+
+// The spec as localserver reads it.
+func (s Spec) Key() string            { return s.ID }
+func (s Spec) Filled() Spec           { return s.withDefaults() }
+func (s Spec) Check() error           { return s.validate() }
+func (s Spec) ListenPort() int        { return s.Port }
+func (s Spec) Idle() time.Duration    { return s.IdleTimeout }
+func (s Spec) SameServer(o Spec) bool { return s.sameServer(o) }
 
 // serverSettings are the variables Flockdeck sets on `ollama serve`. Every
 // other variable of the host's environment passes through, so OLLAMA_MODELS

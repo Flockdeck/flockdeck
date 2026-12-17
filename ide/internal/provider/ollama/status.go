@@ -7,44 +7,26 @@ import (
 	"unicode/utf8"
 
 	hostapi "github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/provider/localserver"
 )
 
-// State is where a provider's server is in its life.
-type State string
+// The status types are the shared ones of every local server.
+type (
+	State  = localserver.State
+	Status = localserver.Status
+	Code   = localserver.Code
+)
 
 const (
-	Stopped  State = "stopped"
-	Starting State = "starting"
-	Loading  State = "loading"
-	Ready    State = "ready"
-	// Downloading means Pull is fetching the model; Completed and Total
-	// say how far it has got.
-	Downloading State = "downloading"
-	// Refused means the last Prepare failed; Reason says why.
-	Refused State = "refused"
+	Stopped     = localserver.Stopped
+	Starting    = localserver.Starting
+	Loading     = localserver.Loading
+	Ready       = localserver.Ready
+	Downloading = localserver.Downloading
+	Refused     = localserver.Refused
 )
 
-// Status is what the UI shows for a provider.
-type Status struct {
-	State State
-	// VRAM is the GPU memory the loaded model uses, in bytes, when Ready.
-	VRAM uint64
-	// Reason is why the server was refused, and Code which of the reasons
-	// the UI acts on it is.
-	Reason string
-	Code   Code
-	// Warning is something the user should know that did not stop the
-	// server, such as the Ollama app having a model of its own loaded.
-	Warning string
-	// Completed and Total are the bytes of the current download step, while
-	// Downloading; zero for a step with no size.
-	Completed, Total int64
-}
-
-// Code says which refusal a Refused status is, for the reasons the UI
-// offers a next step for. Other refusals have none.
-type Code string
-
+// The codes of the refusals the UI offers a next step for.
 const (
 	CodeNotInstalled Code = "not_installed"
 	CodeModelMissing Code = "model_missing"

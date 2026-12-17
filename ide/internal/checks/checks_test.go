@@ -488,7 +488,7 @@ func TestAMergeReadsItsSummaryOnce(t *testing.T) {
 	for _, run := range gittest.Runs(t, func() {
 		res, err = r.Merge(context.Background(), "p", side, main, s.Commit, s.IntoCommit, false)
 	}) {
-		if strings.Contains(run, "rev-list --count") {
+		if strings.Contains(run, "rev-list") && strings.Contains(run, "--count") {
 			counts++
 		}
 	}

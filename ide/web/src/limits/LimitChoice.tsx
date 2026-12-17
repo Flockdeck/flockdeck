@@ -15,6 +15,7 @@ import { useProviderStatus } from "../providers/status.ts";
 import { ProviderStatusLine } from "../providers/ProviderStatusLine.tsx";
 import { DownloadButton } from "../providers/ProviderActions.tsx";
 import { needsDownload } from "../providers/setup.ts";
+import { runsHere } from "../providers/model.ts";
 import { startOrAsk } from "../sessions/memory.ts";
 import { SiteLinks } from "../app/sitelinks.tsx";
 
@@ -44,8 +45,9 @@ export function LimitChoice(p: LimitNoticeProps) {
   const add = p.add ?? { where: "Settings", open: () => app.openSettings("providers") };
   const name = target?.name;
   // A local model not downloaded yet, or downloading, is got from here, not from Settings.
-  const download = needsDownload(st) || st?.state === "downloading";
-  const notYet = st?.state === "downloading" ? "Its model is still downloading" : needsDownload(st) ? "Download its model first" : undefined;
+  const missing = needsDownload(st, target?.kind);
+  const download = missing || st?.state === "downloading";
+  const notYet = st?.state === "downloading" ? "Its model is still downloading" : missing ? "Download its model first" : undefined;
   return (
     <Banner tone="warning" title={limitTitle({ reason: s.limit?.reason, resetsAt: s.limit?.resetsAt })}>
       {list.length === 0 ? (
@@ -54,7 +56,7 @@ export function LimitChoice(p: LimitNoticeProps) {
         <span>Continue on another provider meanwhile? The session starts again there and resumes its conversation.</span>
       )}
       {list.length > 1 && <Select label="Continue on" value={to ?? ""} options={list.map((x) => ({ value: x.id, label: x.name }))} onInput={setChosen} />}
-      {target?.kind === "ollama" && <ProviderStatusLine provider={target} named />}
+      {runsHere(target?.kind) && <ProviderStatusLine provider={target} named />}
       <div class="actions">
         {download && target && <DownloadButton provider={target} />}
         {list.length === 0 ? (

@@ -9,6 +9,9 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { hostHas } from "../app/hostcaps.ts";
 import { noPushText, pushBrowser, pushHere, pushPlace, unsubscribe } from "./push.ts";
 import { pushOn } from "./usePush.ts";
+/** Why there is no push: remote access is off, or its relay has none. */
+export const pushNeedsText = "Push needs remote access, through a relay that supports it.";
+
 const columns = [
   ["waiting", "Waiting"],
   ["finished", "Finished"],
@@ -60,10 +63,31 @@ export function PushDevices() {
     <>
       <h3>Push to devices</h3>
       {status.self && (
-        <Switch label="Push to this device" checked={mine} saving={busy} disabled={!mine && (!status.key || !browser)} onChange={(v) => void here(v)} />
+        <Switch
+          label="Push to this device"
+          byDefault={false}
+          hint="A notification here when a session needs you, even with this page closed."
+          checked={mine}
+          saving={busy}
+          disabled={!mine && (!status.key || !browser)}
+          onChange={(v) => void here(v)}
+        />
       )}
       {status.self && !browser && <p class="muted">{noPushText(pushPlace())}</p>}
-      {!status.key && <p class="muted">Push needs remote access and a relay that supports it.</p>}
+      {!status.key && (
+        <p class="muted">
+          {pushNeedsText}
+          {/* A remote device is connected through the relay, so remote access is on there already. */}
+          {!machine && (
+            <>
+              {" "}
+              <Button variant="link" onClick={() => app.openSettings("remote")}>
+                Remote and account
+              </Button>
+            </>
+          )}
+        </p>
+      )}
       {status.devices.length > 0 && (
         <table class="push-devices">
           <thead>

@@ -51,7 +51,7 @@ type note struct {
 // nil logger discards.
 func ForProviders(opts Options, notes string, changed func(proto.ProviderStatus), logger *log.Logger) *Providers {
 	if changed != nil {
-		opts.Changed = func(id string, s Status) { changed(view(id, s)) }
+		opts.Changed = func(id string, s Status) { changed(s.View(id)) }
 	}
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
@@ -87,7 +87,7 @@ func (a *Providers) Release(p provider.Provider) { a.rt.Release(SpecOf(p)) }
 
 // Status is where p's server is.
 func (a *Providers) Status(p provider.Provider) proto.ProviderStatus {
-	return view(p.ID, a.rt.Status(p.ID))
+	return a.rt.Status(p.ID).View(p.ID)
 }
 
 // Download starts downloading p's model and returns; the status says how it
@@ -218,12 +218,4 @@ func refusal(p provider.Provider, model string, err error) error {
 		return &provider.Refusal{Why: p.Model + " is not downloaded", Fix: "Download it on the Providers page in Settings"}
 	}
 	return &proto.Error{Code: proto.CodeUnavailable, Message: explain(err)}
-}
-
-// view is a status as the API carries it.
-func view(id string, s Status) proto.ProviderStatus {
-	return proto.ProviderStatus{
-		ID: id, State: proto.ProviderState(s.State), VRAM: int64(s.VRAM), Reason: s.Reason, Code: proto.ProviderCode(s.Code), Warning: s.Warning,
-		Completed: s.Completed, Total: s.Total,
-	}
 }

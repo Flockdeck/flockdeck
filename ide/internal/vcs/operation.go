@@ -56,30 +56,45 @@ func operationFrom(ctx context.Context, dir string, answers []string) proto.Oper
 	if len(answers) < len(operationMarks)+1 {
 		return ""
 	}
-	at := func(p string) string {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
-		return p
-	}
-	exists := func(p string) bool {
-		_, err := os.Stat(p)
-		return err == nil
-	}
-	// A repository that keeps its refs in reftable keeps CHERRY_PICK_HEAD
-	// and REVERT_HEAD in its tables, not as files: there git is asked.
-	reftable := exists(filepath.Join(at(answers[0]), "reftable"))
+	tables := inReftable(dir, answers[0])
 	for i, m := range operationMarks {
-		if exists(at(answers[i+1])) {
+		if markSet(ctx, dir, answers[i+1], m.name, m.ref, tables) {
 			return m.op
-		}
-		if m.ref && reftable {
-			if _, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", m.name); err == nil {
-				return m.op
-			}
 		}
 	}
 	return ""
+}
+
+// gitFile is p, a path git gave in answer to a question asked in dir, as a
+// path from anywhere.
+func gitFile(dir, p string) string {
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	return p
+}
+
+// inReftable says whether the repository whose common git directory git
+// named common, asked in dir, keeps its refs in reftable. Such a repository
+// keeps MERGE_HEAD, CHERRY_PICK_HEAD and REVERT_HEAD in its tables, not as
+// files.
+func inReftable(dir, common string) bool {
+	_, err := os.Stat(filepath.Join(gitFile(dir, common), "reftable"))
+	return err == nil
+}
+
+// markSet says whether the operation mark name is set in dir: its file is
+// at path, which git named for it, or, for a ref in a repository whose refs
+// are in reftable, git is asked.
+func markSet(ctx context.Context, dir, path, name string, ref, tables bool) bool {
+	if _, err := os.Stat(gitFile(dir, path)); err == nil {
+		return true
+	}
+	if !ref || !tables {
+		return false
+	}
+	_, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", name)
+	return err == nil
 }
 
 // operationMarks are what git keeps in its folder while each operation is
@@ -140,11 +155,7 @@ func gitPath(ctx context.Context, dir, name string) (string, error) {
 	if err != nil {
 		return "", gitFailed(err)
 	}
-	path = strings.TrimSpace(path)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	return path, nil
+	return gitFile(dir, strings.TrimSpace(path)), nil
 }
 
 // writing is writesFiles, and the checkout's prefix and the operation under
@@ -363,7 +374,8 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 	if mode != proto.ResetSoft && mode != proto.ResetMixed && mode != proto.ResetHard {
 		return coded(proto.CodeInvalid, "a reset is soft, mixed or hard")
 	}
-	if _, err := startsOperation(ctx, dir); err != nil {
+	prefix, err := startsOperation(ctx, dir)
+	if err != nil {
 		return err
 	}
 	id, err := resetTarget(ctx, dir, commit, expectedHead)
@@ -371,7 +383,7 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 		return err
 	}
 	if mode == proto.ResetHard {
-		if err := resetTargets(ctx, dir, id); err != nil {
+		if err := resetTargets(ctx, dir, prefix, id); err != nil {
 			return err
 		}
 	}
@@ -381,30 +393,28 @@ func Reset(ctx context.Context, dir, commit string, mode proto.ResetMode, expect
 
 // resetTargets checks with plainTarget each file a hard reset to the commit
 // id writes or deletes: those the working tree has other than the commit has.
-func resetTargets(ctx context.Context, dir, id string) error {
-	return listedTargets(ctx, dir, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
+// prefix is the checkout's (see repo).
+func resetTargets(ctx context.Context, dir, prefix, id string) error {
+	return listedTargets(ctx, dir, prefix, "diff-index", "--name-only", "--no-renames", "-z", id, "--")
 }
 
 // switchTargets checks with plainTarget each file that checking out the
 // commit target writes or deletes: those HEAD has other than it has, or all of
 // target's before the first commit. Changes in the working tree are carried
-// across, and git refuses to write over them.
-func switchTargets(ctx context.Context, dir, target string) error {
+// across, and git refuses to write over them. prefix is the checkout's.
+func switchTargets(ctx context.Context, dir, prefix, target string) error {
 	if _, err := line(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
-		return listedTargets(ctx, dir, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
+		return listedTargets(ctx, dir, prefix, "ls-tree", "-r", "--name-only", "--full-tree", "-z", "--end-of-options", target)
 	}
 	// reads no working tree: between commits.
-	return listedTargets(ctx, dir, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
+	return listedTargets(ctx, dir, prefix, "diff", "--name-only", "--no-renames", "-z", "HEAD", target, "--")
 }
 
 // listedTargets checks with plainTarget each path git lists, NUL-separated,
 // when run with args: from the repository's top, as git names them, since a
-// checkout changes the whole repository.
-func listedTargets(ctx context.Context, dir string, args ...string) error {
-	prefix, err := repo(ctx, dir)
-	if err != nil {
-		return err
-	}
+// checkout changes the whole repository. prefix is dir's from its top, which
+// the command that called it has already asked git for.
+func listedTargets(ctx context.Context, dir, prefix string, args ...string) error {
 	out, err := gitx.ReadOnly(ctx, dir, args...)
 	if err != nil {
 		return gitFailed(err)

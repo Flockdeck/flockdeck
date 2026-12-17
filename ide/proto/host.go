@@ -15,9 +15,12 @@ type LogTail struct {
 // RemoteState answers remote.get: remote access and the relay account. The
 // host holds no payment details; billing and sign-on are the relay's pages.
 type RemoteState struct {
-	Enabled      bool   `json:"enabled"`
-	Connected    bool   `json:"connected"`
-	Relay        string `json:"relay"`
+	Enabled   bool   `json:"enabled"`
+	Connected bool   `json:"connected"`
+	Relay     string `json:"relay"`
+	// DefaultRelay is the relay used when none is chosen, for Settings to
+	// name and go back to. From minor 21.
+	DefaultRelay string `json:"defaultRelay,omitempty"`
 	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
 	// ClientQR is ClientOrigin as a QR code, while remote access is on, for a
 	// phone to open the remote page: one row per string, '1' for dark.

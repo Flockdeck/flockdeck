@@ -43,8 +43,15 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 	return trees, err
 }
 
-// worktreesKeyed is Worktrees with each tree's gitx.Status.Key, by its path.
-func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Worktree, map[string]string, error) {
+// treeRead is what the list read of one tree: its gitx.Status.Key, and the
+// commit it had checked out.
+type treeRead struct {
+	key, head string
+}
+
+// worktreesKeyed is Worktrees with what the list read of each tree, by its
+// path.
+func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Worktree, map[string]treeRead, error) {
 	// Both only read; the list is let go if root is no repository.
 	var all []gitx.Worktree
 	var listErr error
@@ -57,7 +64,7 @@ func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Workt
 	if listErr != nil {
 		return nil, nil, gitFailed(listErr)
 	}
-	keys := map[string]string{}
+	read := map[string]treeRead{}
 	var base string
 	for _, w := range all {
 		if w.Main {
@@ -71,7 +78,7 @@ func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Workt
 		}
 		t := proto.Worktree{Path: filepath.Clean(w.Path), Branch: w.Label(), Main: w.Main, Prunable: w.Prunable,
 			Dirty: w.Status.Dirty + w.Status.Untracked, Made: !w.Main && !w.Prunable && madeByFlockdeck(w.Path)}
-		keys[t.Path] = w.Status.Key
+		read[t.Path] = treeRead{key: w.Status.Key, head: w.Head}
 		if !w.Main && !w.Prunable && base != "" && w.Head != "" {
 			// Merged is nothing ahead. A count git cannot give keeps the tree.
 			behind, ahead, ok := apart(ctx, root, base, w.Head)
@@ -95,7 +102,7 @@ func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Workt
 		}
 		out = append(out, t)
 	}
-	return out, keys, nil
+	return out, read, nil
 }
 
 // apart counts the commits of base that head lacks, and of head that base
@@ -139,24 +146,33 @@ func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto
 		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
 	}
 	defer scratch.Close()
-	return forecastIn(ctx, root, trees, scratch, func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
+	snap := func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error) {
 		return snapshotTree(ctx, t.Path, scratch, base, t.Dirty > 0)
-	})
+	}
+	land := func(ctx context.Context, base, head string) (string, bool, error) {
+		return gitx.MergedCommit(ctx, root, scratch, base, head)
+	}
+	return forecastIn(ctx, root, trees, nil, scratch, snap, land)
 }
+
+// lander is gitx.MergedCommit of head onto base, in the forecast's scratch
+// store.
+type lander = func(ctx context.Context, base, head string) (commit string, ok bool, err error)
 
 // snapshotTree is gitx.Snapshot, which a test counts.
 var snapshotTree = gitx.Snapshot
 
 // forecastIn is Forecast in scratch, with each tree's snapshot from snap.
 // base is the project folder's commit; snap is called for a few trees at
-// once.
-func forecastIn(ctx context.Context, root string, trees []proto.Worktree, scratch *gitx.Scratch, snap func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error)) ([]proto.Overlap, []proto.MergeOrder, error) {
+// once. read is what the list read of each tree, when the trees came from
+// one in the same request. land makes the merge order's landings.
+func forecastIn(ctx context.Context, root string, trees []proto.Worktree, read map[string]treeRead, scratch *gitx.Scratch, snap func(ctx context.Context, t proto.Worktree, base string) (gitx.Snap, error), land lander) ([]proto.Overlap, []proto.MergeOrder, error) {
 	out := []proto.Overlap{}
 	order := []proto.MergeOrder{}
 	if len(trees) < 2 {
 		return out, order, nil
 	}
-	base, err := gitx.ReadOnly(ctx, root, "rev-parse", "HEAD")
+	base, err := headOf(ctx, read, root)
 	if err != nil {
 		return out, order, unanswered(err)
 	}
@@ -181,7 +197,7 @@ func forecastIn(ctx context.Context, root string, trees []proto.Worktree, scratc
 		errs := make([]error, len(batch))
 		waits := make([]func(), len(batch))
 		for i, t := range batch {
-			waits[i] = meanwhile(func() { got[i], errs[i] = snap(ctx, t, strings.TrimSpace(base)) })
+			waits[i] = meanwhile(func() { got[i], errs[i] = snap(ctx, t, base) })
 		}
 		for _, wait := range waits {
 			wait()
@@ -217,12 +233,23 @@ func forecastIn(ctx context.Context, root string, trees []proto.Worktree, scratc
 			out = append(out, o)
 		}
 	}
-	out, heads, err := mainConflicts(ctx, root, scratch, trees, out)
+	out, heads, err := mainConflicts(ctx, root, scratch, trees, read, out)
 	if err != nil {
 		return out, order, err
 	}
-	order, err = mergeOrder(ctx, root, scratch, heads, out)
+	order, err = mergeOrder(ctx, root, scratch, land, heads, out)
 	return out, order, err
+}
+
+// headOf is the commit checked out at path: the one the list read earlier in
+// the same request, or git's answer when the list read none (a tree with no
+// commit yet, or trees that came from no list).
+func headOf(ctx context.Context, read map[string]treeRead, path string) (string, error) {
+	if h := read[path].head; commitID.MatchString(h) && strings.Trim(h, "0") != "" {
+		return h, nil
+	}
+	out, err := gitx.ReadOnly(ctx, path, "rev-parse", "HEAD")
+	return strings.TrimSpace(out), err
 }
 
 // unanswered is err as the forecast's error when git gave no answer (see
@@ -244,14 +271,14 @@ type branchHead struct {
 // mainConflicts adds, for each branch not yet merged, the files it cannot be
 // merged into the project folder's commit over. The comparison above sees only
 // what differs from that commit. It gives the branches it compared.
-func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, out []proto.Overlap) ([]proto.Overlap, []branchHead, error) {
+func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, read map[string]treeRead, out []proto.Overlap) ([]proto.Overlap, []branchHead, error) {
 	var heads []branchHead
 	at := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Main })
 	if at < 0 {
 		return out, heads, nil
 	}
 	main := trees[at].Path
-	base, err := gitx.ReadOnly(ctx, main, "rev-parse", "HEAD")
+	base, err := headOf(ctx, read, main)
 	if err != nil {
 		return out, heads, unanswered(err)
 	}
@@ -260,7 +287,7 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 		if t.Main || t.Prunable || t.Merged || compared == maxCompared {
 			continue
 		}
-		head, err := gitx.ReadOnly(ctx, t.Path, "rev-parse", "HEAD")
+		head, err := headOf(ctx, read, t.Path)
 		if err != nil {
 			if err := unanswered(err); err != nil {
 				return out, heads, err
@@ -268,14 +295,14 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 			continue
 		}
 		compared++
-		files, clean, err := radar.Predict(ctx, root, scratch, strings.TrimSpace(base), strings.TrimSpace(head))
+		files, clean, err := radar.Predict(ctx, root, scratch, base, head)
 		if err != nil {
 			if err := unanswered(err); err != nil {
 				return out, heads, err
 			}
 			continue
 		}
-		heads = append(heads, branchHead{path: t.Path, head: strings.TrimSpace(head), base: strings.TrimSpace(base), clean: clean})
+		heads = append(heads, branchHead{path: t.Path, head: head, base: base, clean: clean})
 		if clean || len(files) == 0 {
 			continue
 		}
@@ -305,20 +332,23 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 // against the result, and only for two branches whose work overlaps: two
 // that touch no file in common cannot conflict. So the pairs are at most
 // those of the trees compared above.
-func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads []branchHead, overlaps []proto.Overlap) ([]proto.MergeOrder, error) {
+func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, land lander, heads []branchHead, overlaps []proto.Overlap) ([]proto.MergeOrder, error) {
 	order := make([]proto.MergeOrder, 0, len(heads))
 	touch := func(a, b string) bool {
 		return slices.ContainsFunc(overlaps, func(o proto.Overlap) bool { return o.A == a && o.B == b || o.A == b && o.B == a })
 	}
 	for _, a := range heads {
 		o := proto.MergeOrder{Path: a.path, Clean: a.clean}
-		if a.clean {
-			landed, ok, err := gitx.MergedCommit(ctx, root, scratch, a.base, a.head)
+		after := func(b branchHead) bool { return b.path != a.path && b.clean && touch(a.path, b.path) }
+		// Landing a costs a merge and a commit, so it is done only for a
+		// branch that would merge after it.
+		if a.clean && slices.ContainsFunc(heads, after) {
+			landed, ok, err := land(ctx, a.base, a.head)
 			if err := unanswered(err); err != nil {
 				return order, err
 			}
 			for _, b := range heads {
-				if err != nil || !ok || b.path == a.path || !b.clean || !touch(a.path, b.path) {
+				if err != nil || !ok || !after(b) {
 					continue
 				}
 				files, clean, err := radar.Predict(ctx, root, scratch, landed, b.head)
@@ -654,14 +684,14 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		}
 		repo := named(p).Repo
 		return worktreeLists.get(ctx, filepath.Clean(dir)+"\x00"+repo, func(ctx context.Context) (proto.WorktreeList, error) {
-			trees, keys, err := worktreesKeyed(ctx, dir, used)
+			trees, read, err := worktreesKeyed(ctx, dir, used)
 			if err != nil {
 				return none, err
 			}
 			for i := range trees {
 				trees[i].Repo = repo
 			}
-			overlaps, order, err := keptForecasts.forecast(ctx, dir, trees, keys)
+			overlaps, order, err := keptForecasts.forecast(ctx, dir, trees, read)
 			if err != nil {
 				return none, err
 			}
