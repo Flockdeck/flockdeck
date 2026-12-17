@@ -16,12 +16,31 @@ Sessions:
 - "I've added credit", or "Claude's usage is back", ends a limit with
   no reset time (protocol minor 23), then offers the move back.
 - A limit's notice names the provider a session can continue on, and
-  its Add a provider opens Settings on the Add field.
+  its Add a provider opens the Add field, in Settings and in the
+  phone's More.
+- A cleared limit stays cleared after a restart.
+
+First run:
+
+- The Claude Code banner says to install it on the machine.
+- Remote, while off, says to turn it on to use the phone.
+- Nothing committed yet: commit in Changes, or Review on the phone.
+- A first folder that will not open names the path and what to do.
+
+Local models:
+
+- Test says why a provider cannot start, and the fix.
+- A removed provider's server stops once its sessions end, and its
+  download ends.
 
 Accessibility:
 
 - A limit's notice keeps the focus and tells a screen reader what
   changed.
+- The phone reads out a question with no card, Text size, a failed
+  send, and More's rows without a state; Escape closes Find.
+- Attach image is read out, the queue form takes the focus and
+  closes with Escape, and Settings reads out a provider's Test.
 
 Performance:
 
@@ -29,6 +48,17 @@ Performance:
   17.6 MiB in place of 37.8 MiB with four connections.
 - Merge previews, merges and branch summaries run git fewer times
   (from v1.0.39).
+- The desktop window's first load is 133,089 to 129,183 bytes
+  compressed.
+- The stuck-session check sleeps with no session working, the change
+  sweep waits for a checkout, and the desktop app checks on Flockdeck
+  every 30 s while linked and for an update's restart only when due.
+- The screen watcher no longer copies each terminal's replay.
+
+Fixes:
+
+- A window holds each checkout once, however long it stays open.
+- Finished helpers of ended sessions go after a week, while running.
 
 Site:
 
