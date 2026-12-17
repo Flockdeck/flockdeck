@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/internal/guard"
 	"github.com/jmwri/flockdeck/internal/heldfile"
@@ -390,7 +391,7 @@ func WorktreePaths(repoRoot string, branches []string) []string {
 
 	paths := make([]string, len(branches))
 	for n, branch := range branches {
-		name := filepath.Base(repoRoot) + "-" + worktreeSegment(branch)
+		name := worktreeName(filepath.Base(repoRoot), branch)
 		path := filepath.Join(parent, name)
 		// The last name tried is checked like the rest, so a hundred
 		// collisions end in a name that is merely unlikely rather than one
@@ -637,6 +638,28 @@ func foldPath(path string) string {
 		return strings.ToLower(path)
 	}
 	return path
+}
+
+// maxWorktreeName is the most bytes a worktree's folder name is given. A
+// name is at most 255 bytes on Linux and 255 UTF-16 units on Windows and
+// macOS, which no more bytes than that can exceed, and room is left for the
+// "-N" or "-<nanoseconds>" that steps around a name taken.
+const maxWorktreeName = 255 - 20
+
+// worktreeName is the folder of a worktree for branch beside the repository
+// called repo. A branch git takes, whose parts are each short enough, can
+// still make a name too long for any folder once its slashes are dashes:
+// git then refused to add the worktree with "Filename too long".
+func worktreeName(repo, branch string) string {
+	name := repo + "-" + worktreeSegment(branch)
+	if len(name) <= maxWorktreeName {
+		return name
+	}
+	cut := maxWorktreeName
+	for cut > 0 && !utf8.RuneStart(name[cut]) {
+		cut--
+	}
+	return strings.TrimRight(name[:cut], "-. ")
 }
 
 // worktreeSegment turns a branch name into one directory name.
