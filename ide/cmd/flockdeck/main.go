@@ -524,8 +524,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Quit: func() { _ = desk.MarkQuit(dir); end() },
 	}
 	hostctl.RegisterUpdates(host, version, updates)
-	if starts, err := openAutostart(dir, self); err != nil {
-		logger.Printf("autostart: %v", err)
+	starts, startsErr := openAutostart(dir, self)
+	if startsErr != nil {
+		logger.Printf("autostart: %v", startsErr)
 	} else {
 		if addsItself(self, version) {
 			if err := starts.Started(); err != nil {
@@ -534,7 +535,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		autostart.Register(host, starts, trust.IsLocal, devices.Record)
 	}
-	checked := sharedSources(dir, self)
+	checked := sharedSources(dir, starts, startsErr)
 	checked.Claude = claudeOnPath(func(ctx context.Context) proto.ClaudeStatus { return sessions.Account(ctx, "") })
 	checked.Host = runningHost(ln.Addr().(*net.TCPAddr).Port)
 	checked.Updater = hostUpdates{updater: updater, settings: prefs.Get}

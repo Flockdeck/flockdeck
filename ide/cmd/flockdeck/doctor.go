@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/doctor"
@@ -71,7 +72,8 @@ func doctorCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 // commandSources are what flockdeck doctor reads: this computer as it is,
 // and the host only through host.json and its proof.
 func commandSources(dir, self string) doctor.Sources {
-	s := sharedSources(dir, self)
+	starts, err := openAutostart(dir, self)
+	s := sharedSources(dir, starts, err)
 	s.Claude = claudeOnPath(claude.Inspect)
 	s.Host = probedHost(dir)
 	s.Updater = savedUpdates(dir)
@@ -91,7 +93,8 @@ func commandSources(dir, self string) doctor.Sources {
 }
 
 // sharedSources are the sources the command and the host read alike.
-func sharedSources(dir, self string) doctor.Sources {
+// starts is the login item as openAutostart opened it, or err.
+func sharedSources(dir string, starts *autostart.Autostart, err error) doctor.Sources {
 	s := doctor.Sources{
 		Git:    gitVersion(gitx.Version),
 		Folder: state.Folder{Dir: dir},
@@ -99,10 +102,10 @@ func sharedSources(dir, self string) doctor.Sources {
 	}
 	// Without a home folder, paths are shown whole.
 	s.Home, _ = os.UserHomeDir()
-	if a, err := openAutostart(dir, self); err != nil {
+	if err != nil {
 		s.LoginItem = unreadable{err}
 	} else {
-		s.LoginItem = a
+		s.LoginItem = starts
 	}
 	return s
 }
