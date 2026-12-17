@@ -35,6 +35,13 @@ Local models:
 - The mlx-asm kind is "Local (mlx-asm)".
 - Cancel download is Pause download, and says what came down is kept.
 
+Settings:
+
+- Start at sign-in and the daily update check say "On by default."
+- Search finds logout, prettier, gofmt and LSP.
+- A Watch device's General and Terminal say which settings it can
+  change.
+
 Notifications:
 
 - Tapping a push opens what it is about in the desktop layout too.
