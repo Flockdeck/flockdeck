@@ -280,10 +280,7 @@ func (s *Service) Test(ctx context.Context, id string) error {
 		return err
 	}
 	if _, err := s.Prepare(ctx, p, ""); err != nil {
-		if refused := (*Refusal)(nil); errors.As(err, &refused) {
-			return refused.Message("test it again")
-		}
-		return err
+		return NotReady(p, err, "test it again")
 	}
 	s.Release(p)
 	return nil

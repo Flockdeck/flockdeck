@@ -610,24 +610,12 @@ func (c *Conn) coded(what string, err error) *proto.Error {
 	if errors.As(err, &coded) {
 		return coded
 	}
-	if DiskFull(err) {
+	if said := systemError(err); said != nil {
 		c.srv.opts.Log.Printf("api: %s: %v", what, err)
-		return &proto.Error{Code: proto.CodeUnavailable, Message: DiskFullMessage}
-	}
-	if ReadOnly(err) {
-		c.srv.opts.Log.Printf("api: %s: %v", what, err)
-		return &proto.Error{Code: proto.CodeUnavailable, Message: ReadOnlyMessage}
+		return said
 	}
 	return c.internal(what, err)
 }
-
-// DiskFullMessage is what a write the disk had no room for says, git's too.
-// What was being written is still in the window, or still the old file on
-// disk.
-const DiskFullMessage = "the disk is full; free some space, then try again"
-
-// ReadOnlyMessage is what a write to a disk that takes none says.
-const ReadOnlyMessage = "the disk is read-only, so nothing could be saved on it"
 
 // internal logs what went wrong and returns an error holding only the id to
 // find it by.
