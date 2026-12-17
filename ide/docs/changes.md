@@ -34,8 +34,8 @@ Search:
 
 Performance:
 
-- First loads: the phone 48,188 to 46,304 bytes compressed, the
-  desktop window 127,673 to 126,565.
+- First loads, compressed: the phone 2,538 bytes smaller, the desktop
+  window 1,734 and the entry 1,093.
 - The working-tree check is remembered per folder.
 - A working session's tools redraw only its head; Team redraws only
   the lines that change.
