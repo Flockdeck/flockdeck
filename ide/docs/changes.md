@@ -87,6 +87,8 @@ Fixes:
 - A merge refused since its review says whether the target moved or
   the branch was already merged.
 - Whole-word search and replace know the letters of any script.
+- A notification tap for a desktop whose pairing is gone says so and
+  opens no other.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
