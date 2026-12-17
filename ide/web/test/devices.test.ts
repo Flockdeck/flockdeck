@@ -372,3 +372,37 @@ test("pairing says what a safety code is where it first comes up, and a Team wit
   const { noHelpersText } = await import("../src/team/TeamTab.tsx");
   assert.match(noHelpersText, /started by a manager \(a session whose role can start helpers\)/);
 });
+
+test("revoking or making Watch the device in use says what is lost and the way back", async (t) => {
+  const { lowerSelfText, revokeSelfText } = await import("../src/devices/Devices.tsx");
+  const host = new FakeHost();
+  // The first device is the one in use.
+  host.pairDevice("This phone");
+  host.devices[0]!.pending = false;
+  host.devices[0]!.role = "owner";
+  host.pairDevice("Laptop");
+  host.devices[1]!.pending = false;
+  host.devices[1]!.role = "owner";
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  const dialog = () => view.root.querySelector(".dialog")?.textContent ?? "";
+  const ask = async (name: string, action: string) => {
+    const row = [...view.root.querySelectorAll("tbody tr")].find((tr) => tr.querySelector("td")?.textContent?.startsWith(name));
+    await settled(() => button(row as HTMLElement, action).click());
+    await until(() => !!view.root.querySelector(".dialog"));
+  };
+  await until(() => !!view.root.textContent?.includes("Laptop"));
+  for (const [action, text] of [["Revoke...", revokeSelfText(app.machine)], ["Make Watch...", lowerSelfText(app.machine)]] as const) {
+    await ask("This phone", action);
+    assert.ok(dialog().includes(text), dialog());
+    await settled(() => button(view.root.querySelector(".dialog")!, "Cancel").click());
+    await ask("Laptop", action);
+    assert.ok(!dialog().includes(text), "not for another device");
+    await settled(() => button(view.root.querySelector(".dialog")!, "Cancel").click());
+  }
+  assert.match(revokeSelfText("build-01"), /pair it from build-01 or an Owner device/);
+  assert.match(lowerSelfText("build-01"), /open Settings > Devices on build-01 or another Owner device/);
+});
