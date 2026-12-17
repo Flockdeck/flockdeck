@@ -82,3 +82,26 @@ func TestTheTraysRestartAndQuitAskAboutUnsavedEdits(t *testing.T) {
 		t.Fatalf("asked %q", titles)
 	}
 }
+
+// Closing the window loses the page's unsaved edits, unless the app is
+// quitting, which asked already; the question is the one the tray asks,
+// titled for closing.
+func TestClosingTheWindowLosesUnsavedEditsUnlessQuitting(t *testing.T) {
+	var asked []string
+	s := &appShell{}
+	s.unsaved.ask = func(title, _, yes string) bool { asked = append(asked, title+"|"+yes); return true }
+	if s.closeLoses() {
+		t.Error("nothing unsaved, and closing loses it")
+	}
+	s.unsaved.set(true)
+	if !s.closeLoses() {
+		t.Error("unsaved edits, and closing loses nothing")
+	}
+	if !s.mayClose() || !slices.Equal(asked, []string{"Close the window?|Close"}) {
+		t.Errorf("asked %q", asked)
+	}
+	s.quitting.Store(true)
+	if s.closeLoses() {
+		t.Error("quitting, and asked again")
+	}
+}

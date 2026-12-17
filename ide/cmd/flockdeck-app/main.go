@@ -62,7 +62,8 @@ type appShell struct {
 	prefs    keptFile[attention.Prefs]
 	// quitting is set once the app is on its way out.
 	quitting atomic.Bool
-	// unsaved asks before the tray or the menu ends the page's unsaved edits.
+	// unsaved asks before the tray, the menu or closing the window ends the
+	// page's unsaved edits.
 	unsaved unsavedGuard
 }
 
@@ -112,6 +113,7 @@ func main() {
 	badge.service = &optionalService{name: "badge", inner: badge.d}
 	s := &appShell{win: win, link: &hostLink{dir: dir, changed: make(chan struct{}, 1)}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
 	s.unsaved.ask = s.confirm
+	win.losing, win.leave = s.closeLoses, s.mayClose
 	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
@@ -299,6 +301,13 @@ func (s *appShell) RestartHost() {
 		guard.Go("restarting Flockdeck", s.keeper.restart)
 	}
 }
+
+// closeLoses reports whether closing the window now would lose the page's
+// unsaved edits: quitting asked already, where there were any.
+func (s *appShell) closeLoses() bool { return !s.quitting.Load() && s.unsaved.pending() }
+
+// mayClose asks whether to close the window and lose the page's unsaved edits.
+func (s *appShell) mayClose() bool { return s.unsaved.mayLeave("Close the window?", "Close") }
 
 // Quit asks the page's Quit question, which says what quitting stops, the
 // page's unsaved edits among it, when the host is there to quit; without one,
