@@ -95,7 +95,7 @@ func (x *replacer) spans(line []byte, limit int) [][]int {
 	}
 	var out [][]int
 	for _, m := range x.re.FindAllSubmatchIndex(line, lineMatches) {
-		if m[1] > m[0] && len(out) < limit {
+		if m[1] > m[0] && len(out) < limit && x.hit(line, m) {
 			out = append(out, m)
 		}
 	}
