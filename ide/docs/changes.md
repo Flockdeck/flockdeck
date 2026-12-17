@@ -37,8 +37,15 @@ Phone:
 - On its side with the keyboard up, the header and status line hide.
 - A dropped connection while typing shows its title and Try again.
 
+Pairing:
+
+- Verify says what a Watch device cannot do.
+- The Home Screen hint shows in Safari on iPhone and iPad, and says how.
+- A link for a desktop already paired says so, with Open.
+
 Desktop app:
 
+- The tray says "Connecting to Flockdeck" until it first reaches it.
 - The tray offers a release ready to install, with one notification.
 - Closing the window with unsaved edits asks first.
 - Started at sign-in, the app waits in the tray for a slow start.
