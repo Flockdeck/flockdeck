@@ -47,6 +47,13 @@ Local models:
 - A removed provider's server stops once its sessions end, and its
   download ends.
 
+Updates:
+
+- "Update failed" says this version keeps running and where the log
+  is; "Will restart when idle" says what it waits for.
+- The download banner names the version, not the tag.
+- The phone's Update and restart row says why an update failed.
+
 Accessibility:
 
 - A limit's notice keeps the focus and tells a screen reader what
@@ -62,6 +69,8 @@ Performance:
 
 - Large answers are kept once for Flockdeck, not once per connection:
   17.6 MiB in place of 37.8 MiB with four connections.
+- Removing a worktree runs git 8 times instead of 13, and making one
+  13 instead of 16.
 - Merge previews, merges and branch summaries run git fewer times
   (from v1.0.39).
 - The desktop window's first load is 133,089 to 129,183 bytes
@@ -82,6 +91,8 @@ Fixes:
 - The lost-connection dialog says sessions start again after a
   restart.
 - The file API refuses a device opened in place of a file (Windows).
+- The desktop app holds an update's restart while edits are unsaved.
+- "Not formatted" says to try again in a moment.
 
 Security:
 
