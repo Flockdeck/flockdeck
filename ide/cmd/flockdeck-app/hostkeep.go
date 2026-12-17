@@ -75,6 +75,40 @@ func newHostKeeper(dir string, w *appWindow, notify func(attention.Notice), offe
 	}
 }
 
+// How often the keeper looks at the host. Each look reads host.json and asks
+// the host to prove it is the one named, which wakes both programs. While the
+// app's link to the host is up, the link ends the moment the host does, and
+// the keeper looks at once; until then it looks only now and then, for a host
+// that hangs with the link open. With no link it looks often, to start a host
+// that went soon after it goes.
+const (
+	keepLook       = 2 * time.Second
+	keepLookLinked = 30 * time.Second
+)
+
+// link is the app's connection to the host, as the keeper follows it.
+type link interface {
+	// linked reports whether the connection is up.
+	linked() bool
+	// changes has a mark each time it comes up or goes down.
+	changes() <-chan struct{}
+}
+
+// run looks at the host until step says the app is quitting: after each look,
+// once its wait is over or once the link comes up or goes down.
+func (k *hostKeeper) run(l link, after func(time.Duration) <-chan time.Time) {
+	for !k.step(time.Now()) {
+		wait := keepLook
+		if l.linked() {
+			wait = keepLookLinked
+		}
+		select {
+		case <-after(wait):
+		case <-l.changes():
+		}
+	}
+}
+
 // step looks at the host now, and reports whether the app is to stop
 // keeping it, as it is quitting.
 func (k *hostKeeper) step(now time.Time) bool {

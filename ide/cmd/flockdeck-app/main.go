@@ -108,7 +108,7 @@ func main() {
 	notesService := &optionalService{name: "notifications", inner: notes}
 	badge := &dockBadge{d: dock.New()}
 	badge.service = &optionalService{name: "badge", inner: badge.d}
-	s := &appShell{win: win, link: &hostLink{dir: dir}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
+	s := &appShell{win: win, link: &hostLink{dir: dir, changed: make(chan struct{}, 1)}, notifier: systemNotifier{notes, notesService}, prefs: newPrefsFile(dir)}
 	s.app = application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
@@ -193,13 +193,7 @@ func main() {
 func logTo(w io.Writer) { log.SetOutput(redact.Writer(w)) }
 
 // keepHost keeps the host running and the window on its page (hostKeeper).
-func (s *appShell) keepHost() {
-	for now := range time.Tick(2 * time.Second) {
-		if s.keeper.step(now) {
-			return
-		}
-	}
-}
+func (s *appShell) keepHost() { s.keeper.run(s.link, time.After) }
 
 // confirm asks question in a dialog with Restart and Cancel, and reports
 // whether Restart was chosen. Closing the dialog cancels.

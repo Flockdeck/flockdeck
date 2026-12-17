@@ -257,3 +257,67 @@ func TestWhatARestartStopsIsSaid(t *testing.T) {
 		}
 	}
 }
+
+type testLink struct {
+	up    bool
+	marks chan struct{}
+}
+
+func (l *testLink) linked() bool             { return l.up }
+func (l *testLink) changes() <-chan struct{} { return l.marks }
+
+// Each look at the host wakes both programs. The keeper looks every 2 s while
+// the app has no link to the host, and twice a minute while it has one, whose
+// end says the host went: then it looks again at once.
+func TestTheKeeperLooksSeldomWhileTheAppIsLinked(t *testing.T) {
+	dir := t.TempDir()
+	w := &fakeHostWindow{open: true}
+	looks, up := 0, true
+	k := &hostKeeper{
+		keep:    &desk.Keeper{Dir: dir, Down: keepDown, Every: keepEvery, Most: keepMost, Steady: keepSteady},
+		probe:   func() (string, bool) { looks++; return "http://127.0.0.1:5/#t=x", up },
+		start:   func() (string, error) { return "", errors.New("not started in a test") },
+		window:  w,
+		notify:  func(attention.Notice) {},
+		quitApp: func() {},
+		hung:    func() (desk.Hung, bool) { return desk.Hung{}, false },
+		offer:   func(bool) {},
+	}
+	l := &testLink{marks: make(chan struct{}, 1)}
+	waits, wake, done := make(chan time.Duration), make(chan time.Time), make(chan struct{})
+	go func() {
+		defer close(done)
+		k.run(l, func(d time.Duration) <-chan time.Time { waits <- d; return wake })
+	}()
+	// The looks in a minute. Between minutes the keeper waits, and what it is
+	// told of the link is changed only then.
+	<-waits
+	perMinute := func() int {
+		n := 0
+		for spent := time.Duration(0); spent < time.Minute; n++ {
+			wake <- time.Time{}
+			spent += <-waits
+		}
+		return n
+	}
+	if n := perMinute(); n != 30 {
+		t.Errorf("looked %d times a minute with no link, want 30", n)
+	}
+	l.up = true
+	if n := perMinute(); n != 2 {
+		t.Errorf("looked %d times a minute while linked, want 2", n)
+	}
+	before := looks
+	l.up = false
+	l.marks <- struct{}{}
+	if <-waits; looks != before+1 {
+		t.Fatalf("the link went and the keeper looked %d times, want once at once", looks-before)
+	}
+	// A host quit on purpose, with the window closed, ends the keeping.
+	up, w.open = false, false
+	if err := desk.MarkQuit(dir); err != nil {
+		t.Fatal(err)
+	}
+	wake <- time.Time{}
+	<-done
+}
