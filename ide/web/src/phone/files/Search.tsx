@@ -5,9 +5,10 @@ import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { errorText } from "../../app/errors.ts";
+import { HostError } from "../../net/transport.ts";
 import { onFilesChanged } from "../../compare/follow.ts";
 import { Placeholder } from "../../controls/index.ts";
-import { fileKey } from "../../files/buffers.ts";
+import { fileKey, goneText } from "../../files/buffers.ts";
 import { useUnsaved } from "../../files/held.ts";
 import { byFile, capped, capText, rank, textSearch, type SearchState } from "../../search/search.ts";
 import { scopeText } from "../../search/scope.ts";
@@ -30,7 +31,7 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId, sessions, repos } = useAppPick("projectId", "sessions", "repos", "projects");
+  const { projectId, sessions, repos, projects } = useAppPick("projectId", "sessions", "repos", "projects");
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
   // The project's mask, as the desk's search box keeps it.
@@ -38,10 +39,13 @@ export function Search(p: {
 
   // A failed read shows no names, and the text search still works. Changes
   // on disk read an older host's names again once a search needs them.
-  const names = useFileNames(app, projectId, "", query, typingPause, {
+  const { value: names, error: unread } = useFileNames(app, projectId, "", query, typingPause, {
     paused: !query,
     follow: (again) => [onFilesChanged(app.transport, projectId, "", again)],
-  }).value;
+  });
+  // The project's folder gone says so, with what to do, where the list would be empty.
+  const root = projects?.find((x) => x.id === projectId)?.root ?? "";
+  const gone = unread instanceof HostError && unread.code === "not_found" ? goneText(root, "in Projects on the machine") : undefined;
 
   useEffect(() => {
     if (!projectId || !query) return setFound(undefined);
@@ -86,6 +90,7 @@ export function Search(p: {
       {p.file || (
         <>
           {!projectId && <NoProject />}
+          {!query && gone && <Placeholder>{gone}</Placeholder>}
           {!query && unsaved.map((b) => file(b.ref.path, "unsaved changes"))}
           {!query && matches.filter((n) => !unsaved.some((b) => fileKey(b.ref) === fileKey({ projectId: projectId!, checkout: "", path: n }))).map((n) => file(n))}
           {query && (

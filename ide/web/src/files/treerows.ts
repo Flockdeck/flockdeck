@@ -2,7 +2,6 @@
 // drawn a screenful at a time.
 import type { Entry } from "../../../proto/ts/proto.ts";
 import { join } from "./paths.ts";
-import { visible } from "../app/text.ts";
 
 /** A folder's entries as read, or why it could not be. */
 export type Listing = Entry[] | { error: string };
@@ -44,5 +43,3 @@ export function treeLines(dirs: Record<string, Listing>, open: ReadonlySet<strin
   return lines;
 }
 
-/** What the tree says when the folder it shows is no longer on the disk. */
-export const goneText = (folder: string): string => `${visible(folder)} is not there any more. Put the folder back, or close the project from Projects.`;

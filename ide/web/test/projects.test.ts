@@ -11,6 +11,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { FirstOpen, ProjectsTab, shownClosed } from "../src/projects/ProjectsTab.tsx";
 import { joinFolder } from "../src/projects/FolderBrowser.tsx";
 import { chooseFolderMessage, chooseNativeFolder } from "../src/projects/folders.ts";
+import { projectLabel } from "../src/app/text.ts";
+import { ProjectPick } from "../src/phone/files/ProjectPick.tsx";
 import { desktopPost } from "../src/app/desktop.ts";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
@@ -237,4 +239,27 @@ test("a project renamed is shown by its new name and the dialog closes, even whe
   await until(() => !view.root.querySelector(".dialog"));
   assert.equal(app.state.projects![0]!.name, "grove");
   assert.ok(view.root.textContent!.includes("grove"));
+});
+
+test("two projects of one name are told apart by the folder each is in, and a name of its own stays as it is", () => {
+  const a = { name: "web", root: "/work/shop/web" };
+  const b = { name: "web", root: "C:\\work\\blog\\web\\" };
+  const c = { name: "api", root: "/work/shop/api" };
+  const all = [a, b, c];
+  assert.equal(projectLabel(a, all), "web (in shop)");
+  assert.equal(projectLabel(b, all), "web (in blog)");
+  assert.equal(projectLabel(c, all), "api");
+});
+
+test("the phone's project picker tells two projects of one name apart", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("web", "/work/shop/web");
+  host.addProject("web", "/work/blog/web");
+  const app = deskController(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => app.state.projects?.length === 2);
+  const view = await mount(h(App.Provider, { value: app }, h(ProjectPick, {})));
+  t.after(() => view.unmount());
+  const options = [...view.root.querySelectorAll("option")].map((o) => o.textContent);
+  assert.deepEqual(options, ["web (in shop)", "web (in blog)"]);
 });

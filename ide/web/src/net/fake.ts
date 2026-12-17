@@ -1074,6 +1074,7 @@ export class FakeHost {
       case "lsp.restart":
         return {};
       case "files.find": {
+        if (this.gone.has(p.projectId)) throw new HostError("not_found", "there is nothing at that path");
         // The letters of the query in order, whatever their case.
         const inOrder = (path: string) => {
           let at = 0;

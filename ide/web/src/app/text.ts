@@ -1,5 +1,5 @@
 // Small pieces of wording that several views share.
-import type { Checkout } from "../../../proto/ts/proto.ts";
+import type { Checkout, Project } from "../../../proto/ts/proto.ts";
 
 /** The line ending a text is written with: CRLF if it has any, else LF. The editors split and join lines with it. */
 export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
@@ -35,3 +35,10 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 /** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
 export const visible = (s: string): string =>
   s.replace(/[^\P{Cc}\n\t]|\p{Cf}|\p{Zl}|\p{Zp}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+
+/** x's name, with the folder its folder is in when another project has the same name. */
+export function projectLabel(x: Pick<Project, "name" | "root">, all: readonly Pick<Project, "name" | "root">[]): string {
+  if (!all.some((y) => y !== x && y.name === x.name)) return x.name;
+  const parent = x.root.replaceAll("\\", "/").replace(/\/+$/, "").split("/").slice(-2, -1)[0];
+  return parent ? `${x.name} (in ${visible(parent)})` : x.name;
+}

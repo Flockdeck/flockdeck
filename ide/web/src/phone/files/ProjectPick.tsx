@@ -1,6 +1,7 @@
 // Review and Files show one project; this says which, when there is a choice.
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Select } from "../../controls/index.ts";
+import { projectLabel } from "../../app/text.ts";
 
 export function ProjectPick() {
   const app = useApp();
@@ -10,7 +11,7 @@ export function ProjectPick() {
     <Select
       label="Project"
       value={projectId ?? ""}
-      options={projects.map((x) => ({ value: x.id, label: x.name }))}
+      options={projects.map((x) => ({ value: x.id, label: projectLabel(x, projects) }))}
       onInput={(id) => app.switchProject(id)}
     />
   );

@@ -367,3 +367,6 @@ export class Buffers {
     return this.dirty().map((b) => `==> ${b.ref.path} <==\n${b.text}`).join("\n\n");
   }
 }
+
+/** What is said when the folder shown is no longer on the disk; close: where the project can be closed. */
+export const goneText = (folder: string, close = "from Projects"): string => `${visible(folder)} is not there any more. Put the folder back, or close the project ${close}.`;
