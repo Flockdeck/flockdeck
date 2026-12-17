@@ -48,6 +48,21 @@ test("a reply to an earlier read that comes after a later one's is dropped", asy
   assert.equal(v.seen().value, "newer");
 });
 
+test("a value put in while a read is out is kept when the read's older answer comes", async (t) => {
+  const replies: Deferred<string>[] = [];
+  const v = await view(() => {
+    const reply = deferred<string>();
+    replies.push(reply);
+    return reply.promise;
+  });
+  t.after(v.close);
+  // As an event does, after the read was asked and before it is answered.
+  await settled(() => v.seen().set("from the event"));
+  await settled(() => replies[0]!.resolve("from the read"));
+  assert.equal(v.seen().value, "from the event");
+  assert.equal(v.seen().slow, false);
+});
+
 test("a failed read keeps the value and says why, and the next read that works clears the error", async (t) => {
   let next: () => Promise<string> = async () => "first";
   const v = await view(() => next());
