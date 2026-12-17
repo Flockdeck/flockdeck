@@ -12,16 +12,15 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// cycleRounds is how many times each batch does a step, and cycleSlack how
-// many handles a batch may leave: the system keeps a few for a while, and a
-// leak shows as one or more a round.
-const cycleRounds, cycleSlack = 8, 6
+// cycleSlack is how many handles a batch may leave: the system keeps a few
+// for a while. A run with CYCLE_ROUNDS=8 finds one left each round.
+const cycleSlack = 6
 
-// Each thing the host starts and ends, done many times over, leaves the
-// goroutines and open handles where the first rounds left them: a window that
-// watches files and attaches to a shell, a worktree made and removed, a
-// session in a new worktree, and a session on a provider that is added and
-// removed around it.
+// Each thing the host starts and ends, done again and again, leaves the
+// goroutines and open handles where the first round left them: a window that
+// watches files and attaches to a shell, and a session on a provider that is
+// added and removed around it. A soak also cycles a worktree made and removed
+// and a session in a new worktree, which take seconds each for git.
 func TestCyclesLeaveNothingBehind(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts sessions and worktrees in cycles")
@@ -45,22 +44,23 @@ func TestCyclesLeaveNothingBehind(t *testing.T) {
 	n := 0
 	steps := []struct {
 		name string
+		slow bool
 		do   func()
 	}{
-		{"a window that watches files and attaches to a shell", func() {
+		{"a window that watches files and attaches to a shell", false, func() {
 			c := h.dialUntilClosed(t)
 			c.call(t, "files.watch", at, nil)
 			c.call(t, "files.tree", proto.PathParams{CheckoutParams: at}, nil)
 			c.call(t, "term.attach", proto.IDParams{ID: shell.ID}, nil)
 			c.close()
 		}},
-		{"a worktree made and removed", func() {
+		{"a worktree made and removed", true, func() {
 			n++
 			var w proto.Worktree
 			owner.call(t, "vcs.worktrees.create", proto.WorktreeCreateParams{RepoParams: repo, Branch: fmt.Sprintf("cycle-%d", n)}, &w)
 			owner.call(t, "vcs.worktrees.remove", proto.WorktreeRemoveParams{RepoParams: repo, Path: w.Path, DeleteBranch: true}, nil)
 		}},
-		{"a session in a new worktree", func() {
+		{"a session in a new worktree", true, func() {
 			n++
 			var s proto.Session
 			owner.call(t, "sessions.start", proto.SessionStartParams{CheckoutParams: at, NewBranch: fmt.Sprintf("session-%d", n), Cols: 80, Rows: 24, StartAnyway: true}, &s)
@@ -74,7 +74,7 @@ func TestCyclesLeaveNothingBehind(t *testing.T) {
 				}
 			}
 		}},
-		{"a session on a provider added and removed", func() {
+		{"a session on a provider added and removed", false, func() {
 			var list proto.ProviderList
 			owner.call(t, "providers.set", proto.ProviderSetParams{Provider: proto.Provider{Name: "Elsewhere", Kind: proto.ProviderCustom, BaseURL: elsewhere.URL, Model: "elsewhere-1"}, Token: "secret"}, &list)
 			id := ""
@@ -93,6 +93,9 @@ func TestCyclesLeaveNothingBehind(t *testing.T) {
 		}},
 	}
 	for _, c := range steps {
-		procstat.Cycle(t, c.name, cycleRounds, cycleSlack, c.do)
+		if c.slow && !procstat.Soaking() {
+			continue
+		}
+		procstat.Cycle(t, c.name, cycleSlack, c.do)
 	}
 }

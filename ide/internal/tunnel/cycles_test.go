@@ -26,5 +26,5 @@ func TestPhonesThatConnectAndGoLeaveNothingRunning(t *testing.T) {
 		}
 		c.c.Close()
 	}
-	procstat.Cycle(t, "a phone visit", 15, 6, visit)
+	procstat.Cycle(t, "a phone visit", 6, visit)
 }

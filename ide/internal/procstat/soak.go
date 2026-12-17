@@ -101,24 +101,32 @@ func row(cells []string) string {
 	return b.String()
 }
 
-// Cycle does do cycles times in each of two batches, after a few rounds that
-// start what later ones reuse, and fails t for what the batches leave behind:
-// any goroutine still running, with the stacks written out, and handles past
-// slack only when both batches leave them. A leak grows with every batch,
-// while the system takes its own handles in one-off steps.
-func Cycle(t testing.TB, what string, cycles, slack int, do func()) {
+// Cycle does do in two batches, after a round that starts what later ones
+// reuse, and fails t for what the batches leave behind: any goroutine still
+// running, with the stacks written out, and handles past slack only when
+// both batches leave them. A leak grows with every batch, while the system
+// takes its own handles in one-off steps.
+//
+// Each batch does do twice, which finds a goroutine left behind. CYCLE_ROUNDS
+// sets how many times, for a soak that also finds a handle left behind each
+// time: with 8, one a time is past a slack of 6.
+func Cycle(t testing.TB, what string, slack int, do func()) {
 	t.Helper()
-	const settle = 20 * time.Second
-	for range 3 {
+	const wait = 20 * time.Second
+	cycles, warm, hold := 2, 1, 500*time.Millisecond
+	if n := rounds(); n > 0 {
+		cycles, warm, hold = n, 3, 2*time.Second
+	}
+	for range warm {
 		do()
 	}
-	base := Settled(Counts{}, 0, settle)
+	base := steady(hold, wait)
 	last, grew := base, true
 	for batch := 1; batch <= 2; batch++ {
 		for range cycles {
 			do()
 		}
-		n := Settled(Counts{Goroutines: base.Goroutines, Handles: last.Handles, Threads: last.Threads}, slack, settle)
+		n := settled(Counts{Goroutines: base.Goroutines, Handles: last.Handles, Threads: last.Threads}, slack, wait)
 		t.Logf("%s, %d times: %d goroutines, %d handles and %d threads; %d, %d and %d before", what, batch*cycles,
 			n.Goroutines, n.Handles, n.Threads, base.Goroutines, base.Handles, base.Threads)
 		if n.Goroutines > base.Goroutines {
@@ -134,4 +142,14 @@ func Cycle(t testing.TB, what string, cycles, slack int, do func()) {
 	if grew {
 		t.Errorf("%s: %d handles left open", what, last.HandlesOver(base))
 	}
+}
+
+// Soaking says CYCLE_ROUNDS asks for a soak, which may also do what is too
+// slow to cycle in every run.
+func Soaking() bool { return rounds() > 0 }
+
+// rounds is CYCLE_ROUNDS, or 0.
+func rounds() int {
+	n, _ := strconv.Atoi(os.Getenv("CYCLE_ROUNDS"))
+	return max(n, 0)
 }

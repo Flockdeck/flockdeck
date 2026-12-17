@@ -50,26 +50,27 @@ func (c Counts) HandlesOver(base Counts) int {
 	return more
 }
 
-// Settled waits up to wait for the counts to come down to want's, with slack
-// more handles allowed, and returns them then. With a zero want it waits for
-// all the counts to hold for two seconds instead, so that what is still
-// starting is not counted as left over later.
-func Settled(want Counts, slack int, wait time.Duration) Counts {
-	last, still := Counts{Goroutines: -1}, 0
-	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+// steady waits up to wait for the counts to hold for hold, so that what is
+// still starting is not counted as left over later, and returns them.
+func steady(hold, wait time.Duration) Counts {
+	last, since := CountsNow(), time.Now()
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		n := CountsNow()
-		if want.Goroutines > 0 {
-			if n.Goroutines <= want.Goroutines && n.HandlesOver(want) <= slack {
-				return n
-			}
-			continue
+		if n != last {
+			last, since = n, time.Now()
+		} else if time.Since(since) >= hold {
+			return n
 		}
-		if n == last {
-			if still++; still >= 20 {
-				return n
-			}
-		} else {
-			last, still = n, 0
+	}
+	return CountsNow()
+}
+
+// settled waits up to wait for the counts to come down to want's, with slack
+// more handles allowed, and returns them then.
+func settled(want Counts, slack int, wait time.Duration) Counts {
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if n := CountsNow(); n.Goroutines <= want.Goroutines && n.HandlesOver(want) <= slack {
+			return n
 		}
 	}
 	return CountsNow()
