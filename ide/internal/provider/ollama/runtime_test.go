@@ -293,8 +293,9 @@ func TestServerThatExitsWhileStartingIsRefused(t *testing.T) {
 	r.assertRefused("Error: no GPU found")
 }
 
-// Something else answering on the provider's port is not taken for our
-// server, and no server is started over it.
+// An Ollama already answering on the provider's port, as one a killed
+// Flockdeck left running does, is not taken for our server, is named as an
+// Ollama, and no server is started over it.
 func TestPortInUseIsRefused(t *testing.T) {
 	r := newRig(t, nil)
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -303,7 +304,7 @@ func TestPortInUseIsRefused(t *testing.T) {
 	defer other.Close()
 	r.spec.Port = other.Listener.Addr().(*net.TCPAddr).Port
 	_, err := r.prepare()
-	if err == nil || !strings.Contains(err.Error(), "already in use by another program") {
+	if err == nil || !strings.Contains(err.Error(), "Ollama is already answering on port") {
 		t.Fatalf("Prepare = %v, want the port refusal", err)
 	}
 	if n := r.starts(); n != 0 {
