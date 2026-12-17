@@ -285,7 +285,7 @@ test("the Ollama form says the model is a name from Ollama's library to download
   );
 });
 
-test("a download under way can be cancelled, which says so and leaves Download model the next step", async (t) => {
+test("a download under way can be paused, which says what came down is kept and leaves Download model the next step", async (t) => {
   const { host, app, done } = await fakeDesk();
   t.after(done);
   host.providers = [{ id: "loc", name: "Local", kind: "ollama", model: "qwen3:30b", port: 11435 }];
@@ -294,14 +294,14 @@ test("a download under way can be cancelled, which says so and leaves Download m
   const view = await mount(h(App.Provider, { value: app }, h(ProviderSettings, null)));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("Not running"));
-  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"), "nothing to cancel yet");
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Pause download"), "nothing to pause yet");
   await settled(() => button(view.root, "Download model").click());
-  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
-  await settled(() => button(view.root, "Cancel download").click());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Pause download"));
+  await settled(() => button(view.root, "Pause download").click());
   await until(() => host.calls.some((c) => c.method === "providers.cancelPull" && c.params.id === "loc"));
-  await until(() => view.root.textContent!.includes("The download of qwen3:30b was cancelled"));
+  await until(() => view.root.textContent!.includes("The download of qwen3:30b is paused. What came down is kept, so Download model goes on from there."));
   await until(() => button(view.root, "Download model").classList.contains("btn-primary"));
-  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Cancel download"));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Pause download"));
 });
 
 test("a download says about how long it has left, at the speed it has gone since it was first seen", () => {

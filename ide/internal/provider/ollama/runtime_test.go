@@ -584,7 +584,7 @@ func TestADownloadIsWeighedBeforeItComesDown(t *testing.T) {
 
 // TestADownloadCanBeCancelled: a download of many gigabytes could not be
 // stopped short of quitting Flockdeck.
-func TestADownloadCanBeCancelled(t *testing.T) {
+func TestADownloadCanBePaused(t *testing.T) {
 	r := newRig(t, func(c *fakeConfig) { c.Models, c.PullHold = nil, true })
 	if err := r.rt.CancelPull(r.spec.ID); !errors.Is(err, ErrNotDownloading) {
 		t.Fatalf("cancel with none: %v", err)
@@ -603,7 +603,7 @@ func TestADownloadCanBeCancelled(t *testing.T) {
 		t.Fatalf("a cancelled download is no failure: %v", err)
 	}
 	st := r.rt.Status(r.spec.ID)
-	if st.State != Refused || st.Code != CodeModelMissing || !strings.Contains(st.Reason, "was cancelled") {
+	if st.State != Refused || st.Code != CodeModelMissing || !strings.Contains(st.Reason, "is paused. What came down is kept, so Download model goes on from there.") {
 		t.Fatalf("status %+v", st)
 	}
 }

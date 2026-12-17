@@ -215,7 +215,7 @@ func (r *Runtime) pull(ctx context.Context, spec Spec, w localserver.Work, progr
 		w.Set(Status{State: Refused, Code: cmp.Or(codeOf(refused), CodePullFailed), Reason: explain(refused)})
 	case cancelled:
 		err = nil
-		w.Set(Status{State: Refused, Code: CodeModelMissing, Reason: fmt.Sprintf("The download of %s was cancelled. What came down is kept, so downloading it again goes on from there.", spec.Model)})
+		w.Set(Status{State: Refused, Code: CodeModelMissing, Reason: fmt.Sprintf("The download of %s is paused. What came down is kept, so Download model goes on from there.", spec.Model)})
 	case died:
 		err = fmt.Errorf("%w during the download of %s", proc.ExitError(), spec.Model)
 		w.Set(Status{State: Refused, Code: CodePullFailed, Reason: explain(err) + ". What came down is kept, so downloading it again goes on from there."})
