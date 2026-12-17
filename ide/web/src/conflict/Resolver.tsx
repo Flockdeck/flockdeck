@@ -159,7 +159,7 @@ export function Resolver(p: ResolverProps) {
       />
       <Announce text={said} />
       <div class="conflict-bar">
-        <span class="grow muted">{hunk ? `The gutter beside each conflict takes ${sides.ours} (»), both (+) or ${sides.theirs} («).` : "No conflict markers are left."}</span>
+        <span class="grow muted">{hunk ? `The gutter beside each conflict takes ${sides.ours} (»), both (+) or ${sides.theirs} («).` : `No conflict markers are left. ${p.finish}`}</span>
         {p.apply}
       </div>
     </div>

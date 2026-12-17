@@ -169,6 +169,8 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
   await settled(() => banner("Take main").click());
   assert.equal(bufferText(app), "a\nmine\nb\nm2\nc\n");
   assert.equal(status(), "Took main for conflict 1. No conflicts are left: Apply resolves the file.");
+  // The bar under the editor says it too, for markers removed by hand, which say nothing as they go.
+  assert.equal(view.root.querySelector(".conflict-bar .grow")!.textContent, "No conflict markers are left. Apply resolves the file.");
   // Its buttons gone with the last conflict, the focus goes on to Apply.
   await until(() => (document.activeElement as HTMLElement | null)?.textContent === "Apply");
   await settled(() => button(view.root, "Apply").click());
