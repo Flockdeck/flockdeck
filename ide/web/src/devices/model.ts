@@ -88,7 +88,8 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
         ? limitText
         : trouble === "lapsed"
           ? lapsedText
-          : "Your sessions are still running there.";
+          : // The window cannot tell a dropped link from a restart, as for an update, which ends the sessions and starts them again.
+            "Your sessions keep running there. If Flockdeck restarted, they start again with it.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 
