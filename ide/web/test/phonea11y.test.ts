@@ -141,3 +141,13 @@ test("an answer cut off by a dropped link is said on its card, and once back, th
   await until(() => !/connection was lost/i.test(view.root.textContent!));
   assert.ok(!isOff(button(view.root, "Allow")), "it can be answered again");
 });
+
+test("on the phone a row in More is read by its words, with no state dot named before them", { timeout: 20000 }, async (t) => {
+  const { view } = await phone(t);
+  const tab = [...view.root.querySelectorAll<HTMLButtonElement>(".phone-tabs button")].find((b) => b.textContent?.startsWith("More"))!;
+  await settled(() => tab.click());
+  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".more .phone-row")];
+  await until(() => rows().some((r) => r.textContent!.includes("All settings")));
+  for (const r of rows()) assert.ok(r.querySelector('[role="img"]') === null, `${r.textContent} names a dot`);
+  assert.ok(rows().every((r) => !!r.querySelector('.dot[aria-hidden="true"]') || !r.querySelector(".dot")));
+});
