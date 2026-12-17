@@ -32,13 +32,10 @@ func pendingRecord(common, path string) string {
 	return filepath.Join(common, pendingDir, hex.EncodeToString(sum[:8]))
 }
 
-// markPending records path, a worktree about to be made in the repository at
-// root, as pending. A worktree that cannot be recorded is not made.
-func markPending(root, path string) error {
-	common, err := gitx.CommonDir(root)
-	if err != nil {
-		return gitFailed(err)
-	}
+// markPending records path, a worktree about to be made in the repository
+// whose shared git folder is common (gitx.CommonDir), as pending. A worktree
+// that cannot be recorded is not made.
+func markPending(common, path string) error {
 	record := pendingRecord(common, path)
 	if err := os.MkdirAll(filepath.Dir(record), 0o700); err != nil {
 		return err
@@ -48,10 +45,8 @@ func markPending(root, path string) error {
 
 // dropPending removes the pending record of path in the repository at root,
 // after the worktree is marked or was not made after all.
-func dropPending(root, path string) {
-	if common, err := gitx.CommonDir(root); err == nil {
-		_ = os.Remove(pendingRecord(common, path))
-	}
+func dropPending(common, path string) {
+	_ = os.Remove(pendingRecord(common, path))
 }
 
 // madeWhilePending says whether the worktree at path, which git lists, was

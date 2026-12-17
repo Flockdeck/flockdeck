@@ -267,7 +267,7 @@ func TestTheForecastTakesTheHeadsFromTheList(t *testing.T) {
 			k.drop(c, r)
 		}
 	})
-	trees, read, err := worktreesKeyed(ctx, main, nil)
+	trees, read, err := worktreesKeyed(ctx, main, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestTheNextForecastTakesTheLandingsItMade(t *testing.T) {
 	})
 	forecast := func() ([]proto.MergeOrder, []string) {
 		t.Helper()
-		trees, read, err := worktreesKeyed(ctx, work, nil)
+		trees, read, err := worktreesKeyed(ctx, work, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,4 +346,47 @@ func TestTheNextForecastTakesTheLandingsItMade(t *testing.T) {
 	if len(again) != 2 || len(again[0].Breaks) != 1 || len(again[1].Breaks) != 1 || fmt.Sprint(again) != fmt.Sprint(first) {
 		t.Errorf("the order was %+v, then %+v", first, again)
 	}
+}
+
+// Each git run costs 50 to 100 ms on Windows. A new worktree asks where the
+// repository's top and its shared git folder are with the check that it is
+// one, and not again for its pending record. A removal reads the state of
+// the tree it removes, and not of every other tree of the repository: each
+// is a git status.
+func TestAWorktreeIsMadeAndRemovedWithFewGitRuns(t *testing.T) {
+	work, _ := repos(t)
+	if _, err := NewWorktree(ctx, work, "first"); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	made := gittest.Runs(t, func() {
+		var err error
+		if path, err = NewWorktree(ctx, work, "second"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	asked := func(runs []string, what string) (n int) {
+		for _, r := range runs {
+			if strings.Contains(r, what) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := asked(made, "--git-common-dir"); n != 1 {
+		t.Errorf("making a worktree asked for the shared git folder %d times, want once:\n%s", n, strings.Join(made, "\n"))
+	}
+	if n := asked(made, "--show-toplevel"); n > 2 {
+		t.Errorf("making a worktree asked for the top %d times, want at most twice:\n%s", n, strings.Join(made, "\n"))
+	}
+	removed := gittest.Runs(t, func() {
+		if _, _, err := RemoveWorktree(ctx, work, path, nil, false); err != nil {
+			t.Fatal(err)
+		}
+	})
+	// git worktree remove runs a status of its own, of the tree it removes.
+	if n := asked(removed, " status --porcelain=v2"); n != 1 {
+		t.Errorf("removing one of three trees read %d statuses, want 1:\n%s", n, strings.Join(removed, "\n"))
+	}
+	t.Logf("made with %d runs, removed with %d", len(made), len(removed))
 }

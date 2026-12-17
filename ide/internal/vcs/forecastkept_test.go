@@ -51,7 +51,7 @@ func TestAKeptSnapshotIsMadeAgainAfterEveryChange(t *testing.T) {
 	// forecast returns the trees the kept forecast snapshotted.
 	forecast := func() []string {
 		t.Helper()
-		trees, keys, err := worktreesKeyed(ctx, main, nil)
+		trees, keys, err := worktreesKeyed(ctx, main, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestKeptStoresAreBounded(t *testing.T) {
 	var first *keptRepo
 	for i := range keptRepos + 1 {
 		main, _ := branched(t)
-		trees, keys, err := worktreesKeyed(ctx, main, nil)
+		trees, keys, err := worktreesKeyed(ctx, main, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestKeptStoresAreBounded(t *testing.T) {
 	}
 	k.now = func() time.Time { return time.Now().Add(keptFor + time.Hour) }
 	main, _ := branched(t)
-	trees, keys, _ := worktreesKeyed(ctx, main, nil)
+	trees, keys, _ := worktreesKeyed(ctx, main, nil, "")
 	if _, _, err := k.forecast(ctx, main, trees, keys); err != nil {
 		t.Fatal(err)
 	}

@@ -39,8 +39,19 @@ type InUse = func(path string) bool
 
 // Worktrees lists the working trees of the repository at root.
 func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, error) {
-	trees, _, err := worktreesKeyed(ctx, root, used)
+	trees, _, err := worktreesKeyed(ctx, root, used, "")
 	return trees, err
+}
+
+// worktree is the tree at path as Worktrees lists it, with only its own
+// state read: a removal looks at one tree, and each tree read is a git
+// status. ok is false when root has no tree there.
+func worktree(ctx context.Context, root, path string, used InUse) (t proto.Worktree, ok bool, err error) {
+	trees, _, err := worktreesKeyed(ctx, root, used, filepath.Clean(path))
+	if err != nil || len(trees) == 0 {
+		return proto.Worktree{}, false, err
+	}
+	return trees[0], true, nil
 }
 
 // treeRead is what the list read of one tree: its gitx.Status.Key, and the
@@ -50,12 +61,19 @@ type treeRead struct {
 }
 
 // worktreesKeyed is Worktrees with what the list read of each tree, by its
-// path.
-func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Worktree, map[string]treeRead, error) {
+// path. Given only, a clean path, it lists and reads that tree alone.
+func worktreesKeyed(ctx context.Context, root string, used InUse, only string) ([]proto.Worktree, map[string]treeRead, error) {
+	wanted := func(path string) bool { return only == "" || filepath.Clean(path) == only }
 	// Both only read; the list is let go if root is no repository.
 	var all []gitx.Worktree
 	var listErr error
-	listed := meanwhile(func() { all, listErr = gitx.ListDetailed(root) })
+	listed := meanwhile(func() {
+		read := wanted
+		if only == "" {
+			read = nil
+		}
+		all, listErr = gitx.ListDetailedOf(root, read)
+	})
 	_, err := repo(ctx, root)
 	listed()
 	if err != nil {
@@ -73,7 +91,7 @@ func worktreesKeyed(ctx context.Context, root string, used InUse) ([]proto.Workt
 	}
 	out := []proto.Worktree{}
 	for _, w := range all {
-		if w.Bare {
+		if w.Bare || !wanted(w.Path) {
 			continue
 		}
 		t := proto.Worktree{Path: filepath.Clean(w.Path), Branch: w.Label(), Main: w.Main, Prunable: w.Prunable,
@@ -376,37 +394,34 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBr
 	making.Lock()
 	defer making.Unlock()
 	var gone proto.BranchDeleted
-	trees, err := Worktrees(ctx, root, used)
+	t, ok, err := worktree(ctx, root, path, used)
 	if err != nil {
 		return "", gone, err
 	}
-	for _, t := range trees {
-		if t.Path != filepath.Clean(path) {
-			continue
-		}
-		if t.Kept != "" {
-			return "", gone, coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
-		}
-		branch := ""
-		if deleteBranch {
-			branch = gitx.CurrentBranch(t.Path)
-			if branch == "" || localBranch(ctx, root, branch) != nil {
-				return "", gone, coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
-			}
-		}
-		if err := gitx.Remove(root, t.Path, false); err != nil {
-			return "", gone, gitFailed(err)
-		}
-		if branch == "" {
-			return "", gone, nil
-		}
-		gone, err := DeleteBranch(ctx, root, branch, false)
-		if err != nil {
-			return branch, gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+protoMessage(err))
-		}
-		return branch, gone, nil
+	if !ok {
+		return "", gone, coded(proto.CodeNotFound, worktreeGone)
 	}
-	return "", gone, coded(proto.CodeNotFound, worktreeGone)
+	if t.Kept != "" {
+		return "", gone, coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
+	}
+	branch := ""
+	if deleteBranch {
+		branch = gitx.CurrentBranch(t.Path)
+		if branch == "" || localBranch(ctx, root, branch) != nil {
+			return "", gone, coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
+		}
+	}
+	if err := gitx.Remove(root, t.Path, false); err != nil {
+		return "", gone, gitFailed(err)
+	}
+	if branch == "" {
+		return "", gone, nil
+	}
+	gone, err = DeleteBranch(ctx, root, branch, false)
+	if err != nil {
+		return branch, gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+protoMessage(err))
+	}
+	return branch, gone, nil
 }
 
 // worktreeGone refuses a working tree that is not there: a client names one
@@ -434,15 +449,13 @@ func DiscardWorktree(ctx context.Context, root, path string, used InUse) (Discar
 	making.Lock()
 	defer making.Unlock()
 	var gone Discarded
-	trees, err := Worktrees(ctx, root, used)
+	t, ok, err := worktree(ctx, root, path, used)
 	if err != nil {
 		return gone, err
 	}
-	i := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Path == filepath.Clean(path) })
-	if i < 0 {
+	if !ok {
 		return gone, coded(proto.CodeNotFound, worktreeGone)
 	}
-	t := trees[i]
 	switch {
 	// One made by hand may be on a branch that lives on, such as a release's.
 	case !t.Made:
@@ -684,7 +697,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		}
 		repo := named(p).Repo
 		return worktreeLists.get(ctx, filepath.Clean(dir)+"\x00"+repo, func(ctx context.Context) (proto.WorktreeList, error) {
-			trees, read, err := worktreesKeyed(ctx, dir, used)
+			trees, read, err := worktreesKeyed(ctx, dir, used, "")
 			if err != nil {
 				return none, err
 			}
