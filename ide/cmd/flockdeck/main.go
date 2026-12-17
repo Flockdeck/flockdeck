@@ -235,6 +235,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer endSession()
 	// Its hidden window takes a while to make, and is not needed to answer.
 	go func() {
+		defer guard.Recover("watching for sign-out and shutdown")
 		if err := endsession.Watch(endSession, stopped); err != nil {
 			sayError(stderr, err)
 		}
