@@ -101,6 +101,9 @@ Fixes:
   and its tray's Restart to update and Quit ask first; the Quit
   question counts files with unsaved edits.
 - "Not formatted" says to try again in a moment.
+- Shelving past 200 in a repository is refused until one is dropped.
+- Old uploads and discarded refs are swept daily; a lead keeps its 20
+  newest read helper answers.
 
 Security:
 
