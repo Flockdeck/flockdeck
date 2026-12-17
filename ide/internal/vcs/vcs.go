@@ -48,10 +48,7 @@ func gitFailed(err error) error {
 		return &proto.Error{Code: proto.CodeUnavailable, Message: api.ReadOnlyMessage}
 	}
 	out := gitx.ErrorOutput(err)
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) > detailLines {
-		lines = lines[:detailLines]
-	}
+	lines := detailOf(out)
 	// git says a full disk in its own words, as the system words it: the
 	// reader is told it as a write of the host's own is.
 	if noSpace(out) {
@@ -69,6 +66,15 @@ func gitFailed(err error) error {
 		return &proto.Error{Code: proto.CodeGit, Message: deniedMessage(path), Detail: strings.Join(lines, "\n")}
 	}
 	return &proto.Error{Code: proto.CodeGit, Message: api.Plain(err), Detail: strings.Join(lines, "\n")}
+}
+
+// detailOf is the first detailLines lines of git's output out.
+func detailOf(out string) []string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) > detailLines {
+		lines = lines[:detailLines]
+	}
+	return lines
 }
 
 // noSpace reports whether git's output out says the disk had no room: "No
