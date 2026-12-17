@@ -27,6 +27,7 @@ Search:
 
 - Settings are found by their other words, as in Settings.
 - New shell, and more first words: hotkeys, new chat, file tree.
+- Actions and settings are ranked by words, not scattered letters.
 - The empty editor names F1 for the keyboard shortcuts.
 
 Performance:
