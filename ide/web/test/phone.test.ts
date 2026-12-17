@@ -1364,3 +1364,19 @@ test("Escape in the phone's Find closes it and gives the focus back to Find", { 
   assert.ok(root.querySelector(".phone-find") === null);
   assert.ok((window.document.activeElement as unknown as Element) === button(root, "Find"));
 });
+
+test("on the phone each merge card says which branch merges into which, and its buttons name the branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 }, { path: "/o-wt/fonts", branch: "fonts", ahead: 1 });
+  host.merges["/o-wt/moves"] = { ...host.merge, branch: "moves" };
+  host.merges["/o-wt/fonts"] = { ...host.merge, branch: "fonts" };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Merge moves into main") && view.root.textContent!.includes("Merge fonts into main"));
+  const labels = [...view.root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")).filter(Boolean);
+  for (const want of ["Merge moves into main...", "Merge fonts into main...", "Show the diff of moves", "Show the diff of fonts"]) assert.ok(labels.includes(want), `${want} in ${labels.join(", ")}`);
+});

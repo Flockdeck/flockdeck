@@ -209,7 +209,7 @@ export function treeActions(app: Controller, c: TreeContext) {
       projectId,
       checkout: w.path,
       title: `Rebase ${name} onto ${visible(to)}?`,
-      text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(to)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.`,
+      text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(to)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops in the worktree: resolve them in its Changes, then continue the rebase there.`,
       action: "Rebase",
       busy: "Rebasing...",
       whileRunning: (who) => ({

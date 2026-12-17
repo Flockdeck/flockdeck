@@ -67,7 +67,7 @@ test("a merge card offers to remove the worktree whenever its branch is merged, 
   const has = (root: HTMLElement, label: string) => [...root.querySelectorAll("button")].some((b) => b.textContent === label);
   host.merge = { ...host.merge, branch: "open" };
   const open = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/open" })));
-  await until(() => open.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(open.root.textContent!));
   assert.equal(has(open.root, "Remove worktree..."), false, "a branch with work to merge is kept");
   open.unmount();
 
@@ -86,7 +86,7 @@ test("the merge confirmation can remove the worktree and its branch after mergin
   host.merge = { ...host.merge, branch: "open" };
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   const box = () => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]");
   await until(() => !!box());
@@ -102,7 +102,7 @@ test("the merge confirmation can remove the worktree and its branch after mergin
   const next = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/busy" }), h(Dialogs, {})]));
   t.after(() => next.unmount());
   view.unmount();
-  await until(() => next.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(next.root.textContent!));
   await settled(() => button(next.root, "Merge...").click());
   await until(() => !!next.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]"));
   assert.equal(next.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]")!.checked, true);
@@ -121,7 +121,7 @@ test("removing the worktree after merging ends the helper that finished in it fi
   app.storage.setItem(removeAfterMergeKey(p.id), "1");
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
   assert.match(view.root.querySelector(".dialog")!.textContent!, /End Fixer, then remove the worktree and its branch after merging/);
@@ -139,7 +139,7 @@ test("a helper still working in the worktree is not ended by a merge: the worktr
   await until(() => !!app.state.sessions?.some((s) => s.id === helper.id));
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
   assert.match(view.root.querySelector(".dialog")!.textContent!, /^(?!.*End Fixer).*Remove the worktree and its branch after merging/s);
@@ -163,7 +163,7 @@ test("when the worktree cannot be removed after a merge, the card says both, and
   host.merge = { ...host.merge, branch: "open" };
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await until(() => !!view.root.querySelector(".dialog input[type=checkbox]"));
   await settled(() => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]")!.click());
