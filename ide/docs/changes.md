@@ -27,6 +27,13 @@ First run:
 - Nothing committed yet: commit in Changes, or Review on the phone.
 - A first folder that will not open names the path and what to do.
 
+Team:
+
+- The summary line counts every helper once, idle and may be stuck
+  included.
+- The helper question names the permission mode as New session does.
+- The phone's Branch and merge per repository names the helper.
+
 Review:
 
 - Merge cards name the branch, "Merge fix into main"; a detached
