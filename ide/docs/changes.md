@@ -80,6 +80,7 @@ Fixes:
 - Two debugger steps at once no longer show a stop the program left.
 - A helper ended just as it finished still hands its answer to the
   session waiting on it.
+- A session that ends while starting a helper no longer starts it.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
