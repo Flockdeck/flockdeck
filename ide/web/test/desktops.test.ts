@@ -209,3 +209,11 @@ test("with remote access off, Remote says to turn it on to use the phone, and th
   assert.ok(text.includes("Turn it on to use Flockdeck from your phone, then choose Pair a device."), text);
   assert.ok(text.includes("Leave both empty for a new account."));
 });
+
+test("turning remote access off says the devices disconnect but stay paired", async (t) => {
+  const { root } = await open(t);
+  await settled(() => root.querySelector<HTMLElement>("[role=switch]")!.click());
+  assert.equal(dialog().querySelector("h2")?.textContent, "Turn remote access off?");
+  assert.match(dialog().textContent!, /All remote devices disconnect\. They stay paired, and connect again once it is back on\./);
+  await settled(() => button(dialog(), "Cancel").click());
+});

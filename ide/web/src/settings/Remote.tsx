@@ -233,7 +233,7 @@ export function Remote() {
 
       {asking === "off" && (
         <RemoteConfirm title="Turn remote access off?" action="Turn off" variant="primary-danger" onConfirm={() => (setAsking(undefined), set(false))} onCancel={() => setAsking(undefined)}>
-          <p>All remote devices disconnect.</p>
+          <p>All remote devices disconnect. They stay paired, and connect again once it is back on.</p>
           {!state.local && <p>You are on one of them, so you will lose this connection. Only someone at {app.machine} can turn it on again.</p>}
         </RemoteConfirm>
       )}
