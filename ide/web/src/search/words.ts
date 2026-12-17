@@ -39,6 +39,16 @@ const others: Record<string, string[]> = {
 };
 
 /**
+ * What a setting is found by for query: its name, then those of its other
+ * words that hold the query, as Settings' own search matches them.
+ */
+export function alsoWords(name: string, also: readonly string[] | undefined, query: string): string {
+  const q = query.trim().toLowerCase();
+  const hit = q ? (also ?? []).filter((w) => w.toLowerCase().includes(q)) : [];
+  return hit.length > 0 ? `${name} ${hit.join(" ")}` : name;
+}
+
+/**
  * What an action is found by for query: its name, then those other words for
  * the words in it that a word of the query starts. Only those: the search
  * matches letters in order, so a name with every other word after it would

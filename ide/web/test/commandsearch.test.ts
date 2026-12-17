@@ -133,6 +133,12 @@ test("Everything finds settings, and symbols once a server of the checkout runs"
   const setting = [...view.root.querySelectorAll<HTMLElement>(".command-row")].find((r) => r.textContent!.includes("Inlay hints"))!;
   await settled(() => setting.click());
   assert.equal(app.activeTab()?.kind, "settings");
+  // And by the other words Settings' own search finds each by.
+  for (const [typed, found] of [["theme", "Accent"], ["format on save", "Reformat files with the language server when they are saved"]]) {
+    input.value = typed;
+    await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+    await until(() => rows().some((r) => r.includes(found)));
+  }
 });
 
 test("Ctrl+Shift+F searches the files for the selected text, when it is on one line", { timeout: 30000 }, async (t) => {

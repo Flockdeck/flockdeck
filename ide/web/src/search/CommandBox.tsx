@@ -16,7 +16,7 @@ import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from ".
 import { goToLineKey, shortcutAction } from "../app/shortcuts.ts";
 import { inDesktopWindow } from "../devices/model.ts";
 import { perform } from "../app/perform.ts";
-import { findWords } from "./words.ts";
+import { alsoWords, findWords } from "./words.ts";
 import { gitActions } from "./gitactions.ts";
 import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
@@ -54,6 +54,8 @@ interface Row {
   off?: string | undefined;
   /** A text match's file and line: the matches are listed under each file's head. */
   at?: { path: string; line: number };
+  /** Other words a setting is found by, as Settings' own search finds it. */
+  also?: readonly string[] | undefined;
 }
 
 /** Where the actions chosen last are kept, newest first. */
@@ -171,7 +173,7 @@ function actions(app: Controller): Row[] {
 
 /** Each setting, as Search finds it: its name, and the page it is on. */
 function settingRows(app: Controller): Row[] {
-  return pages.flatMap((p) => p.settings.map((s): Row => ({ kind: "Setting", label: s, detail: p.label, run: () => app.openSettings(p.id) })));
+  return pages.flatMap((p) => p.settings.map((s): Row => ({ kind: "Setting", label: s, detail: p.label, run: () => app.openSettings(p.id), also: p.aliases?.[s] })));
 }
 
 /** The terminal "Find in terminal" searches: the one it was opened on, or the one on screen. */
@@ -379,7 +381,7 @@ function Search({ docked }: { docked: boolean }) {
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
       ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8, boost: (a: Row) => usedLately.get(a.label) ?? 0 }] : []),
-      ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
+      ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => alsoWords(a.label, a.also, query), rows: (l: Row[]) => l, limit: 5 }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);
   };
