@@ -9,12 +9,15 @@ import { terminal } from "./terminals.ts";
 import { SizedElsewhere } from "./SizedElsewhere.tsx";
 import { Latest } from "./Latest.tsx";
 import type { Held } from "./held.ts";
+import { Ended } from "./Ended.tsx";
 
 /** The name a terminal's input is read by: what it is the terminal of, or else plainly a terminal. */
 export const inputName = (name: string | undefined) => (name ? `${name}, terminal input` : "Terminal input");
 
-/** How the keyboard leaves a terminal, which takes Tab for itself: said on its input. */
-/** What a screen reader says on a terminal's input. Without screen reader mode its output is not read, so it says where that is. */
+/**
+ * What a screen reader says on a terminal's input: how the keyboard leaves it, as it takes Tab for itself, and
+ * without screen reader mode, where to have its output read.
+ */
 export const terminalKeysText = (reader: boolean) =>
   `Tab goes to the terminal. F6 moves to the next part of the window. ${isMac() ? "Cmd+F" : "Ctrl+Shift+F"} finds in its output.` +
   (reader ? "" : " To have its output read, turn on Screen reader mode in Settings, Terminal.");
@@ -28,6 +31,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
   const [elsewhere, setElsewhere] = useState(false);
+  const [ended, setEnded] = useState(false);
   const [held, setHeld] = useState<Held>();
   const epoch = useEpoch(conn);
 
@@ -36,7 +40,9 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
     const t = terminal(app, p.id, p.kind);
     setHeld(t);
     setReady(false);
+    setEnded(false);
     const off = t.onError(setError);
+    const offEnded = t.onEnded(() => setEnded(true));
     const offReady = t.onReady(() => setReady(true));
     const offSized = t.onSizedElsewhere(setElsewhere);
     const unmount = t.mount(box.current!);
@@ -44,6 +50,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
       off();
       offReady();
       offSized();
+      offEnded();
       unmount();
     };
   }, [p.id, epoch, everConnected]);
@@ -64,6 +71,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell"; name?: s
       </span>
       {held && <Latest term={held.term} />}
       {elsewhere && <SizedElsewhere held={held} canType={!app.readOnly} />}
+      {ended && <Ended id={p.id} />}
       {menu.node}
     </div>
   );

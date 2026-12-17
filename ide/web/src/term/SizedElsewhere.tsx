@@ -7,7 +7,7 @@ import type { Held } from "./held.ts";
 export function SizedElsewhere(p: { held: Pick<Held, "takeSize"> | undefined; canType: boolean }) {
   return (
     <p class="term-sized muted">
-      Sized by another window.
+      Sized by another window, so its lines may wrap early or run past the edge here.
       {p.canType && p.held && (
         <>
           {" "}

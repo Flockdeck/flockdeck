@@ -10,6 +10,7 @@ import { lazy } from "../app/lazy.tsx";
 import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { shellTitles } from "./shells.ts";
+import { useEffect } from "preact/hooks";
 
 /** A terminal. Its code, with xterm.js, loads the first time one shows. */
 export const TerminalView = lazy(() => import("./Terminal.tsx").then((m) => m.TerminalView), "Loading terminal...");
@@ -22,6 +23,16 @@ export function Dock() {
   const close = (id: string) => void app.closeShell(id).then(() => refocus(".dock [role=tab][aria-selected=true]", ".dock-head > button"));
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];
   const titles = shellTitles(dockTerms);
+  // What each of its shells offers once its process ends, shown or not, as its
+  // end is said either way. A device that only watches can do neither.
+  useEffect(() => {
+    app.nextStep = (id) =>
+      app.whyReadOnly || !app.state.dockTerms.some((t) => t.id === id)
+        ? undefined
+        : app.desk.runs.ranIn(id)
+          ? { said: "Rerun runs it again.", label: "Rerun", run: () => void app.desk.runs.again(id) }
+          : { said: "New shell opens another.", label: "New shell", run: () => void app.openShell() };
+  }, []);
   const closeOthers = (keep: string) => {
     app.store.set({ dockActive: keep });
     for (const t of dockTerms) if (t.id !== keep) close(t.id);

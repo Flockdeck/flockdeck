@@ -612,11 +612,16 @@ export class FakeHost {
     if (q.length === 0 && link.ending.delete(id)) this.#deliver(link, encodeFrame(FrameClose, id));
   }
 
+  /** Ends a terminal's process: its streams end, and the terminal stays until it is closed. */
+  exit(termId: string): void {
+    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
+  }
+
   /** Closes a terminal as the host does: its streams end and it is forgotten. */
   #closeTerminal(termId: string | undefined): void {
     if (!termId) return;
     this.terminals.delete(termId);
-    for (const [id, s] of this.#streams) if (s.term === termId) this.#end(s.link, id);
+    this.exit(termId);
   }
 
   #end(link: Link, id: number): void {

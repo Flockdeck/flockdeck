@@ -32,6 +32,8 @@ export interface RunsWindow {
 
 export class Runs {
   #w: RunsWindow;
+  /** The configuration each run's shell is of, as it was run, by the shell's id. */
+  #ran = new Map<string, Omit<LastRun, "termId">>();
 
   constructor(w: RunsWindow) {
     this.#w = w;
@@ -74,14 +76,24 @@ export class Runs {
    * as a rerun replaces it.
    */
   async start(run: RunConfig, checkout = this.#w.store.get().checkout): Promise<void> {
+    const { projectId = "", lastRun } = this.#w.store.get();
+    await this.#launch(run, checkout, lastRun?.projectId === projectId && lastRun.id === run.id ? lastRun.termId : undefined);
+  }
+
+  /** Runs the configuration in a new shell of the dock, closing the shell earlier first if it is there. */
+  async #launch(run: RunConfig, checkout: string, earlier: string | undefined): Promise<void> {
     if (this.#w.readOnly()) return;
     const { store, transport } = this.#w;
-    const { projectId = "", lastRun, dockTerms } = store.get();
-    const earlier = lastRun?.projectId === projectId && lastRun.id === run.id && dockTerms.some((t) => t.id === lastRun.termId) ? lastRun.termId : undefined;
+    const { projectId = "", dockTerms } = store.get();
+    const replace = dockTerms.some((t) => t.id === earlier) ? earlier : undefined;
     await this.#w.attempt(async () => {
       try {
-        const t = await transport.call("runs.start", { projectId, checkout, id: run.id, command: run.command, cols: termSize.cols, rows: 8, replace: earlier });
-        this.#w.dockTerminal(t, earlier);
+        const t = await transport.call("runs.start", { projectId, checkout, id: run.id, command: run.command, cols: termSize.cols, rows: 8, replace });
+        this.#w.dockTerminal(t, replace);
+        // Only the shells still in the dock are remembered.
+        const open = new Set(store.get().dockTerms.map((x) => x.id));
+        for (const id of this.#ran.keys()) if (!open.has(id)) this.#ran.delete(id);
+        this.#ran.set(t.id, { projectId, id: run.id, command: run.command });
         store.set({ lastRun: { projectId, id: run.id, command: run.command, termId: t.id } });
         this.#w.showDock();
       } catch (e) {
@@ -98,17 +110,37 @@ export class Runs {
    */
   async rerun(): Promise<void> {
     if (this.#w.readOnly()) return;
-    const { projectId, runs, lastRun } = this.#w.store.get();
+    const { projectId, lastRun } = this.#w.store.get();
     if (!lastRun || lastRun.projectId !== projectId) {
       this.#w.showList();
       return this.#w.say("Nothing has run in this project yet. Pick a configuration to run.");
     }
-    const run = runs.find((r) => r.id === lastRun.id);
-    if (!run || run.command !== lastRun.command) {
-      this.#w.showList();
-      return this.#w.say(run ? `${run.name} has changed since it last ran. Check the command and run it from the list.` : "The configuration run last is gone.");
-    }
-    await this.start(run);
+    const run = this.#unchanged(lastRun);
+    if (run) await this.start(run);
+  }
+
+  /** Whether the shell is a run's, which again can run once more. */
+  ranIn(termId: string): boolean {
+    return this.#ran.has(termId);
+  }
+
+  /** Runs the configuration of a run's shell again, as it was run, in place of that shell. */
+  async again(termId: string): Promise<void> {
+    const ran = this.#ran.get(termId);
+    const run = ran && this.#unchanged(ran);
+    if (run) await this.#launch(run, this.#w.store.get().checkout, termId);
+  }
+
+  /**
+   * The configuration as it was run, if it is still that. One that has
+   * changed since, or is gone, is not: the list opens so the new one can be seen.
+   */
+  #unchanged(ran: Omit<LastRun, "termId">): RunConfig | undefined {
+    const run = this.#w.store.get().runs.find((r) => r.id === ran.id);
+    if (run && run.command === ran.command) return run;
+    this.#w.showList();
+    this.#w.say(run ? `${run.name} has changed since it last ran. Check the command and run it from the list.` : "That configuration is gone.");
+    return undefined;
   }
 }
 
