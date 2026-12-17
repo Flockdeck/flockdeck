@@ -196,15 +196,15 @@ func TestAnMLXASMProviderIsCheckedBeforeItIsKept(t *testing.T) {
 		t.Errorf("4-bit weights with a program path refused: %v", err)
 	}
 	refused := map[string]Provider{
-		"no model file":          with(mlx, func(p *Provider) { p.ModelPath = "" }),
-		"a relative model file":  with(mlx, func(p *Provider) { p.ModelPath = "Qwen4.gguf" }),
-		"a model not GGUF":       with(mlx, func(p *Provider) { p.ModelPath = filepath.Join(dir, "Qwen4.bin") }),
-		"a relative draft":       with(mlx, func(p *Provider) { p.DraftPath = "draft.gguf" }),
-		"a relative program":     with(mlx, func(p *Provider) { p.Program = "build/mlx-asm" }),
+		"no model file":                        with(mlx, func(p *Provider) { p.ModelPath = "" }),
+		"a relative model file":                with(mlx, func(p *Provider) { p.ModelPath = "Qwen4.gguf" }),
+		"a model not GGUF":                     with(mlx, func(p *Provider) { p.ModelPath = filepath.Join(dir, "Qwen4.bin") }),
+		"a relative draft":                     with(mlx, func(p *Provider) { p.DraftPath = "draft.gguf" }),
+		"a relative program":                   with(mlx, func(p *Provider) { p.Program = "build/mlx-asm" }),
 		"more draft tokens than mlx-asm takes": with(mlx, func(p *Provider) { p.DraftPath, p.DraftCount = filepath.Join(dir, "d.gguf"), 8 }),
-		"a short context":        with(mlx, func(p *Provider) { p.ContextLength = 1024 }),
-		"a privileged port":      with(mlx, func(p *Provider) { p.Port = 80 }),
-		"a program of two lines": with(mlx, func(p *Provider) { p.Program = filepath.Join(dir, "mlx-asm\nx") }),
+		"a short context":                      with(mlx, func(p *Provider) { p.ContextLength = 1024 }),
+		"a privileged port":                    with(mlx, func(p *Provider) { p.Port = 80 }),
+		"a program of two lines":               with(mlx, func(p *Provider) { p.Program = filepath.Join(dir, "mlx-asm\nx") }),
 	}
 	for name, p := range refused {
 		if _, err := checked(p); err == nil {
