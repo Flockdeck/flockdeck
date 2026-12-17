@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Button } from "../../controls/index.ts";
 import { matchText, type Held } from "../../term/held.ts";
 import { useApp } from "../../app/ctx.ts";
+import type { Session } from "../../../../proto/ts/proto.ts";
+import { SearchWhole } from "../../term/SearchWhole.tsx";
 
 /** onClose: Escape in the field, which closes Find as pressing Find again does. */
-export function Find(p: { t: Pick<Held, "find" | "onMatches">; onClose: () => void }) {
+/** session: the session the terminal is of, whose whole conversation can be searched with open. */
+export function Find(p: { t: Pick<Held, "find" | "onMatches">; onClose: () => void; session?: Session; open?: (find: string) => void }) {
   const app = useApp();
   const [query, setQuery] = useState("");
   const [count, setCount] = useState<[number, number]>();
@@ -48,6 +51,7 @@ export function Find(p: { t: Pick<Held, "find" | "onMatches">; onClose: () => vo
       <Button disabled={!query} onClick={() => find(false)}>
         Next
       </Button>
+      {p.open && <SearchWhole query={query} count={count} session={p.session} open={p.open} />}
     </div>
   );
 }

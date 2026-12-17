@@ -81,7 +81,7 @@ function TabBody({ tab }: { tab: Tab }) {
     case "branchSummary":
       return <SessionBranch key={tab.sessionId} sessionId={tab.sessionId} />;
     case "conversation":
-      return <ConversationTab key={tabId(tab)} projectId={tab.projectId} conversationId={tab.conversationId} />;
+      return <ConversationTab key={tabId(tab)} projectId={tab.projectId} conversationId={tab.conversationId} find={tab.find} />;
     case "newSession":
       return <NewSession checkout={tab.checkout} />;
     case "projects":
