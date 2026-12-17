@@ -5,7 +5,7 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { readAll, writeAll } from "../net/transport.ts";
 import { saveToBrowser } from "../files/download.ts";
-import { askText, endable, imageError, imageTypes, queueHelps, termSize } from "./model.ts";
+import { askText, endable, imageError, imageTypes, queueHelps, termSize, uploadName } from "./model.ts";
 import { hostHas } from "../app/hostcaps.ts";
 import { nameList, plural } from "../app/text.ts";
 import { sameCheckout, severalRepos } from "../repos/repos.ts";
@@ -200,7 +200,7 @@ export async function upload(app: Controller, projectId: string, file: File, ses
   const bad = imageError(file, MaxImageSize);
   if (bad) throw new Error(bad);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const r = await app.transport.call("sessions.attachImage", { projectId, sessionId, name: file.name, size: bytes.length });
+  const r = await app.transport.call("sessions.attachImage", { projectId, sessionId, name: uploadName(file), size: bytes.length });
   await writeAll(app.transport.stream(r.stream), bytes);
   return r.path;
 }

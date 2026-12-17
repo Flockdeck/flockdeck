@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine, waitingText } from "../src/sessions/model.ts";
+import { branchError, crumbPath, nextSessionBranch, imageError, needsLine, nextWaiting, processLine, stateLine, uploadName, waitingText } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { deskController } from "./deskapp.ts";
@@ -70,6 +70,14 @@ test("branch names and images are checked before they are sent", () => {
   assert.equal(nextSessionBranch(["session-2"]), "session-1");
   assert.ok(imageError({ name: "photo.heic", type: "image/heic", size: 1 }, 10 << 20));
   assert.equal(imageError({ name: "a.png", type: "image/png", size: 1 }, 10 << 20), undefined);
+  // The host goes by the name, so an image is named by its type: a JPEG named
+  // .jfif, as Windows saves one, or an iPhone photo still named .HEIC once it
+  // became JPEG, was refused as not an image.
+  assert.equal(uploadName({ name: "cat.jfif", type: "image/jpeg" }), "cat.jpg");
+  assert.equal(uploadName({ name: "IMG_0001.HEIC", type: "image/jpeg" }), "IMG_0001.jpg");
+  assert.equal(uploadName({ name: "", type: "image/png" }), "image.png");
+  assert.equal(uploadName({ name: "shot.JPEG", type: "image/jpeg" }), "shot.JPEG");
+  assert.equal(uploadName({ name: "a.png", type: "image/png" }), "a.png");
 });
 
 async function window() {
