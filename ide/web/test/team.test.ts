@@ -27,7 +27,7 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   const login = host.addSession(p.id, "login", { parentId: lead.id, checkout: "/o-login", state: "working" });
   host.team = {
     helpers: [helper(login.id, lead.id, { name: "login", worktrees: ["/o-login/api", "/o-login/libs/shared"] })],
-    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker" }],
+    pending: [{ id: "q", parentId: lead.id, parent: "Lead", projectId: p.id, task: "log in", worktree: "login", repos: ["api", "web"], role: "worker", mode: "acceptEdits" }],
   };
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
@@ -37,6 +37,8 @@ test("a helper in a worktree set has a Review for each repository's worktree, an
   await until(() => view.root.querySelectorAll(".team-node").length === 2);
   // The question's code loads the first time one comes.
   await until(() => /new, login of api, web/.test(view.root.textContent!));
+  // The mode by the name New session gives it.
+  assert.ok(view.root.textContent!.includes("Permission modeAccept edits (acceptEdits)"), view.root.textContent!);
   const node = [...view.root.querySelectorAll<HTMLButtonElement>(".team-node")].find((b) => b.querySelector("b")?.textContent === "login")!;
   await settled(() => node.click());
   const buttons = [...view.root.querySelectorAll("button")].map((b) => b.textContent);
