@@ -129,8 +129,12 @@ func TestAQueuedPromptIsNotTypedIntoAnotherConversation(t *testing.T) {
 	}
 	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "clear", SessionID: "6f1c2a4e-0b7d-4c3e-9a51-2d8e7f6a1b90"})
 	nothingTyped(t, term, 100*time.Millisecond)
-	if got := f.get(t, s.ID).Queued; got != "" {
-		t.Errorf("still queued %q in the new conversation", got)
+	got := f.get(t, s.ID)
+	if got.Queued != "" {
+		t.Errorf("still queued %q in the new conversation", got.Queued)
+	}
+	if !strings.Contains(got.Notice, queuedDropped) {
+		t.Errorf("the prompt went without a word: notice %q", got.Notice)
 	}
 }
 
