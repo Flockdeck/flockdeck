@@ -9,7 +9,8 @@ import { Loading, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppPick, useWindow } from "./ctx.ts";
 import { useKeys } from "./keyLabels.ts";
 import { activeTab } from "./layout.ts";
-import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
+import { Disconnected } from "./Disconnected.tsx";
+import { LateDialogs, Notice } from "./lateOverlays.tsx";
 import { Announcer } from "./announce.tsx";
 import { Desk } from "../desk/desk.ts";
 import { TestsSaid } from "../testing/said.tsx";
@@ -232,9 +233,9 @@ function DeskWindow() {
       <NavSaid />
       {command && <CommandBox />}
       <SpawnAsk />
-      <Dialogs />
+      <LateDialogs />
       <Disconnected />
-      <Toast />
+      <Notice />
       <Announcer />
       <TestsSaid />
       <WhatsNewNotice />

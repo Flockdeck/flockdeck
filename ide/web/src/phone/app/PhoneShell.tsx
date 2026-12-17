@@ -10,7 +10,6 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Announcer } from "../../app/announce.tsx";
-import { ToastWords } from "../../app/toastWords.tsx";
 import { Opener } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import type { HistoryView } from "../files/Histories.tsx";
@@ -27,6 +26,8 @@ import { ProviderBadge } from "../../providers/ProviderBadge.tsx";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
+import { LateDialogs, Notice } from "../../app/lateOverlays.tsx";
+import { HelpersLine, LimitNotice, StuckNotice } from "../../sessions/lateNotices.ts";
 import { useNewAddress } from "../../app/newAddress.tsx";
 import { openCount } from "../cards/count.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
@@ -70,18 +71,10 @@ const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
 const Cards = lazy(() => import("../cards/Cards.tsx").then((m) => m.Cards));
 const Team = lazy(() => import("../team/Team.tsx").then((m) => m.Team));
 const Reader = lazy(() => import("../start/Reader.tsx").then((m) => m.Reader));
-// Dialogs and notices load after the first screen, which shows neither.
-const overlays = () => import("../../app/Overlays.tsx");
-const Dialogs = lazy(() => overlays().then((m) => m.Dialogs), "");
-const Toast = lazy<Parameters<typeof import("../../app/Overlays.tsx").Toast>[0] & object>(() => overlays().then((m) => m.Toast), "");
 
 const Branch = lazy(() => import("../review/Branch.tsx").then((m) => m.Branch));
 const WhatsNewView = lazy(() => import("../../whatsnew/WhatsNew.tsx").then((m) => m.WhatsNewView));
 const Histories = lazy(() => import("../files/Histories.tsx").then((m) => m.Histories));
-// Shown over an open session only, which waits for its terminal's code anyway.
-const LimitNotice = lazy(() => import("../../limits/LimitNotice.tsx").then((m) => m.LimitNotice), "");
-const StuckNotice = lazy(() => import("../../sessions/StuckNotice.tsx").then((m) => m.StuckNotice), "");
-const HelpersLine = lazy(() => import("../../sessions/Helpers.tsx").then((m) => m.HelpersLine), "");
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
@@ -342,41 +335,20 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
       <Announce text={back} />
       <PhoneNav.Provider value={nav}>{body}</PhoneNav.Provider>
       <Opener.Provider value={(t: Tab) => (t.kind === "compareBranches" ? setCompared(t) : app.open(t))}>
-        <Overlay kind="dialog">
-          <Dialogs />
-        </Overlay>
+        <LateDialogs />
       </Opener.Provider>
       <SpawnAsk />
       <Announcer />
       <WhatsNewNotice onRead={showWhatsNew} />
-      {/* On the page before a notice, which is drawn only once there is one. */}
-      <ToastWords />
-      <Overlay kind="toast">
-        <Toast
-          words={false}
-          onOpen={openSession}
-          onReview={(id) => {
-            const s = app.state.sessions?.find((x) => x.id === id);
-            if (s) review(s);
-          }}
-        />
-      </Overlay>
+      <Notice
+        onOpen={openSession}
+        onReview={(id) => {
+          const s = app.state.sessions?.find((x) => x.id === id);
+          if (s) review(s);
+        }}
+      />
     </Frame>
   );
-}
-
-/**
- * children, drawn only while there is a dialog or a notice to show, so their
- * code is not loaded before then. It is fetched once the phone is up, so the
- * first one shows at once.
- */
-function Overlay(p: { kind: "dialog" | "toast"; children: ComponentChildren }) {
-  const shown = !!useAppPick(p.kind)[p.kind];
-  useEffect(() => {
-    const idle = setTimeout(() => void overlays().catch(() => {}), 2000);
-    return () => clearTimeout(idle);
-  }, []);
-  return shown ? <>{p.children}</> : null;
 }
 
 /** A token the host no longer takes: paste the address it printed since, as on the desk. */

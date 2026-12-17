@@ -278,7 +278,8 @@ test("Queue prompt... in the session menu, and so in Search, opens the form in t
   await settled();
   assert.ok(view.root.querySelector(".queue-form") === null);
   await settled(() => sessionMenu(app, app.state.sessions![0]!).find((m) => m.label === "Queue prompt...")!.run());
-  assert.ok(view.root.querySelector(".queue-form"), "the form opens");
+  // Its code loads with the session tab's lines over the terminal.
+  await until(() => !!view.root.querySelector(".queue-form"));
   await settled(() => button(view.root.querySelector(".queue-form")!, "Cancel").click());
   assert.ok(view.root.querySelector(".queue-form") === null);
   assert.equal(app.state.queueing, undefined);

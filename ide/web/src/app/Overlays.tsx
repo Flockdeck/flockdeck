@@ -1,19 +1,14 @@
-// Dialogs, the notification and the disconnected dialog.
-import { ToastWords } from "./toastWords.tsx";
-import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import { useNewAddress } from "./newAddress.tsx";
-import { Button, Checkbox, Dialog, Input, ErrorText, Status } from "../controls/index.ts";
+// The dialogs and the notice. Both windows load them after their first screen,
+// which shows neither (see lateOverlays.tsx).
+import { useEffect, useState } from "preact/hooks";
+import { Button, Checkbox, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { focusNearWhenGone } from "../controls/opener.ts";
 import { useAction } from "./action.ts";
-import { copy } from "./bits.tsx";
 import { useApp, useAppPick } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/paths.ts";
-import { useUnsaved } from "../files/held.ts";
-import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
-import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
-import { plural, visible } from "./text.ts";
+import { visible } from "./text.ts";
 import { BranchesDialog, BreakpointDialog, EditsPreview, HelpDialog, NewFromTemplateDialog, NewScratchDialog, NewTagDialog, NotificationsDialog, PullChoiceDialog, PushDialog, RebaseDialog, ResetDialog } from "./views.ts";
 import { OwnerButton } from "./owner.tsx";
 
@@ -178,75 +173,18 @@ export function Dialogs() {
   if (d.kind === "edits") return <EditsPreview d={d} close={close} />;
   if (d.kind === "breakpoint") return <BreakpointDialog d={d} close={close} />;
   if (d.kind === "newScratch") return <NewScratchDialog close={close} />;
+  if (d.kind === "notifications") return <NotificationsDialog onClose={close} />;
   return <HelpDialog close={close} />;
 }
 
-export function Disconnected() {
-  const app = useApp();
-  const { conn, everConnected, quit } = useAppPick("conn", "everConnected", "quit");
-  const remote = useContext(RemoteContext);
-  const dirty = useUnsaved().length;
-  const [copied, setCopied] = useState<boolean>();
-  const { connect, field } = useNewAddress(app);
-  // A restarted host refuses the old token.
-  const refused = useRef(false);
-  if (conn.status === "unauthorized") refused.current = true;
-  else if (conn.status === "connected") refused.current = false;
-  // Stays up while a reconnect attempt is in flight.
-  if (!everConnected || conn.status === "connected" || conn.status === "outdated") return null;
-  return (
-    <Dialog
-      title={`Lost connection to ${app.machine}`}
-      onCancel={() => {}}
-      actions={
-        <>
-          {(refused.current || retryHelps(remote?.trouble)) && (
-            <Button
-              variant="primary"
-              busyLabel={conn.status === "connecting" ? "Trying again..." : undefined}
-              onClick={refused.current ? connect : () => app.transport.retryNow()}
-            >
-              {refused.current ? "Connect" : "Try again"}
-            </Button>
-          )}
-          {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
-          {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-          {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
-          {remote && <ForgetMachine machine={app.machine} trouble={remote.trouble} forget={remote.forget} />}
-        </>
-      }
-    >
-      {refused.current ? (
-        <form onSubmit={(e) => (e.preventDefault(), connect())}>
-          <p>Flockdeck was restarted on that machine, so this window's access token no longer works. Paste the new address it printed, or run flockdeck there with no command to open a new window.</p>
-          {field}
-        </form>
-      ) : (
-        <div>{lostText(app.machine, remote?.trouble, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
-      )}
-      {dirty > 0 && (
-        <div>
-          <b>
-            This window holds unsaved changes in {plural(dirty, "file")}. Don't close it.
-          </b>
-        </div>
-      )}
-      <Status as="div" text={copied === undefined ? undefined : copied ? "Copied." : "The browser did not allow copying."} />
-    </Dialog>
-  );
-}
+export type ToastProps = { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void };
 
 // How long a notice stays up, in milliseconds.
 const toastTime = 8000;
 
-/**
- * onOpen replaces how a toast's session is opened. words: false leaves the
- * words to a ToastWords the caller keeps on the page, where the toast itself
- * is drawn only while there is one.
- */
-export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId: string) => void; onReview?: (sessionId: string) => void; words?: boolean } = {}) {
+/** The notice, whose words Notice reads out. onOpen replaces how its session is opened. */
+export function Toast({ onOpen, onReview }: ToastProps = {}) {
   const app = useApp();
-  const [settings, setSettings] = useState(false);
   const { toast } = useAppPick("toast");
   // The notice the pointer or focus is on. A notice that goes while held
   // fires no leave or blur, so the hold is kept with the notice it was for.
@@ -268,9 +206,6 @@ export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId:
   }, [toast, held]);
   return (
     <div class="toast-area">
-      {/* Only the words are read out, from a region that is always there. */}
-      {words && <ToastWords />}
-      {settings && <NotificationsDialog onClose={() => setSettings(false)} />}
       {toast && (
         <div
           class="toast"
@@ -288,7 +223,7 @@ export function Toast({ onOpen, onReview, words = true }: { onOpen?: (sessionId:
             </button>
           </div>
           <div>{visible(toast.text)}</div>
-          <Button variant="link" onClick={() => (setSettings(true), close())}>
+          <Button variant="link" onClick={() => (app.store.set({ dialog: { kind: "notifications" } }), close())}>
             Notification settings
           </Button>
           {toast.sessionId && (
