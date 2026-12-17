@@ -72,8 +72,6 @@ func (s Spec) validate() error {
 	return nil
 }
 
-func (s Spec) hostPort() string { return "127.0.0.1:" + strconv.Itoa(s.Port) }
-
 // baseURL is what `claude` is given as ANTHROPIC_BASE_URL.
 func (s Spec) baseURL() string { return localserver.BaseURL(s.Port) }
 
@@ -90,7 +88,7 @@ func (s Spec) SameServer(o Spec) bool { return s.sameServer(o) }
 // still names the folder the Ollama app pulls into.
 func (s Spec) serverSettings() [][2]string {
 	return [][2]string{
-		{"OLLAMA_HOST", s.hostPort()},
+		{"OLLAMA_HOST", localserver.HostPort(s.Port)},
 		{"OLLAMA_CONTEXT_LENGTH", strconv.Itoa(s.ContextLength)},
 		{"OLLAMA_FLASH_ATTENTION", "1"},
 		{"OLLAMA_KV_CACHE_TYPE", s.KVCacheType},

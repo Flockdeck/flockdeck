@@ -124,9 +124,10 @@ func New[S Spec[S]](kind Kind[S], opts Options) *Runtime[S] {
 }
 
 // BaseURL is the address of a server on port, as claude is given it.
-func BaseURL(port int) string { return "http://" + hostPort(port) }
+func BaseURL(port int) string { return "http://" + HostPort(port) }
 
-func hostPort(port int) string { return "127.0.0.1:" + strconv.Itoa(port) }
+// HostPort is the loopback address of a server on port, as it listens.
+func HostPort(port int) string { return "127.0.0.1:" + strconv.Itoa(port) }
 
 // Bound is ctx, ended also by Close.
 func (r *Runtime[S]) Bound(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -526,7 +527,7 @@ func (s *server[S]) taken(ctx context.Context, base string, port int) bool {
 	if s.probe(ctx, base) == nil {
 		return true
 	}
-	l, err := net.Listen("tcp", hostPort(port))
+	l, err := net.Listen("tcp", HostPort(port))
 	if err != nil {
 		return true
 	}
