@@ -118,6 +118,11 @@ test("the update screen says what a restart would lose", () => {
     quitText({ open: 3, working: 1, waiting: 0 }),
     "1 session is working. Its current turn will be lost. The sessions running now start again the next time Flockdeck starts.",
   );
+  assert.equal(
+    quitText({ open: 0, working: 0, waiting: 0 }, 2),
+    "2 files have unsaved edits, which cannot be saved once Flockdeck quits. Cancel to save them first. No session is open.",
+  );
+  assert.match(quitText({ open: 0, working: 0, waiting: 0 }, 1), /^1 file has unsaved edits,/);
 });
 
 test("the restart dialog names Flockdeck and counts busy sessions from the live list", () => {

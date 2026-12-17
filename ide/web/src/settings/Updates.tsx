@@ -10,6 +10,7 @@ import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine, waitingText } from "./model.ts";
 import { versionName } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
+import { useUnsaved } from "../files/held.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -18,6 +19,7 @@ export function Updates() {
   const { settings, conn } = useAppPick("settings", "conn");
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = useSelect(app.store, (st) => busyCounts(st.sessions ?? []));
+  const unsaved = useUnsaved().length;
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
@@ -202,7 +204,7 @@ export function Updates() {
               </>
             }
           >
-            <p>{quitText(live)}</p>
+            <p>{quitText(live, unsaved)}</p>
           </Dialog>
         )}
     </>

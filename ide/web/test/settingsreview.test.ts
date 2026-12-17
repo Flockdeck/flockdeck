@@ -336,3 +336,17 @@ test("Updates says when a restart put off until idle comes and what goes in, and
   await until(() => /Downloading and verifying/.test(again.root.textContent!));
   assert.match(again.root.textContent!, /Downloading and verifying 0\.11\.0\.\.\./);
 });
+
+test("the desktop app's Quit question names the files with unsaved edits, which quitting leaves unsaved", async (t) => {
+  const { app, p, done } = await fakeDesk();
+  t.after(done);
+  const { fileKey } = await import("../src/files/buffers.ts");
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  await app.buffers.open(ref);
+  app.buffers.edit(fileKey(ref), "two\n");
+  app.askQuit();
+  const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => view.unmount());
+  await until(() => /Quit Flockdeck on this machine\?/.test(document.body.textContent!));
+  assert.match(document.body.textContent!, /1 file has unsaved edits, which cannot be saved once Flockdeck quits\. Cancel to save them first\./);
+});
