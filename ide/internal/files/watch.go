@@ -180,14 +180,10 @@ func (w *Watcher) Dirs() []string {
 func (w *Watcher) Forget(projectID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	had := len(w.trees) > 0
 	for c := range w.trees {
 		if c.ProjectID == projectID {
 			w.drop(c)
 		}
-	}
-	if had && len(w.trees) == 0 {
-		w.watching = make(chan struct{})
 	}
 }
 
@@ -200,7 +196,7 @@ func (w *Watcher) Watching() <-chan struct{} {
 }
 
 // drop stops watching checkout c, and waiting for the end of the clients that
-// held it. w.mu is held.
+// held it; with the last one gone, Watching opens again. w.mu is held.
 func (w *Watcher) drop(c proto.CheckoutParams) {
 	if t := w.trees[c]; t != nil {
 		for _, stop := range t.holders {
@@ -208,6 +204,9 @@ func (w *Watcher) drop(c proto.CheckoutParams) {
 		}
 		clear(t.holders)
 		delete(w.trees, c)
+		if len(w.trees) == 0 {
+			w.watching = make(chan struct{})
+		}
 	}
 }
 

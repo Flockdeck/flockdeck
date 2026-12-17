@@ -2,6 +2,8 @@ package files
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -83,5 +85,32 @@ func TestWatchingSaysWhileACheckoutIsListed(t *testing.T) {
 	w.Forget("q")
 	if listed() {
 		t.Fatal("watching once every project was forgotten")
+	}
+}
+
+// A checkout whose folder stays gone is dropped as Forget drops one, so the
+// last of them leaves nothing listed: Watching stayed closed, and the next
+// checkout watched closed it again, which panicked.
+func TestWatchingEndsWhenTheLastCheckoutsFolderIsGone(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	w := NewWatcher(func(proto.FilesChanged) {})
+	w.Watch(proto.CheckoutParams{ProjectID: "p", Checkout: tree}, tree, context.Background())
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	for range goneAfter {
+		w.Poll()
+	}
+	select {
+	case <-w.Watching():
+		t.Fatal("watching once the only checkout's folder was gone")
+	default:
+	}
+	w.Watch(proto.CheckoutParams{ProjectID: "q"}, t.TempDir(), context.Background())
+	select {
+	case <-w.Watching():
+	default:
+		t.Fatal("not watching once another checkout is")
 	}
 }
