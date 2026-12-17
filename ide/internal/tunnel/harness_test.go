@@ -36,6 +36,7 @@ type relay struct {
 	controls   int
 	routes     map[string]string // routeId -> hash
 	routeSets  int
+	noRoutes   int // status for route sets, 0 to take them
 	rendezvous string
 	ttlSeconds int // the last rendezvous's
 	opened     int // rendezvous opened
@@ -92,6 +93,10 @@ func newRelay(t *testing.T) *relay {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		if r.noRoutes != 0 {
+			w.WriteHeader(r.noRoutes)
+			return
+		}
 		r.routes = map[string]string{}
 		for _, rt := range *body.Routes {
 			r.routes[rt.RouteID] = rt.Hash

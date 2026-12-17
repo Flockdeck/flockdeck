@@ -117,6 +117,7 @@ type Host struct {
 	connected bool
 	worked    bool // the credential opened a control connection at least once
 	lastErr   error
+	unrouted  error // the relay's refusal of the last route set, nil once it took one
 	dialling  map[string]context.CancelFunc
 	tunnels   int
 	waiting   bool      // a wait that Retry may end
@@ -191,12 +192,28 @@ func hostPort(u *url.URL) string {
 	return u.Host + ":80"
 }
 
-// Status reports whether the control connection is up, and if not, why the
-// last one ended.
+// Status reports whether devices can reach this machine through the relay,
+// and if not, why: the last control connection ended, or the relay took none
+// of its routes. A control connection up while the relay refused the routes
+// was shown as connected, with no device able to get through.
 func (h *Host) Status() (connected bool, last error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.connected && h.unrouted != nil {
+		return false, h.unrouted
+	}
 	return h.connected, h.lastErr
+}
+
+// routed records how the last route set went: err is the relay's refusal,
+// nil once it took one.
+func (h *Host) routed(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.unrouted = nil
+	if err != nil {
+		h.unrouted = fmt.Errorf("the relay has not taken this machine's address, so no device can reach it: %w", err)
+	}
 }
 
 func (h *Host) setStatus(connected bool, err error) {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -129,4 +130,26 @@ func TestAnUnreachableRelayIsSaidPlainly(t *testing.T) {
 	if _, _, err := h.control(context.Background()); err == nil || err.Error() != "the relay could not be reached" {
 		t.Fatal(err)
 	}
+}
+
+// A relay that refuses the machine's routes leaves no device able to reach
+// it, though the control connection is up: that is not shown as connected,
+// and the reason is. Once it takes them, it is connected again.
+func TestRefusedRoutesAreNotShownAsConnected(t *testing.T) {
+	f := newFixture(t, nil)
+	f.start()
+	eventually(t, "connected", func() bool { c, _ := f.host.Status(); return c })
+	f.relay.mu.Lock()
+	f.relay.noRoutes = http.StatusServiceUnavailable
+	f.relay.mu.Unlock()
+	f.host.RoutesChanged()
+	eventually(t, "not connected, with why", func() bool {
+		c, err := f.host.Status()
+		return !c && err != nil && strings.Contains(err.Error(), "no device can reach it")
+	})
+	f.relay.mu.Lock()
+	f.relay.noRoutes = 0
+	f.relay.mu.Unlock()
+	f.host.RoutesChanged() // or the retry after its backoff
+	eventually(t, "connected again", func() bool { c, err := f.host.Status(); return c && err == nil })
 }
