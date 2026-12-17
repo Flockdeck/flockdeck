@@ -1,6 +1,6 @@
 // The dialog over a window that lost its host. It is part of the window's first
 // load, not loaded when the host goes, which is when nothing more can load.
-import { useContext, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { useNewAddress } from "./newAddress.tsx";
 import { Button, Dialog, Status } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
@@ -9,6 +9,7 @@ import { useUnsaved } from "../files/held.ts";
 import { inDesktopWindow, lostText, retryHelps } from "../devices/model.ts";
 import { ForgetMachine, RemoteContext } from "../devices/Remote.tsx";
 import { plural } from "./text.ts";
+import { announce } from "./spoken.ts";
 
 export function Disconnected() {
   const app = useApp();
@@ -21,8 +22,16 @@ export function Disconnected() {
   const refused = useRef(false);
   if (conn.status === "unauthorized") refused.current = true;
   else if (conn.status === "connected") refused.current = false;
+  // The dialog going is all a screen reader would notice of the return: it is said.
+  const shown = useRef(false);
+  const up = conn.status === "connected";
+  useEffect(() => {
+    if (up && shown.current) announce(`Connected to ${app.machine} again.`);
+    if (up) shown.current = false;
+  }, [up]);
   // Stays up while a reconnect attempt is in flight.
-  if (!everConnected || conn.status === "connected" || conn.status === "outdated") return null;
+  if (!everConnected || up || conn.status === "outdated") return null;
+  shown.current = true;
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}

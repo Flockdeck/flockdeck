@@ -23,6 +23,8 @@ import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { Connecting } from "../src/phone/app/Offline.tsx";
+import { Disconnected } from "../src/app/Disconnected.tsx";
+import { said } from "../src/app/spoken.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
 import { useMenu } from "../src/app/bits.tsx";
@@ -1054,4 +1056,23 @@ test("a session that did not start is said in an alert that holds its words, not
   assert.match(alert.textContent!, /^Claude did not start/);
   assert.equal(alert.querySelectorAll("button, a").length, 0, "its buttons are outside it");
   assert.doesNotMatch(alert.textContent!, /line one of the output/, "the output shown is not read out as an alert");
+});
+
+test("the desk says a lost connection is back once its dialog goes, and says nothing before it was lost", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = deskController(createClient(host.connect, { backoff: [0.05] }), memoryStorage());
+  t.after(() => (app.dispose(), app.transport.close()));
+  const view = await mount(h(App.Provider, { value: app }, h(Disconnected, {})));
+  t.after(() => view.unmount());
+  await until(() => app.state.conn.status === "connected");
+  // Past the moment an announcement is made.
+  await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!said.get().text.includes("again"), "a first connection is not a return");
+  host.down = true;
+  host.disconnect();
+  await until(() => !!document.querySelector("[role=dialog]"));
+  host.down = false;
+  await until(() => !document.querySelector("[role=dialog]"));
+  await until(() => said.get().text === `Connected to ${app.machine} again.`);
 });

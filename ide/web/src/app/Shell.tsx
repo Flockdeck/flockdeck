@@ -1,6 +1,6 @@
 // The window: toolbar, stripe, the dock areas around the editor groups, the
 // floating panes and status bar.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Announce, Button, Chip, Logo } from "../controls/index.ts";
 import { escapesToEditor, focusEditor } from "./dockfocus.ts";
 import { perform } from "./perform.ts";
@@ -161,6 +161,11 @@ function DeskWindow() {
   const { conn, everConnected, projects, command, projectId, layout } = useAppPick("conn", "everConnected", "projects", "command", "projectId", "layout");
   useShortcuts();
   useDesktopApp();
+  // Once a first connection fails, the page says so until one works: each retry
+  // passes through connecting, which would put back "Connecting..." and say it all again.
+  const failed = useRef(false);
+  if (conn.status === "disconnected") failed.current = true;
+  else if (conn.status === "connected") failed.current = false;
 
   // A window that was connected stays, with its unsaved text, under a dialog.
   if (conn.status === "unauthorized" && !everConnected) {
@@ -184,8 +189,12 @@ function DeskWindow() {
   if (!everConnected) {
     return (
       <div class="centre full">
-        <Loading text={conn.status === "disconnected" ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Trying again...` : "Connecting..."} />
-        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Try again</Button>}
+        <Loading text={failed.current ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Still trying.` : "Connecting..."} />
+        {failed.current && (
+          <Button busyLabel={conn.status === "connecting" ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
+            Try again
+          </Button>
+        )}
       </div>
     );
   }
