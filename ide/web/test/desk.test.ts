@@ -535,3 +535,27 @@ test("a session tab's Attach images picks several at once, as the phone's does",
   assert.match(html, />Attach images</);
   assert.match(html, /<input type="file" hidden multiple accept=/);
 });
+
+test("a push tap on a laptop paired as a device opens on the desk what the phone opens: the one waiting session, then the team", { timeout: 30000 }, async (t) => {
+  const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
+  Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
+  t.after(() => Object.defineProperty(navigator, "serviceWorker", { value: undefined, configurable: true }));
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "one\n" });
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  // Drawn before the sessions are known, as a page a tap opened is.
+  const view = await mount(h(App.Provider, { value: app }, h(Shell, { fromPush: true })));
+  t.after(() => view.unmount());
+  const front = () => app.state.layout.groups.flatMap((g) => g.tabs.filter((_, i) => i === g.active));
+  await until(() => front().some((x) => x.kind === "session" && x.sessionId === s.id));
+  // With the window open, a tap comes from the worker: two helpers just finished.
+  await settled(() => host.setSession(s.id, { state: "idle" }));
+  const now = new Date().toISOString();
+  host.emit("session.changed", host.addSession(p.id, "Lint", { state: "finished", parentId: s.id, stateSince: now }));
+  host.emit("session.changed", host.addSession(p.id, "Docs", { state: "finished", parentId: s.id, stateSince: now }));
+  await until(() => app.state.sessions?.length === 3);
+  await settled(() => sw.dispatchEvent(new window.MessageEvent("message", { data: "flockdeck-push-tap" }) as unknown as Event));
+  await until(() => front().some((x) => x.kind === "team"));
+});
