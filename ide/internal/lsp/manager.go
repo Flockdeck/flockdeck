@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -421,7 +422,13 @@ func (m *Manager) exited(s *server, gen int, err error, stderr string) {
 	ready := s.ready
 	defer closeOnce(ready)
 	if s.crashes > maxRestarts {
-		m.set(s, proto.LSPFailed, fmt.Sprintf("%s crashed %d times and was not started again", s.lang.command, s.crashes))
+		// What the server said last is why, such as a wrong version, which was
+		// only in the log.
+		why := fmt.Sprintf("%s crashed %d times and was not started again", s.lang.command, s.crashes)
+		if last := lastLine(stderr); last != "" {
+			why += ". It said: " + cut(last, 300)
+		}
+		m.set(s, proto.LSPFailed, why)
 		return
 	}
 	s.state = proto.LSPStopped
@@ -630,4 +637,10 @@ func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, 
 		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 	}
 	return true, len(changes) > 0
+}
+
+// lastLine is the last line of out with text on it.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }

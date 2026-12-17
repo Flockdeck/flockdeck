@@ -275,7 +275,9 @@ func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMes
 	if d := s.docs[path]; d != nil && p.Version != nil && *p.Version < d.version {
 		return
 	}
-	list := p.Diagnostics[:min(len(p.Diagnostics), maxDiagnostics)]
+	// A copy: the first ones held in the decoded list held all of it, and a
+	// server that found 100,000 problems in each of many files kept them all.
+	list := slices.Clone(p.Diagnostics[:min(len(p.Diagnostics), maxDiagnostics)])
 	if len(list) == 0 {
 		if _, had := s.diags[path]; !had {
 			return
