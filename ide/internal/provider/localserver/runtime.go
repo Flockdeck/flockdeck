@@ -493,7 +493,13 @@ func (s *server[S]) start(ctx context.Context, spec S) error {
 	s.setLocked(Status{State: Starting})
 	s.mu.Unlock()
 	base := BaseURL(spec.ListenPort())
-	if s.taken(ctx, base, spec.ListenPort()) {
+	switch s.taken(ctx, base, spec.ListenPort()) {
+	case heldByServer:
+		// Most often one a Flockdeck stopped without running Go left behind
+		// on Linux or macOS, where nothing ends it with Flockdeck.
+		name := s.rt.kind.Name()
+		return fmt.Errorf("%s is already answering on port %d, and this Flockdeck did not start it: it may be one left running when Flockdeck last stopped unexpectedly. Stop it, or choose another port for this provider in Settings > Providers", name, spec.ListenPort())
+	case heldByOther:
 		return fmt.Errorf("port %d is already in use by another program. Choose another port for this provider in Settings > Providers", spec.ListenPort())
 	}
 	name := s.rt.kind.Name()
@@ -562,18 +568,27 @@ func (s *server[S]) restart() {
 	}
 }
 
-// taken says something not ours holds port, so our server would fail to
-// listen there: another server answering, or a program that is not one.
-func (s *server[S]) taken(ctx context.Context, base string, port int) bool {
+// holder is what holds a server's port before it is started.
+type holder int
+
+const (
+	heldByNone   holder = iota
+	heldByServer        // a server of the same kind answers there
+	heldByOther         // a program that is not one
+)
+
+// taken says what not ours holds port, so our server would fail to listen
+// there.
+func (s *server[S]) taken(ctx context.Context, base string, port int) holder {
 	if s.probe(ctx, base) == nil {
-		return true
+		return heldByServer
 	}
 	l, err := net.Listen("tcp", HostPort(port))
 	if err != nil {
-		return true
+		return heldByOther
 	}
 	_ = l.Close()
-	return false
+	return heldByNone
 }
 
 // probe asks the server once, briefly, whether it answers.
