@@ -93,6 +93,7 @@ test("a read with no answer after a while (10 s) says so and offers Try again, w
   assert.ok(!view.root.textContent!.includes("Still waiting"), "not before the wait");
   await until(() => view.root.textContent!.includes("Still waiting for the machine."));
   assert.ok(view.root.textContent!.includes("Loading the git log..."), "the read is not cut off");
+  assert.equal(view.root.textContent!.split("Still waiting for the machine.").length, 2, "said once, with Try again");
   await settled(() => button(view.root, "Try again").click());
   assert.ok(!view.root.textContent!.includes("Still waiting"), "the new read has its own 10 s");
   // A held call is counted once it is answered.
@@ -125,4 +126,28 @@ test("the phone: a failed devices list and a failed file diff say so with Try ag
   await until(() => !more.root.textContent!.includes("Cannot list the devices"));
   await settled(() => button(hunks.root, "Try again").click());
   await until(() => !hasButton(hunks.root, "Try again"));
+});
+
+test("a view still loading after the window's wait says it is still waiting for the machine, unless it says so itself", { timeout: 20000 }, async (t) => {
+  const { Loading } = await import("../src/app/loading.tsx");
+  const { Updates } = await import("../src/settings/Updates.tsx");
+  const host = new FakeHost();
+  host.holding.add("host.updateStatus");
+  const app: Controller = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  app.stillWaiting = 600;
+  await until(() => app.state.conn.status === "connected");
+  // A read of its own, with no Try again: Updates.
+  const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent === "Loading...");
+  await until(() => view.root.textContent === "Loading... Still waiting for the machine.");
+  assert.ok(view.root.querySelector("[role=status]")?.textContent?.endsWith("Still waiting for the machine."), "a screen reader is told");
+  // One that says it itself is left as it is.
+  const quiet = await mount(h(App.Provider, { value: app }, h(Loading, { text: "Connecting...", waits: false })));
+  t.after(() => quiet.unmount());
+  await new Promise((r) => setTimeout(r, 900));
+  assert.equal(quiet.root.textContent, "Connecting...");
+  host.holding.delete("host.updateStatus");
+  await settled(() => host.release());
 });
