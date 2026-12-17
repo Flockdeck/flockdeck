@@ -146,6 +146,10 @@ func (r *Runtime) Release(spec Spec) { r.ls.Release(spec) }
 // Stopped.
 func (r *Runtime) Status(id string) Status { return r.ls.Status(id) }
 
+// Forget lets go of the server of the provider with id once no session uses
+// it.
+func (r *Runtime) Forget(id string) { r.ls.Forget(id) }
+
 // Close stops every server now, whatever is using it. Prepare and Pull fail
 // after Close.
 func (r *Runtime) Close() { r.ls.Close() }

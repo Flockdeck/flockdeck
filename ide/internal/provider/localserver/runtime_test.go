@@ -459,3 +459,36 @@ func TestAPanicInTheIdleStopIsRecovered(t *testing.T) {
 	armed.Store(false)
 	r.mustPrepare()
 }
+
+// kept is how many providers the runtime holds a server for.
+func (r *rig) kept() int {
+	r.rt.mu.Lock()
+	defer r.rt.mu.Unlock()
+	return len(r.rt.servers)
+}
+
+// A removed provider's server runs on for the sessions using it, then stops
+// and is let go of at once, without the idle timeout. One stopped already is
+// let go of as it is removed.
+func TestARemovedProviderIsLetGoOnceItsSessionsEnd(t *testing.T) {
+	r := newRig(t, nil)
+	r.mustPrepare()
+	r.rt.Release(r.spec)
+	r.timers.last(t).f()
+	r.rt.Forget(r.spec.id)
+	r.timers.last(t).f()
+	if n := r.kept(); n != 0 {
+		t.Fatalf("a stopped provider removed: %d servers kept", n)
+	}
+
+	r.mustPrepare()
+	r.rt.Forget(r.spec.id)
+	if !r.answering() || r.kept() != 1 {
+		t.Fatalf("removed under a session: answering %v, %d servers kept", r.answering(), r.kept())
+	}
+	r.rt.Release(r.spec)
+	r.timers.last(t).f()
+	if r.answering() || r.kept() != 0 {
+		t.Errorf("its last session ended: answering %v, %d servers kept", r.answering(), r.kept())
+	}
+}
