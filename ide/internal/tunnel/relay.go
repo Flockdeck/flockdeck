@@ -141,6 +141,9 @@ func (h *Host) sendRoutes(ctx context.Context) {
 		h.routes.Lock()
 		retryAfter, err := h.putRoutes(ctx, h.cfg.Routes())
 		h.routes.Unlock()
+		if ctx.Err() == nil {
+			h.routed(err)
+		}
 		if err == nil {
 			backoff = secure.Backoff{}
 			continue
