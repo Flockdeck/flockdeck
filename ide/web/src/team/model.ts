@@ -60,7 +60,7 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string, 
     const state = !s ? "exited" : h.state === "unknown" ? "unknown" : s.state;
     all.set(h.sessionId, {
       parent: h.parentId,
-      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: "" }) },
+      node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s, worktrees: h.worktrees ?? [], ...(s ? { ...seen(s), ...(state === "unknown" && { doing: undefined }) } : { files: 0, checkout: h.checkout ?? "" }) },
     });
   }
   // A manager closed while its helpers run is kept as a node: they stay under it, and
@@ -119,6 +119,12 @@ const seen = (s: Session) => ({ doing: s.state === "exited" ? undefined : stateL
 /** A set's worktree named by its repository: its path in the set's folder. */
 export const worktreeName = (checkout: string, worktree: string): string =>
   (worktree.startsWith(checkout) ? worktree.slice(checkout.length).replace(/^[\\/]/, "") : worktree).replaceAll("\\", "/");
+
+/**
+ * n with its worktree: the one the host names (from minor 25), else found,
+ * the worktree its result's branch is in, for an older host.
+ */
+export const withCheckout = <N extends Node>(n: N, found: string | undefined): N => (n.checkout === "" && found ? { ...n, checkout: found } : n);
 
 /** A helper whose session ended with no answer stored: stopped, or it failed. */
 export const stopped = (n: Node) => n.depth > 0 && n.state === "exited" && !n.finished;
