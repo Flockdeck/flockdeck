@@ -123,6 +123,31 @@ func TestNothingRestartsWhenNoneIsDue(t *testing.T) {
 	}
 }
 
+// The app looks for a quiet moment only while a restart is due: it looked
+// every 5 s, 12 times a minute, with no update in sight.
+func TestTheAppIsWokenForARestartOnlyWhileOneIsDue(t *testing.T) {
+	u, _, _ := newUpdater("v1.0.13", "", &fakeWindow{})
+	pending := func() bool {
+		select {
+		case <-u.Pending():
+			return true
+		default:
+			return false
+		}
+	}
+	for _, c := range []struct {
+		host string
+		want bool
+	}{{"", false}, {"v1.0.13", false}, {"v1.0.14", true}, {"v1.0.14", true}, {"v1.0.13", false}, {"v1.0.15", true}} {
+		if c.host != "" {
+			u.HostVersion(c.host)
+		}
+		if got := pending(); got != c.want {
+			t.Errorf("with a host of %q: pending %v, want %v", c.host, got, c.want)
+		}
+	}
+}
+
 // The tray's Restart to update restarts at once, the window open or not, and
 // a host that is back to the app's version takes the offer away.
 func TestTheTrayRestartsAtOnceAndTheOfferGoesWhenNoLongerDue(t *testing.T) {

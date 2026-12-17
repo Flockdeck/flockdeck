@@ -60,6 +60,7 @@ type Updater struct {
 
 	mu         sync.Mutex
 	host       string // the host version to restart for, "" when none
+	pending    chan struct{}
 	quietSince time.Time
 	restarting bool
 }
@@ -67,7 +68,15 @@ type Updater struct {
 // New returns an Updater for an app of version own, started by an earlier
 // restart for the host version done ("" when it was not).
 func New(own, done string, w Window, t Tray, r Restarter) *Updater {
-	return &Updater{own: own, done: done, window: w, tray: t, restarter: r}
+	return &Updater{own: own, done: done, window: w, tray: t, restarter: r, pending: make(chan struct{})}
+}
+
+// Pending is closed while a restart is due, so that what calls Tick can wait
+// on it, and wake for nothing, while none is.
+func (u *Updater) Pending() <-chan struct{} {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.pending
 }
 
 // HostVersion is told the host's version when the app connects.
@@ -80,6 +89,11 @@ func (u *Updater) HostVersion(v string) {
 	} else {
 		u.host = ""
 	}
+	if changed && due {
+		close(u.pending)
+	} else if changed {
+		u.pending = make(chan struct{})
+	}
 	u.quietSince = time.Time{}
 	u.mu.Unlock()
 	if changed {
@@ -88,7 +102,7 @@ func (u *Updater) HostVersion(v string) {
 }
 
 // Tick restarts the app if a restart is due and now is a quiet moment. The
-// app calls it every few seconds.
+// app calls it every few seconds while Pending is closed.
 func (u *Updater) Tick(now time.Time) {
 	open, focused := u.window.IsOpen(), u.window.Focused()
 	u.mu.Lock()

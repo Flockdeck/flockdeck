@@ -212,10 +212,14 @@ func (s *appShell) confirm(question string) bool {
 	}
 }
 
-// followUpdate restarts the app into an update's version at a quiet moment.
+// followUpdate restarts the app into an update's version at a quiet moment,
+// looking every few seconds while one is due and not at all while none is.
 func (s *appShell) followUpdate() {
-	for now := range time.Tick(5 * time.Second) {
-		s.updater.Tick(now)
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		<-s.updater.Pending()
+		s.updater.Tick(<-t.C)
 	}
 }
 
