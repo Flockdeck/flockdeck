@@ -16,6 +16,7 @@ import { continueChoices } from "../src/limits/model.ts";
 import { limitTitle, resetText } from "../src/limits/text.ts";
 import { clock, day } from "../src/app/time.ts";
 import { deskController } from "./deskapp.ts";
+import { said } from "../src/app/spoken.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, isOff, mount, settled, until } from "./dom.ts";
 
@@ -266,4 +267,54 @@ test("with no provider but Anthropic, the notice of a session that ran out says 
   host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit" } });
   await until(() => app.state.toast !== undefined);
   assert.equal(app.state.toast!.text, "Fix the form is out of Claude usage: add another provider to continue it meanwhile, or wait");
+});
+
+/** Clicks b with the focus on it, as a person does. */
+const press = (b: HTMLElement) => settled(() => (b.focus(), b.click()));
+/** Whether the focus is on a control still on the page and outside every notice. */
+const focusLeftNotice = () => {
+  const at = document.activeElement;
+  return at instanceof HTMLElement && at !== document.body && at.isConnected && !at.closest(".banner");
+};
+
+test("Wait and its way back each put the focus on the first control of what replaces them", async (t) => {
+  const { app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await press(button(view.root, "Wait"));
+  assert.ok(document.activeElement === button(view.root, "Continue elsewhere instead"));
+  await press(button(view.root, "Continue elsewhere instead"));
+  assert.ok(document.activeElement === button(view.root, "Continue on Local"));
+});
+
+test("once a session moves, its notice goes with the focus left near it, and a screen reader is told where it went", async (t) => {
+  const { host, app, s } = await desk(t, { state: "limited", limit: { reason: "rate_limit" } });
+  const view = await mount(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Continue on Local"));
+  await press(button(view.root, "Continue on Local"));
+  await until(() => host.sessions[0]!.provider === "loc" && !view.root.querySelector(".banner"));
+  await until(focusLeftNotice);
+  await until(() => said.get().text === "Fix the form continues on Local");
+});
+
+test("moving back, or Not now, leaves the focus near the notice that goes, and moving back is told", async (t) => {
+  const { host, app } = await desk(t, { provider: "loc", movedFrom: "anthropic", state: "idle" });
+  host.limits = { limited: false };
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Claude's usage limit has reset"));
+  await press(button(view.root, "Not now"));
+  assert.ok(!view.root.textContent!.includes("has reset"));
+  await until(focusLeftNotice);
+  view.unmount();
+
+  const again = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => again.unmount());
+  await until(() => again.root.textContent!.includes("Claude's usage limit has reset"));
+  await press(button(again.root, "Move 1 session back"));
+  await until(() => host.sessions[0]!.provider === "anthropic" && !again.root.textContent!.includes("has reset"));
+  await until(focusLeftNotice);
+  await until(() => said.get().text === "Fix the form is back on Anthropic");
 });

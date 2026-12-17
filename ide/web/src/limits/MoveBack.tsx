@@ -10,6 +10,8 @@ import { nameList, plural } from "../app/text.ts";
 import { anthropicId } from "../providers/model.ts";
 import { betweenTurns, movedOff } from "./model.ts";
 import { errorText } from "../app/errors.ts";
+import { announce } from "../app/spoken.ts";
+import { focusNearWhenGone } from "../controls/opener.ts";
 
 export function MoveBack(p: { sessions: readonly Session[] }) {
   const app = useApp();
@@ -19,13 +21,20 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
   const moved = movedOff(p.sessions).filter(betweenTurns);
   const busy = movedOff(p.sessions).filter((s) => !betweenTurns(s));
   if (moved.length === 0 || later) return null;
-  const back = () =>
-    moving.run(async () => {
+  // Each way out takes the notice away: the focus goes to the nearest control left.
+  const leave = () => focusNearWhenGone(document.activeElement?.closest(".banner"));
+  const back = async () => {
+    const names = nameList(moved.map((s) => s.name));
+    const all = await moving.run(async () => {
       // Each is tried: one refused leaves the others to move, and is named.
       const refused: string[] = [];
       for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId }).catch((e: unknown) => refused.push(`${s.name} was not moved back. ${errorText(e, app.machine)}.`));
       if (refused.length > 0) throw new Error(refused.join(" "));
     });
+    if (!all) return;
+    leave();
+    announce(`${names} ${moved.length === 1 ? "is" : "are"} back on Anthropic`);
+  };
   return (
     <Banner tone="info" title="Claude's usage limit has reset">
       <span>
@@ -36,7 +45,7 @@ export function MoveBack(p: { sessions: readonly Session[] }) {
         <OwnerButton small variant="primary" busyLabel={moving.busy ? "Moving..." : undefined} onClick={() => void back()}>
           Move {plural(moved.length, "session")} back
         </OwnerButton>
-        <Button small onClick={() => setLater(true)}>
+        <Button small onClick={() => (leave(), setLater(true))}>
           Not now
         </Button>
       </div>
