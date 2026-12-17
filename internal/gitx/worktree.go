@@ -75,7 +75,13 @@ func RootUntil(ctx context.Context, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root := strings.TrimSpace(out)
+	return RootFrom(dir, out)
+}
+
+// RootFrom is Root from answer, what git rev-parse --show-toplevel said in
+// dir, for a caller that asked it along with other options.
+func RootFrom(dir, answer string) (string, error) {
+	root := strings.TrimSpace(answer)
 	if root == "" {
 		return "", &gitError{"git did not report a working tree root"}
 	}
