@@ -75,7 +75,7 @@ func (k *kept) forecast(ctx context.Context, root string, trees []proto.Worktree
 	if len(trees) < 2 {
 		return []proto.Overlap{}, []proto.MergeOrder{}, nil
 	}
-	common, err := gitx.CommonDir(root)
+	common, err := commonDir(root)
 	if err != nil {
 		return []proto.Overlap{}, []proto.MergeOrder{}, gitFailed(err)
 	}
