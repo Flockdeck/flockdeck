@@ -189,7 +189,7 @@ function DeskWindow() {
   if (!everConnected) {
     return (
       <div class="centre full">
-        <Loading text={failed.current ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Still trying.` : "Connecting..."} />
+        <Loading text={failed.current ? `Cannot reach Flockdeck on ${app.machine}. If it was stopped, start it again. Still trying.` : "Connecting..."} waits={false} />
         {failed.current && (
           <Button busyLabel={conn.status === "connecting" ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
             Try again

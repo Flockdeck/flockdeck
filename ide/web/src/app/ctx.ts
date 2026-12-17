@@ -25,6 +25,8 @@ export function useAppPick<K extends keyof State>(...keys: K[]): Pick<State, K> 
 export function useDelayed(ms = 300): boolean {
   const [late, setLate] = useState(false);
   useEffect(() => {
+    // A wait with no end never comes: a timer would take Infinity as 0.
+    if (!Number.isFinite(ms)) return;
     const t = setTimeout(() => setLate(true), ms);
     return () => clearTimeout(t);
   }, [ms]);
