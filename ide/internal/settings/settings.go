@@ -73,12 +73,18 @@ func valid(s proto.Settings) proto.Settings {
 	}
 	s.Shortcuts = usable(s.Shortcuts, false)
 	s.MacShortcuts = usable(s.MacShortcuts, true)
-	if checkTerminal(s.Terminal) != nil {
-		s.Terminal = d.Terminal
-	}
-	if checkHistory(s.History) != nil {
-		s.History = d.History
-	}
+	// Value by value: a cursor misspelt in the file took the font size and
+	// scrollback with it, and a bad size the days history keeps.
+	s.Terminal = eachValid(s.Terminal, d.Terminal, checkTerminal,
+		func(f, t *proto.TerminalSettings) { t.FontSize = f.FontSize },
+		func(f, t *proto.TerminalSettings) { t.Scrollback = f.Scrollback },
+		func(f, t *proto.TerminalSettings) { t.Cursor = f.Cursor },
+		func(f, t *proto.TerminalSettings) { t.CursorBlink = f.CursorBlink },
+	)
+	s.History = eachValid(s.History, d.History, checkHistory,
+		func(f, t *proto.HistorySettings) { t.KeepDays = f.KeepDays },
+		func(f, t *proto.HistorySettings) { t.MaxMB = f.MaxMB },
+	)
 	if checkTodo(s.Todo) != nil {
 		s.Todo = d.Todo
 	}
@@ -86,6 +92,20 @@ func valid(s proto.Settings) proto.Settings {
 		s.Debug = d.Debug
 	}
 	return s
+}
+
+// eachValid is v with each value that check refuses, put alone among d's,
+// given way to d's. take copies one value from the first to the second.
+func eachValid[T any](v, d T, check func(T) error, take ...func(from, to *T)) T {
+	out := d
+	for _, one := range take {
+		try := out
+		one(&v, &try)
+		if check(try) == nil {
+			out = try
+		}
+	}
+	return out
 }
 
 // usable is the shortcuts of m this version can use: each for an action it

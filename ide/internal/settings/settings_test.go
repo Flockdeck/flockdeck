@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -124,8 +125,46 @@ func TestAHandEditedValueGivesWayToTheDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Accent != Defaults().Accent || got.Terminal.Scrollback != 2000 || got.Terminal.FontSize != 12.5 || got.History != Defaults().History {
+	if got.Accent != Defaults().Accent || got.Terminal.Scrollback != 2000 || got.Terminal.FontSize != 12.5 || got.History != (proto.HistorySettings{KeepDays: Defaults().History.KeepDays, MaxMB: 64}) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A bad value edited into the file gives way alone: a misspelt cursor took
+// the font size and scrollback with it. Every value of each group is kept
+// when it is good, so one this file forgets to check alone is noticed.
+func TestABadValueGivesWayAloneAndTheRestOfItsGroupStays(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"settings":{"terminal":{"fontSize":15,"scrollback":5000,"cursor":"beam","cursorBlink":false},"history":{"keepDays":90,"maxMB":1}}}`), 0o600)
+	s, _ := open(t, dir)
+	got, err := s.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (proto.TerminalSettings{FontSize: 15, Scrollback: 5000, Cursor: Defaults().Terminal.Cursor, CursorBlink: false}); got.Terminal != want {
+		t.Errorf("terminal: %+v, want %+v", got.Terminal, want)
+	}
+	if want := (proto.HistorySettings{KeepDays: 90, MaxMB: Defaults().History.MaxMB}); got.History != want {
+		t.Errorf("history: %+v, want %+v", got.History, want)
+	}
+
+	good := `{"settings":{"terminal":{"fontSize":17,"scrollback":3000,"cursor":"bar","cursorBlink":false},"history":{"keepDays":7,"maxMB":512}}}`
+	dir = t.TempDir()
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(good), 0o600)
+	s, _ = open(t, dir)
+	got, _ = s.Get()
+	if want := (proto.TerminalSettings{FontSize: 17, Scrollback: 3000, Cursor: "bar"}); got.Terminal != want {
+		t.Errorf("a good terminal: %+v, want %+v", got.Terminal, want)
+	}
+	if want := (proto.HistorySettings{KeepDays: 7, MaxMB: 512}); got.History != want {
+		t.Errorf("a good history: %+v, want %+v", got.History, want)
+	}
+	// Every value of each group is set above.
+	if n := reflect.TypeFor[proto.TerminalSettings]().NumField(); n != 4 {
+		t.Errorf("the terminal has %d settings: give each a value here and a check in valid", n)
+	}
+	if n := reflect.TypeFor[proto.HistorySettings]().NumField(); n != 2 {
+		t.Errorf("history has %d settings: give each a value here and a check in valid", n)
 	}
 }
 
