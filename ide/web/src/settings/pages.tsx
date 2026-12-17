@@ -123,7 +123,7 @@ export const pages: {
     page: lazy(() => import("../providers/ProviderSettings.tsx").then((m) => m.ProviderSettings)),
     keptBy: "host",
     allProjects: true,
-    settings: ["Providers", "Add provider", "Local (Ollama)", "Anthropic-compatible service", "Test"],
+    settings: ["Providers", "Add provider", "Local (Ollama)", "Local (mlx-asm)", "Anthropic-compatible service", "Test"],
     aliases: { Providers: ["local model", "Ollama", "base URL", "offline model", "self-hosted"] },
   },
   {

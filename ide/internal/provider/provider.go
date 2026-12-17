@@ -146,8 +146,8 @@ func Presets() []proto.ProviderPreset {
 			ContextLength: DefaultContextLength, KVCacheType: DefaultKVCacheType, Parallel: DefaultParallel,
 			IdleTimeout: DefaultIdleTimeout, Port: DefaultPort,
 		}},
-		{ID: "mlxasm", Name: "mlx-asm (local)", Unavailable: unavailableText(hostOS), Provider: proto.Provider{
-			Name: "mlx-asm (local)", Kind: proto.ProviderMLXASM, Model: MLXASMModel,
+		{ID: "mlxasm", Name: "Local (mlx-asm)", Unavailable: unavailableText(hostOS), Provider: proto.Provider{
+			Name: "Local (mlx-asm)", Kind: proto.ProviderMLXASM, Model: MLXASMModel,
 			ContextLength: DefaultContextLength, DraftCount: DefaultDraftCount,
 			IdleTimeout: DefaultIdleTimeout, Port: DefaultMLXASMPort,
 		}},

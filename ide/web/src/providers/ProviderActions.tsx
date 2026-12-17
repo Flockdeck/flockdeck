@@ -47,10 +47,10 @@ export function DownloadButton(p: { provider: Provider }) {
       >
         Download model
       </OwnerButton>
-      {/* Many gigabytes: one that was not meant, or that the connection is too slow for, can be ended. */}
+      {/* Many gigabytes: one that was not meant, or that the connection is too slow for, can be stopped. What came down is kept, so Download model goes on from there. */}
       {downloading && hostHas(app, "cancelPull") && (
-        <OwnerButton small label={`Cancel the download of ${p.provider.model}`} onClick={() => void cancelling.run(() => app.transport.call("providers.cancelPull", { id: p.provider.id }))}>
-          Cancel download
+        <OwnerButton small label={`Pause the download of ${p.provider.model}`} onClick={() => void cancelling.run(() => app.transport.call("providers.cancelPull", { id: p.provider.id }))}>
+          Pause download
         </OwnerButton>
       )}
       {pulling.error && <ErrorText>{pulling.error}</ErrorText>}

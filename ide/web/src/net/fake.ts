@@ -420,9 +420,9 @@ export class FakeHost {
           ? [
               {
                 id: "mlxasm",
-                name: "mlx-asm (local)",
+                name: "Local (mlx-asm)",
                 ...(this.mlxasmUnavailable && { unavailable: this.mlxasmUnavailable }),
-                provider: { id: "", name: "mlx-asm (local)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
+                provider: { id: "", name: "Local (mlx-asm)", kind: "mlxasm" as const, model: "qwen4-35b-a3b", contextLength: 65536, draftCount: 7, idleTimeout: "10m", port: 11436 },
               },
             ]
           : []),
@@ -1506,7 +1506,7 @@ export class FakeHost {
       case "providers.cancelPull": {
         const x = this.providers.find((q) => q.id === p.id);
         if (!x || this.providerStatus(p.id).state !== "downloading") throw new HostError("conflict", `${x?.model ?? "The model"} is not being downloaded`);
-        after.push(() => this.setProviderStatus({ id: p.id, state: "refused", code: "model_missing", reason: `The download of ${x.model} was cancelled. What came down is kept, so downloading it again goes on from there.` }));
+        after.push(() => this.setProviderStatus({ id: p.id, state: "refused", code: "model_missing", reason: `The download of ${x.model} is paused. What came down is kept, so Download model goes on from there.` }));
         return {};
       }
       case "providers.test":
