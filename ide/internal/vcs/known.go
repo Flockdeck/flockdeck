@@ -13,8 +13,10 @@ import (
 //
 // Only a yes is kept, and only while the folder and the .git of its working
 // tree are the same ones, with no .git between them: a folder removed or
-// replaced, a repository removed or made again, and a repository made inside
-// the working tree are all asked of git again. A folder in .git, in a bare
+// replaced, a repository removed, and a repository made inside the working
+// tree are all asked of git again. A repository made again in its place may
+// be taken for the old one where the system reuses the .git's inode, as
+// Linux does, but its answer is the same. A folder in .git, in a bare
 // repository, or in none, is never kept, and asks git every time as before.
 type knownRepos struct {
 	mu sync.Mutex
