@@ -1434,3 +1434,13 @@ test("a long session name in the list takes two lines before it is cut, so names
   assert.match(rule, /-webkit-line-clamp: 2/);
   assert.match(rule, /-webkit-box-orient: vertical/);
 });
+
+test("on a 360 px phone with large text, a long provider name leaves the session's title room", () => {
+  const badge = ruleOf("src/phone/app/phone.css", ".phone-head .provider-badge");
+  assert.match(badge, /flex: none/, "the title is cut short first");
+  const share = Number(badge.match(/max-width: (\d+)%/)?.[1]);
+  assert.ok(share > 0 && share <= 50, `the badge takes at most half the header, not ${share}%`);
+  assert.match(badge, /overflow: hidden/);
+  assert.match(badge, /text-overflow: ellipsis/);
+  assert.match(ruleOf("src/styles/shell.css", ".tag-label"), /white-space: nowrap/, "cut on one line");
+});

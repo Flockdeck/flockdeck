@@ -42,9 +42,14 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The provider of the open session, kept whole as the title is cut short. */
+/* The provider of the open session. The title is cut short first, but a
+   provider's name can run to 40 characters: past 40% of the header it is cut
+   too, so the title keeps room on a 360 px phone and with large text. */
 .phone-head .provider-badge {
   flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .phone-back {
   min-width: var(--target-phone);
