@@ -10,6 +10,7 @@ import { ordered } from "./latest.ts";
 import { burstText, joinBurst, mayAlert, type Burst } from "../notify/burst.ts";
 import { announce } from "./spoken.ts";
 import { limitedText } from "../limits/text.ts";
+import { continueChoices } from "../limits/model.ts";
 import type { TodoScope } from "../todo/model.ts";
 import { offer, storedSeen } from "../whatsnew/model.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -830,6 +831,13 @@ export class Controller {
     this.store.set({ toast: { ...toast, text: one ? `${left.names[0]} has finished` : burstText(left), sessionId: left.ids[0], burst: left.ids, review: undefined } });
   }
 
+  /** The name of the provider session s's limit notice offers to continue on, if any. */
+  #continueOn(s: Session): string | undefined {
+    const list = this.state.providers?.providers ?? [];
+    const { first } = continueChoices(list, this.state.projects?.find((p) => p.id === s.projectId)?.provider);
+    return list.find((p) => p.id === first)?.name;
+  }
+
   /** Tells of session s that it waits, ran out or finished: a notice, or a screen reader when it is on screen, and the system's notification when away. */
   #tell(s: Session, kind: Burst["kind"]): void {
     const { notify } = this.state;
@@ -842,7 +850,7 @@ export class Controller {
     const projects = this.state.projects ?? [];
     const where = projects.length > 1 && projects.find((p) => p.id === s.projectId)?.name;
     const t = where ? { ...s, name: `${s.name} in ${where}` } : s;
-    const text = waiting ? waitingText(t) : limited ? limitedText(t, (this.state.providers?.providers.length ?? 0) > 1) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
+    const text = waiting ? waitingText(t) : limited ? limitedText(t, this.#continueOn(s)) : kind === "stuck" ? `${t.name} may be stuck: restart it to resume its conversation` : review ? `${t.name} has finished: review its branch to merge it or ask for changes` : `${t.name} has finished`;
     const now = Date.now();
     if (notify.inApp && !visible) {
       // Joins the notice on screen if it is one of the same kind from moments ago.

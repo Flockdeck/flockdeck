@@ -150,12 +150,12 @@ test("New session warns before starting on Anthropic while it has run out, and n
   assert.ok(!view.root.textContent!.includes("would stop at its first prompt"));
 });
 
-test("a session that runs out is told on the desktop with its reset time, and several together in one notice", { timeout: 20000 }, async (t) => {
+test("a session that runs out is told on the desktop with its reset time and the provider to continue on, and several together in one notice", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o");
   const a = host.addSession(p.id, "Fix the form", { state: "working" });
   const b = host.addSession(p.id, "Write the docs", { state: "working" });
-  host.providers = [{ id: "loc", name: "Local", kind: "custom", baseUrl: "http://127.0.0.1:8080", model: "qwen3-coder" }];
+  host.providers = [{ id: "svc", name: "OpenRouter", kind: "custom", baseUrl: "https://openrouter.ai/api", model: "qwen3-coder" }];
   const app = deskController(createClient(host.connect), memoryStorage(), 1400);
   t.after(() => app.dispose());
   await until(() => (app.state.providers?.providers.length ?? 0) === 2);
@@ -167,7 +167,7 @@ test("a session that runs out is told on the desktop with its reset time, and se
   resets.setHours(23, 59, 0, 0);
   host.setSession(a.id, { state: "limited", limit: { reason: "rate_limit", resetsAt: Math.floor(resets.getTime() / 1000) } });
   await until(() => app.state.toast !== undefined);
-  assert.equal(app.state.toast!.text, `Fix the form is out of Claude usage until ${clock(resets)}: continue it locally or wait`);
+  assert.equal(app.state.toast!.text, `Fix the form is out of Claude usage until ${clock(resets)}: continue it on OpenRouter or wait`, "it names the provider its notice offers, which need not be local");
   assert.equal(app.state.toast!.review, undefined);
   assert.equal(shown, 1);
   host.setSession(b.id, { state: "limited", limit: { reason: "rate_limit" } });
