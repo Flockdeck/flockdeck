@@ -550,7 +550,7 @@ export function TeamTab() {
               <div key={n.id} {...place}>
                 <button
                   type="button"
-                  class="team-node"
+                  class={n.dot === "waiting" ? "team-node team-needs" : "team-node"}
                   data-key={n.id}
                   aria-pressed={n.id === withResults?.id}
                   onClick={() => setPicked(n.id)}
@@ -563,7 +563,7 @@ export function TeamTab() {
                       {n.name}
                       <ProviderBadge id={n.provider} />
                     </b>
-                    <span class="list-line">{nodeLine(n, roleName(n.roleId), n.cost, helperMerge(n, worktrees))}</span>
+                    <span class={n.dot === "waiting" ? "list-line is-waiting" : "list-line"}>{nodeLine(n, roleName(n.roleId), n.cost, helperMerge(n, worktrees))}</span>
                   </span>
                 </button>
               </div>

@@ -33,7 +33,8 @@ const TeamRow = memo(function TeamRow(p: { id: string; name: string; depth: numb
           {p.name}
           <ProviderBadge id={p.provider} />
         </b>
-        <span class="muted">{p.line}</span>
+        {/* One that needs the person stands out among many. */}
+        <span class={p.dot === "waiting" ? "is-waiting" : "muted"}>{p.line}</span>
         {p.by && <span class="muted">{p.by}</span>}
         {/* The indent says it to the eye; a screen reader is told. */}
         {!p.by && p.parent && <span class="sr">started by {p.parent}</span>}

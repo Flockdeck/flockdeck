@@ -35,6 +35,10 @@
   text-align: left;
   cursor: pointer;
 }
+/* One that needs the person, as it waits, may be stuck or is out of usage, stands out among many. */
+.team-node.team-needs {
+  border-color: var(--y);
+}
 .team-node > span {
   display: flex;
   flex-direction: column;

@@ -16,6 +16,7 @@ import { window } from "./dom.ts";
 import type { Helper, Result } from "../../proto/ts/proto.ts";
 import { deskController } from "./deskapp.ts";
 import { mount, settled, until } from "./dom.ts";
+import { ruleOf } from "./webfiles.ts";
 
 const tree = (name: string) => `/work/orchard-wt/${name}`;
 
@@ -70,6 +71,12 @@ test("Team on the desk says what 20 helpers are doing in a line, marks the one t
   assert.equal(view.root.querySelector(".team-summary")!.textContent, "20 helpers: 1 waiting, 4 working, 15 finished");
   // The 14 whose sessions ended fold into one row.
   assert.ok([...view.root.querySelectorAll(".team-fold")].some((f) => f.textContent === "14 ended helpers"));
+  // The one waiting stands out among the twenty, its line and its box; the others do not.
+  const waiting = rowOf(view.root, ".team-node", "h0")!;
+  assert.ok(waiting.classList.contains("team-needs"));
+  assert.ok(waiting.querySelector(".list-line")!.classList.contains("is-waiting"));
+  assert.equal(view.root.querySelectorAll(".team-node.team-needs").length, 1);
+  assert.match(ruleOf("src/team/team.css", ".team-node.team-needs"), /border-color: var\(--y\)/);
   // Where each branch stands, and which can merge first.
   await until(() => /merges cleanly now/.test(rowOf(view.root, ".team-node", "h1")?.textContent ?? ""));
   assert.ok([...view.root.querySelectorAll(".team-summary")].some((p) => p.textContent === "Can land first, breaking no other branch: h1."));
@@ -87,6 +94,8 @@ test("Team on the phone says what 5 helpers are doing, marks the one that waits,
   const view = await mount(h(App.Provider, { value: app }, h(PhoneTeam, { onOpen: () => {}, onBranch: () => {}, onReview: (p, c) => reviewed.push([p, c]), onBack: () => {} })));
   t.after(() => view.unmount());
   await until(() => !!rowOf(view.root, ".phone-row", "h1"));
+  assert.ok(rowOf(view.root, ".phone-row", "h0")!.querySelector(".phone-row-text > .is-waiting"), "the one waiting stands out");
+  assert.ok(!rowOf(view.root, ".phone-row", "h3")!.querySelector(".phone-row-text > .is-waiting"));
   await until(() => /merges cleanly now/.test(rowOf(view.root, ".phone-row", "h1")?.textContent ?? ""));
   assert.ok([...view.root.querySelectorAll("p")].some((p) => p.textContent === "Can land first, breaking no other branch: h1."));
   await settled(() => rowOf(view.root, ".phone-row", "Lead")!.click());
