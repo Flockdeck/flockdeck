@@ -63,6 +63,7 @@ Fixes:
   server.
 - A language server that crashed three times ends its status with
   what it said last, redacted, on Owner devices.
+- Two debugger steps at once no longer show a stop the program left.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
