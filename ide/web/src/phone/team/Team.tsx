@@ -86,7 +86,7 @@ export function Team(p: {
       {n.open &&
         n.checkout !== "" &&
         n.worktrees.map((w) => (
-          <Button key={w} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
+          <Button key={w} label={`Branch and merge ${worktreeName(n.checkout, w)} of ${n.name}`} onClick={() => p.onBranch(n.id, n.worktrees, w)}>
             Branch and merge {worktreeName(n.checkout, w)}
           </Button>
         ))}

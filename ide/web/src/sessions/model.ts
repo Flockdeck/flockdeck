@@ -102,6 +102,9 @@ export const permissionModes = [
   { value: "dontAsk", label: "Don't ask (dontAsk)" },
 ];
 
+/** A permission mode by the name New session gives it; "" is the person's own setting, and a mode it does not offer keeps Claude Code's name. */
+export const modeName = (mode: string | undefined): string => (mode ? (permissionModes.find((m) => m.value === mode)?.label ?? mode) : "your setting");
+
 // As Claude Code describes its modes: default prompts for what its settings
 // do not allow, acceptEdits takes file edits without asking, plan runs no
 // tool that changes anything, auto has a model approve or deny what would
