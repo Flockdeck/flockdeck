@@ -325,12 +325,17 @@ func (s *Store) saveAgain() {
 	}
 }
 
-// now reads the store's clock.
+// now reads the store's clock, by the clock alone. A time.Now keeps a
+// reading of the monotonic clock, which on Linux and macOS stops while the
+// computer sleeps, and Go compares by it when both times have one: a link
+// opened before a night's sleep was still open on waking, and a reconnect
+// to the relay opened its rendezvous there again for the minutes it had
+// left. What the store hands out expires when the clock says.
 func (s *Store) now() time.Time {
 	if s.o.Now != nil {
-		return s.o.Now()
+		return s.o.Now().Round(0)
 	}
-	return time.Now()
+	return time.Now().Round(0)
 }
 
 // OnChange sets who is told after the list or the notices change.

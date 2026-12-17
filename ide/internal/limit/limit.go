@@ -44,6 +44,8 @@ type Tracker struct {
 	resets time.Time
 	timer  Timer
 	last   proto.Limits
+	// ended are told each time a limit ends.
+	ended []func()
 }
 
 // New returns a Tracker with nothing limited.
@@ -150,6 +152,14 @@ func (t *Tracker) publish() {
 		at := time.Unix(l.ResetsAt, 0)
 		t.timer = t.o.AfterFunc(min(at.Sub(t.o.Now()), recheck), t.reset)
 	}
+	if t.last.Limited && !l.Limited {
+		for _, f := range t.ended {
+			go func() {
+				defer guard.Recover("telling of a limit that ended")
+				f()
+			}()
+		}
+	}
 	if l != t.last {
 		t.last = l
 		t.o.Changed(l)
@@ -196,4 +206,13 @@ func Register(srv *api.Server, t *Tracker, cleared func()) {
 		}
 		return t.State(), nil
 	}))
+}
+
+// Ended has f told, in a goroutine of its own, each time a limit ends: its
+// reset time came, by the clock and so after a sleep too, or it was cleared.
+// f may call back into the Tracker.
+func (t *Tracker) Ended(f func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ended = append(t.ended, f)
 }
