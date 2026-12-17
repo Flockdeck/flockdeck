@@ -42,9 +42,14 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* The provider of the open session, kept whole as the title is cut short. */
+/* The provider of the open session. The title is cut short first, but a
+   provider's name can run to 40 characters: past 40% of the header it is cut
+   too, so the title keeps room on a 360 px phone and with large text. */
 .phone-head .provider-badge {
   flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .phone-back {
   min-width: var(--target-phone);
@@ -113,6 +118,12 @@
   left: calc(var(--s-8) + env(safe-area-inset-left));
   right: calc(var(--s-8) + env(safe-area-inset-right));
   bottom: calc(var(--phone-tab-height) + var(--s-8) + env(safe-area-inset-bottom));
+}
+/* Typing as the connection drops, the band keeps its title and Try again, so
+   it does not take the room of the field and the screen above it. */
+.phone.is-typing .phone-lost.is-over p,
+.phone.is-typing .phone-lost.is-over .btn:not(.btn-primary) {
+  display: none;
 }
 .phone.is-typing .toast-area {
   top: var(--s-8);
@@ -267,5 +278,12 @@
   }
   .phone-tab-count {
     display: inline;
+  }
+  /* With the keyboard up, a phone on its side has a few lines left: the
+     header and the status give them to the terminal. Back is there again
+     once the keyboard goes down. */
+  .phone.is-typing .phone-head,
+  .phone.is-typing .phone-status {
+    display: none;
   }
 }

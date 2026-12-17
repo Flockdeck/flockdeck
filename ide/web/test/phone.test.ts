@@ -1434,3 +1434,26 @@ test("a long session name in the list takes two lines before it is cut, so names
   assert.match(rule, /-webkit-line-clamp: 2/);
   assert.match(rule, /-webkit-box-orient: vertical/);
 });
+
+test("on a 360 px phone with large text, a long provider name leaves the session's title room", () => {
+  const badge = ruleOf("src/phone/app/phone.css", ".phone-head .provider-badge");
+  assert.match(badge, /flex: none/, "the title is cut short first");
+  const share = Number(badge.match(/max-width: (\d+)%/)?.[1]);
+  assert.ok(share > 0 && share <= 50, `the badge takes at most half the header, not ${share}%`);
+  assert.match(badge, /overflow: hidden/);
+  assert.match(badge, /text-overflow: ellipsis/);
+  assert.match(ruleOf("src/styles/shell.css", ".tag-label"), /white-space: nowrap/, "cut on one line");
+});
+
+test("typing on a phone on its side, the terminal gets the header's room", () => {
+  const css = readWebFile("src/phone/app/phone.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const side = css.slice(css.indexOf("@media (orientation: landscape) and (max-height: 500px)"));
+  assert.ok(side.length < css.length, "the phone has rules for its side");
+  assert.match(side, /\.phone\.is-typing \.phone-head,\s*\.phone\.is-typing \.phone-status \{\s*display: none;/);
+  assert.doesNotMatch(css.slice(0, css.length - side.length), /\.phone\.is-typing \.phone-head/, "upright, the header stays");
+});
+
+test("typing as the connection drops, its band keeps only its title and Try again", () => {
+  for (const sel of [".phone.is-typing .phone-lost.is-over p", ".phone.is-typing .phone-lost.is-over .btn:not(.btn-primary)"])
+    assert.match(ruleOf("src/phone/app/phone.css", sel), /display: none/, sel);
+});
