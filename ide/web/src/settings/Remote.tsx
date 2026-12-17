@@ -140,7 +140,7 @@ export function Remote() {
         {state.verify
           ? "Waiting for your email to be verified."
           : !state.enabled
-          ? `Off: no device can reach ${app.machine} ${state.local ? "from outside" : "until someone turns it on there"}.`
+          ? `Off: no device can reach ${app.machine} ${state.local ? "from outside. Turn it on to use Flockdeck from your phone, then choose Pair a device" : "until someone turns it on there"}.`
           : state.connected
             ? "Connected to the relay."
             : state.error
@@ -180,7 +180,7 @@ export function Remote() {
         <>
           <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Used when you turn remote access on, if this desktop has no account yet. A join code adds it to the account that made the code.</p>
+          <p class="muted">Leave both empty for a new account. A join code, made on another desktop of yours, adds this one to that desktop's account. An invite is the code a relay that lets in only invited desktops gives you.</p>
         </>
       )}
 

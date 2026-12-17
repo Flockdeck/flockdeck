@@ -25,7 +25,8 @@ export function claudeBlocker(s: ClaudeStatus | undefined, machine: string, here
     return {
       kind: "install",
       title: `Claude Code isn't installed on ${machine}`,
-      text: `Sessions run Claude Code. Install it from ${setupURL}, then choose Check again.`,
+      // Read on a phone, the install is still the machine's.
+      text: `Sessions run Claude Code. Install it on ${machine} from ${setupURL}, then choose Check again.`,
     };
   // Every provider runs Claude Code, so it has to be new enough for all of them.
   if (s.needs)

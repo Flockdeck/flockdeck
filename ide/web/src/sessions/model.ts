@@ -129,7 +129,8 @@ export const modeHint = (mode: string): string | undefined => modeHints[mode];
  * Why a session in a repository with nothing committed yet has no worktree:
  * one starts from a commit, and from none it would hold none of the files.
  */
-export const noCommitText = "Nothing is committed yet, so the session works in the project folder: a new worktree starts from a commit and would have none of the files. Commit them first to give sessions worktrees of their own.";
+export const noCommitText = (where: string) =>
+  `Nothing is committed yet, so the session works in the project folder: a new worktree starts from a commit and would have none of the files. Commit them first, in ${where}, to give sessions worktrees of their own.`;
 
 /** Whether a new session can have a worktree of its own: the repository has a commit to start it from. */
 export const canBranch = (status: unknown): boolean => typeof status === "object" && status !== null && !!(status as { head?: string }).head;
