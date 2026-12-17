@@ -73,10 +73,6 @@ type Conn struct {
 
 	held int64 // guarded by srv.mu
 
-	// sent is the last large answer sent for each method and params, for a
-	// patch from it to the next.
-	sent sentAnswers
-
 	work sync.WaitGroup
 }
 
@@ -553,15 +549,14 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call, q asked) {
 			err = Errorf(proto.CodeTooLarge, "the answer is too large to send")
 		case cl != nil && len(cl.start) == 0 && len(raw) >= proto.DigestFrom:
 			resp.Digest = proto.Digest(raw)
-			was := c.sent.swap(q.key, resp.Digest, raw)
-			// What a device holds may have come on an earlier connection.
-			earlier := string(c.role) + "\x00" + q.key + "\x00"
-			if q.have != "" && was.digest != q.have {
-				if e, ok := c.srv.earlier.get(earlier + q.have); ok {
-					was = e
-				}
+			// What a device holds may have come on this connection or an
+			// earlier one.
+			key := string(c.role) + "\x00" + q.key + "\x00"
+			var was sentAnswer
+			if q.have != "" {
+				was, _ = c.srv.earlier.get(key + q.have)
 			}
-			c.srv.earlier.swap(earlier+resp.Digest, resp.Digest, raw)
+			c.srv.earlier.keep(key+resp.Digest, resp.Digest, raw)
 			switch {
 			case resp.Digest == q.have:
 				resp.Same = true

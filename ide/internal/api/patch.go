@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"cmp"
 	"container/list"
 	"encoding/json"
 	"sync"
@@ -100,18 +99,14 @@ func spliceArrays(old, new json.RawMessage) ([]proto.Splice, bool) {
 	return out, true
 }
 
-// maxSent bounds the answers a connection keeps to patch from. One git status
-// of 10,000 changes is about 680 KB.
-const maxSent = 8 << 20
-
-// maxEarlier bounds the answers the host keeps for devices that reconnect.
+// maxEarlier bounds the answers the host keeps to patch from, for every
+// connection together. One git status of 10,000 changes is about 680 KB.
 const maxEarlier = 16 << 20
 
-// sentAnswers is the last large answer sent for each key, the ones used
-// longest ago dropped first past limit, or maxSent when it is 0.
+// sentAnswers is the large answers sent, by key, the ones used longest ago
+// dropped first past maxEarlier.
 type sentAnswers struct {
 	mu    sync.Mutex
-	limit int
 	all   map[string]*list.Element // of sentAnswer
 	order list.List                // front: used last
 	size  int
@@ -134,31 +129,26 @@ type sentAnswer struct {
 	raw         []byte
 }
 
-// swap keeps raw, with its digest, as the answer sent for key, and returns the
-// one kept before, if any.
-func (s *sentAnswers) swap(key, digest string, raw []byte) sentAnswer {
+// keep holds raw, with its digest, as the answer sent for key.
+func (s *sentAnswers) keep(key, digest string, raw []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.all == nil {
 		s.all = map[string]*list.Element{}
 	}
-	var was sentAnswer
 	if e, ok := s.all[key]; ok {
-		was = e.Value.(sentAnswer)
 		s.order.Remove(e)
 		delete(s.all, key)
-		s.size -= len(was.raw)
+		s.size -= len(e.Value.(sentAnswer).raw)
 	}
-	limit := cmp.Or(s.limit, maxSent)
-	if len(raw) <= limit {
+	if len(raw) <= maxEarlier {
 		s.all[key] = s.order.PushFront(sentAnswer{key: key, digest: digest, raw: raw})
 		s.size += len(raw)
 	}
-	for s.size > limit {
+	for s.size > maxEarlier {
 		last := s.order.Back()
 		old := s.order.Remove(last).(sentAnswer)
 		delete(s.all, old.key)
 		s.size -= len(old.raw)
 	}
-	return was
 }
