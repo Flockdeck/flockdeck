@@ -10,12 +10,18 @@ Flockdeck/flockdeck.
 
 ## v1.0.42 (17 December 2026)
 
+Performance:
+
+- A window keeps 100 answered requests in all, not 20 per session.
+
 Fixes:
 
 - A port held by a leftover server of the provider's kind is named as
   one, with "Stop it, or choose another port".
 - A worktree's folder name is cut to fit for a very long branch.
 - A second move to where a session already runs leaves it be.
+- A staged update's record is kept with its program, so a crash can
+  no longer install a release that was not offered.
 
 ## v1.0.41 (17 December 2026)
 
