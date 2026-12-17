@@ -132,6 +132,43 @@ func TestASaveKeepsTheFilesMode(t *testing.T) {
 	}
 }
 
+// A read-only file is not saved over, on any system, and says why: renamed
+// over, it was replaced without a word on Linux and macOS, and on Windows the
+// save failed with "Access is denied". Nothing is left beside it.
+func TestASaveRefusesAReadOnlyFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "locked.txt")
+	if err := os.WriteFile(path, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	err := Write(dir, "locked.txt", Version([]byte("one")), []byte("two"))
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeInvalid || !strings.Contains(pe.Message, "read-only") {
+		t.Fatalf("saving a read-only file: %v", err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "one" {
+		t.Errorf("the file is now %q", b)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left beside it: %v", entries)
+	}
+}
+
+// A file kept after it was deleted, whose folder went too, is refused with
+// the folder named, not "there is nothing at that path".
+func TestASaveIntoAFolderThatIsGoneSaysSo(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	err := Write(dir, "gone/sub/a.txt", "", []byte("mine"))
+	if pe, ok := errors.AsType[*proto.Error](err); !ok || pe.Code != proto.CodeNotFound || !strings.Contains(pe.Message, "gone/sub is gone") {
+		t.Fatalf("saving into a folder that is gone: %v", err)
+	}
+}
+
 func TestSaveRefusesAChangedFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
