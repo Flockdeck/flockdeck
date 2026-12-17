@@ -135,9 +135,18 @@ func meanwhile(f func()) (wait func()) {
 	}
 }
 
+// repo refuses a folder that is not in a working tree, and gives where in
+// it the folder is. A folder git said yes for is remembered (knownRepos).
 func repo(ctx context.Context, dir string) (string, error) {
+	if prefix, ok := known.get(dir); ok {
+		return prefix, nil
+	}
 	prefix, _, err := repoAsking(ctx, dir)
-	return prefix, err
+	if err != nil {
+		return "", err
+	}
+	known.put(dir, prefix)
+	return prefix, nil
 }
 
 // repoAsking is repo, with git asked the rev-parse options more in the same
