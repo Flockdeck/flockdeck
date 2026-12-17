@@ -61,6 +61,70 @@ function score(query: string, text: string): number | undefined {
   return anywhere === undefined ? undefined : 1000 + anywhere + t.length / 1000;
 }
 
+/** A score below this is a strong match: the query whole, or each of its words starting one. */
+const strong = 500;
+
+const wordsOf = (t: string) => t.split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * The fewest pieces, each the first letters of a word of ts from from, that
+ * spell q from k in order, as "gts" is Go to symbol. Undefined if none do.
+ */
+function initials(q: string, ts: string[], k = 0, from = 0): number | undefined {
+  for (let j = from; j < ts.length; j++) {
+    for (let len = Math.min(q.length - k, ts[j]!.length); len > 0; len--) {
+      if (!ts[j]!.startsWith(q.slice(k, k + len))) continue;
+      if (k + len === q.length) return 1;
+      const rest = initials(q, ts, k + len, j + 1);
+      if (rest !== undefined) return rest + 1;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * How well query names a text of words, such as an action's name: lower is
+ * better, undefined no match. The text starting with the query; then each word
+ * of the query starting a word of the text, in order, whole words before
+ * parts; then the query inside a word; then the query as the first letters of
+ * words in turn. Letters scattered inside words do not name prose.
+ */
+function proseScore(query: string, text: string): number | undefined {
+  const q = query.trim().toLowerCase();
+  const t = text.toLowerCase();
+  if (q === "") return 0;
+  const tail = t.length / 1000;
+  if (t.startsWith(q)) return tail;
+  const qs = wordsOf(q);
+  const ts = wordsOf(t);
+  let at = 0;
+  let parts = 0;
+  for (const w of qs) {
+    const i = ts.findIndex((x, j) => j >= at && x.startsWith(w));
+    if (i < 0) {
+      parts = -1;
+      break;
+    }
+    if (ts[i] !== w) parts++;
+    at = i + 1;
+  }
+  if (qs.length > 0 && parts >= 0) return 10 + parts + tail;
+  if (t.includes(q)) return 100 + tail;
+  const pieces = initials(qs.join(""), ts);
+  return pieces === undefined ? undefined : strong + pieces + tail;
+}
+
+/** Each item that matches, with its score, best first. */
+function scored<T>(query: string, items: T[], text: (item: T) => string, boost?: (item: T) => number, prose = false): { item: T; s: number }[] {
+  return items
+    .map((item) => {
+      const s = (prose ? proseScore : score)(query, text(item));
+      return { item, s: s === undefined ? undefined : s - (boost?.(item) ?? 0) };
+    })
+    .filter((x): x is { item: T; s: number } => x.s !== undefined)
+    .sort((a, b) => a.s - b.s);
+}
+
 /**
  * The items that match, best first, up to limit. boost lowers an item's score,
  * as recent files are put ahead of others that match as well; it is kept
@@ -68,13 +132,7 @@ function score(query: string, text: string): number | undefined {
  * a strong one.
  */
 export function rank<T>(query: string, items: T[], text: (item: T) => string, limit = 50, boost?: (item: T) => number): T[] {
-  return items
-    .map((item) => {
-      const s = score(query, text(item));
-      return { item, s: s === undefined ? undefined : s - (boost?.(item) ?? 0) };
-    })
-    .filter((x): x is { item: T; s: number } => x.s !== undefined)
-    .sort((a, b) => a.s - b.s)
+  return scored(query, items, text, boost)
     .slice(0, limit)
     .map((x) => x.item);
 }
@@ -87,6 +145,8 @@ export interface Section<T, R> {
   limit?: number;
   /** Puts some items ahead of those that match as well, at most 9 points. */
   boost?: (item: T) => number;
+  /** Its texts are names in words, such as actions', which scattered letters do not match. */
+  prose?: boolean;
 }
 
 /**
@@ -95,11 +155,13 @@ export interface Section<T, R> {
  * a session whose name only has its letters in order. Ties keep the order given.
  */
 export function sections<R>(query: string, list: Section<any, R>[]): R[] {
+  const all = list.map((s) => scored(query, s.items, s.text, s.boost, s.prose));
+  // Once any kind has a strong match, letters merely in order are left out.
+  const floor = all.some((m) => m.length > 0 && m[0]!.s < strong) ? strong : Infinity;
   return list
     .map((s, i) => {
-      const ranked = rank(query, s.items, s.text, s.limit, s.boost);
-      const best = ranked.length > 0 ? score(query, s.text(ranked[0])) ?? Infinity : Infinity;
-      return { rows: s.rows(ranked), best, i };
+      const kept = all[i]!.filter((x) => x.s < floor).slice(0, s.limit ?? 50);
+      return { rows: s.rows(kept.map((x) => x.item)), best: kept[0]?.s ?? Infinity, i };
     })
     .sort((a, b) => a.best - b.best || a.i - b.i)
     .flatMap((s) => s.rows);

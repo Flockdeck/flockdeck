@@ -35,7 +35,7 @@ test("text search streams its hits", async () => {
   t.close();
 });
 
-test("the section with the best match comes first", () => {
+test("the section with the best match comes first, and scattered letters go once a strong match is there", () => {
   // Seen in the real Claude test: "Sign in" put a session whose name only
   // had the letters in order above the Sign in to Claude action.
   const sessions = ["Reply with the single word pong and nothing else"];
@@ -44,7 +44,8 @@ test("the section with the best match comes first", () => {
     { items: sessions, text: (x: string) => x, rows: (l: string[]) => l.map((x) => `session: ${x}`) },
     { items: actions, text: (x: string) => x, rows: (l: string[]) => l.map((x) => `action: ${x}`) },
   ]);
-  assert.deepEqual(got, ["action: Sign in to Claude", "session: Reply with the single word pong and nothing else"]);
+  // Its letters merely in order are left out once the action names the query.
+  assert.deepEqual(got, ["action: Sign in to Claude"]);
   // Equal matches keep the given order.
   const tie = sections("a", [
     { items: ["a1"], text: (x: string) => x, rows: (l: string[]) => l },
@@ -118,4 +119,13 @@ test("a match in Replace in files opens its file at its line", async () => {
   await settled(() => b.click());
   assert.deepEqual(opened, ["x"]);
   view.unmount();
+});
+
+test("names in words rank the query at a word's start, then whole words before parts, then inside a word, then first letters", () => {
+  const top = (query: string, items: string[]) => sections(query, [{ items, text: (x: string) => x, rows: (l: string[]) => l, prose: true }]);
+  assert.deepEqual(top("term", ["Determine the cause", "Show terminal"]), ["Show terminal", "Determine the cause"], "a word's start before inside a word");
+  assert.deepEqual(top("test", ["Run tests", "Run every test in the project"]), ["Run every test in the project", "Run tests"], "a whole word before part of one");
+  assert.deepEqual(top("erge", ["Merge branch"]), ["Merge branch"], "inside a word still names it");
+  assert.deepEqual(top("gts", ["Go to symbol", "Toggle split"]), ["Go to symbol"], "first letters of words in turn");
+  assert.deepEqual(top("merge", ["Move Run configurations to Float"]), [], "letters scattered inside words do not");
 });
