@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -343,5 +344,42 @@ func TestATestTheRuntimeRefusesSaysWhatFixesIt(t *testing.T) {
 	var coded *proto.Error
 	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != "Ollama is not installed on this machine. Get it from ollama.com, then test it again." {
 		t.Fatalf("test: %#v", err)
+	}
+}
+
+// failingRuntime fails every start with what went wrong.
+type failingRuntime struct{ said string }
+
+func (f failingRuntime) Prepare(context.Context, provider.Provider, string) (string, error) {
+	return "", errors.New(f.said)
+}
+
+func (failingRuntime) Release(provider.Provider) {}
+
+// A start that fails without a refusal reaches Test's caller with what went
+// wrong, as it reaches a session start, not as "something went wrong".
+func TestATestThatFailsSaysWhatWentWrong(t *testing.T) {
+	s := openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: failingRuntime{"port 11434 is already in use by another program. Choose another port for this provider in Settings > Providers"}})
+	p, err := s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Test(context.Background(), p.ID)
+	want := "Local could not be made ready: port 11434 is already in use by another program. Choose another port for this provider in Settings > Providers. Then test it again."
+	var coded *proto.Error
+	if !errors.As(err, &coded) || coded.Code != proto.CodeUnavailable || coded.Message != want {
+		t.Fatalf("test: %#v", err)
+	}
+	// A path under the home folder is said from ~, as a status says it.
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skip("no home folder")
+	}
+	s = openWith(t, provider.Options{Store: filestore.In(t.TempDir()), Ollama: failingRuntime{"could not start ollama: fork/exec " + filepath.Join(home, "bin", "ollama") + ": bad file"}})
+	if p, err = s.Set(proto.ProviderSetParams{Provider: proto.Provider{Name: "Local", Kind: proto.ProviderOllama, Model: "qwen"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Test(context.Background(), p.ID); err == nil || strings.Contains(err.Error(), home) {
+		t.Errorf("the home folder is named: %v", err)
 	}
 }

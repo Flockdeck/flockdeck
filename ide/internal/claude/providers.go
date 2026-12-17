@@ -2,7 +2,6 @@ package claude
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jmwri/flockdeck/ide/internal/provider"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -71,15 +70,7 @@ func (m *Manager) readyProvider(ctx context.Context, id, model, again string) (o
 	}
 	base, err := m.o.Providers.Prepare(ctx, p, model)
 	if err != nil {
-		var refused *provider.Refusal
-		if errors.As(err, &refused) {
-			return onProvider{}, refused.Message(again)
-		}
-		var coded *proto.Error
-		if errors.As(err, &coded) {
-			return onProvider{}, err
-		}
-		return onProvider{}, &proto.Error{Code: proto.CodeUnavailable, Message: p.Name + " could not be made ready", Detail: err.Error()}
+		return onProvider{}, provider.NotReady(p, err, again)
 	}
 	return onProvider{p: p, base: base, prepared: true}, nil
 }
