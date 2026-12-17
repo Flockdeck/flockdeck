@@ -221,12 +221,28 @@ func (o *output) attach(budget Budget, remote bool) (*Reader, int, error) {
 	if !r.hold(len(r.pending)) {
 		return nil, 0, r.refused
 	}
+	o.add(r)
+	return r, len(r.pending), nil
+}
+
+// follow adds a reader that starts with the output that comes next. It holds
+// nothing yet, so its budget cannot refuse it.
+func (o *output) follow(budget Budget) *Reader {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	r := &Reader{out: o, ready: make(chan struct{}, 1), budget: budget}
+	o.add(r)
+	return r
+}
+
+// add makes r a reader of what is published next, or ends it at once when the
+// output has ended. The caller holds o.mu.
+func (o *output) add(r *Reader) {
 	if o.ended {
 		r.err = io.EOF
 	} else {
 		o.readers[r] = struct{}{}
 	}
-	return r, len(r.pending), nil
 }
 
 // Reader is one reader of a terminal's output: first the replay buffer, then

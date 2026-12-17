@@ -462,6 +462,23 @@ func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
 	}
 }
 
+// A reader that follows starts with what is written next, and holds nothing
+// of the replay: the screen watchers of every session share one budget, and a
+// full terminal's replay is 512 KiB.
+func TestAFollowingReaderStartsWithWhatComesNext(t *testing.T) {
+	b := &budget{max: 1 << 20}
+	o := &output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}}
+	o.publish(bytes.Repeat([]byte("earlier\r\n"), proto.TermReplaySize/9))
+	r := o.follow(b.reserve)
+	if got := b.now(); got != 0 {
+		t.Fatalf("held %d before anything followed", got)
+	}
+	o.publish([]byte("next"))
+	if p, err := r.Next(context.Background()); err != nil || string(p) != "next" {
+		t.Fatalf("read %.20q, %v", p, err)
+	}
+}
+
 // attach reads tm's output with no budget.
 func attach(tm *Term) *Reader {
 	r, _, _ := tm.AttachBudget(nil, false)

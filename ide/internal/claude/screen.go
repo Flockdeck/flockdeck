@@ -30,11 +30,11 @@ type OutputReader interface {
 	Close()
 }
 
-// Outputs is a Terminal whose output can be read. What the reader holds is
-// counted against budget, and replay is how many bytes of earlier output it
-// starts with.
+// Outputs is a Terminal whose output can be read from what it writes next,
+// without the replay of what came before. What the reader holds is counted
+// against budget.
 type Outputs interface {
-	Output(budget term.Budget) (r OutputReader, replay int, err error)
+	Output(budget term.Budget) OutputReader
 }
 
 // maxScreenHeld is what the readers of all sessions' screens may hold at once.
@@ -66,59 +66,33 @@ func (b *screenBudget) reserve(n int64) (func(), error) {
 
 var errScreensFull = errors.New("claude: the screen readers hold all they may")
 
-// errNotAttached is what screenOutput.Next fails with when ctx ends while it
-// waits to attach a reader again. The screen may have changed meanwhile, so
-// its quiet says nothing.
-var errNotAttached = errors.New("claude: the screen reader is not attached")
-
-// reattachAfter is how long a screen reader that could not be attached waits
-// to try again.
-const reattachAfter = time.Second
+// errOutputLost is what screenOutput.Next fails with when its reader fell
+// behind, or was refused room, and output written meanwhile was not read. The
+// screen may have changed meanwhile, so its quiet says nothing.
+var errOutputLost = errors.New("claude: screen output was lost")
 
 // screenOutput reads a terminal's output as the watcher needs it: counted
-// against the host's budget for screens, attached again when it falls behind
+// against the host's budget for screens, followed again after it falls behind
 // or is refused room, and without the replay of what came before, which has
 // been read already or belongs to an earlier launch.
 type screenOutput struct {
 	o      Outputs
 	budget term.Budget
-	retry  time.Duration
 	r      OutputReader
-	skip   int
 }
 
 func (s *screenOutput) Next(ctx context.Context) ([]byte, error) {
-	for {
-		if s.r == nil {
-			r, replay, err := s.o.Output(s.budget)
-			if err != nil {
-				select {
-				case <-time.After(s.retry):
-					continue
-				case <-ctx.Done():
-					return nil, errNotAttached
-				}
-			}
-			s.r, s.skip = r, replay
-		}
-		p, err := s.r.Next(ctx)
-		if errors.Is(err, term.ErrLagged) {
-			// What was written meanwhile is lost; the watcher goes on with
-			// what follows.
-			s.r.Close()
-			s.r = nil
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if s.skip >= len(p) {
-			s.skip -= len(p)
-			continue
-		}
-		p, s.skip = p[s.skip:], 0
-		return p, nil
+	if s.r == nil {
+		s.r = s.o.Output(s.budget)
 	}
+	p, err := s.r.Next(ctx)
+	if errors.Is(err, term.ErrLagged) {
+		// The next call follows what is written from then on.
+		s.r.Close()
+		s.r = nil
+		return nil, errOutputLost
+	}
+	return p, err
 }
 
 func (s *screenOutput) Close() {
@@ -182,7 +156,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	if !ok {
 		return
 	}
-	r := &screenOutput{o: o, budget: m.screens.reserve, retry: reattachAfter}
+	r := &screenOutput{o: o, budget: m.screens.reserve}
 	defer r.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -206,10 +180,12 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			switch {
 			case ctx.Err() != nil:
 				return
-			case errors.Is(err, errNotAttached):
+			case errors.Is(err, errOutputLost):
 				// Unread output may have followed the notice: a new turn, say.
-				// The interrupt cannot be told from that, so it is let go.
+				// The interrupt cannot be told from that, so it is let go, and
+				// what came before is not joined to what comes next.
 				seen = false
+				screen.carry = screen.carry[:0]
 				continue
 			case seen && errors.Is(err, context.DeadlineExceeded):
 				m.interrupted(s, launchID)
