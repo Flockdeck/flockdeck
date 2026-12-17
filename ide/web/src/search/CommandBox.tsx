@@ -107,6 +107,7 @@ function actions(app: Controller): Row[] {
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("Projects", () => app.open({ kind: "projects" }));
+  add("New shell", () => void app.openShell(), "", owner);
   // Every tool window with a key, as its key opens it.
   for (const x of shortcutList) {
     const a = shortcutAction(x.id, "other");
