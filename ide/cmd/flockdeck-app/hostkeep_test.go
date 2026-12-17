@@ -287,7 +287,7 @@ func TestTheKeeperLooksSeldomWhileTheAppIsLinked(t *testing.T) {
 	waits, wake, done := make(chan time.Duration), make(chan time.Time), make(chan struct{})
 	go func() {
 		defer close(done)
-		k.run(l, func(d time.Duration) <-chan time.Time { waits <- d; return wake })
+		k.run(l, time.Now, func(d time.Duration) <-chan time.Time { waits <- d; return wake })
 	}()
 	// The looks in a minute. Between minutes the keeper waits, and what it is
 	// told of the link is changed only then.
@@ -320,4 +320,63 @@ func TestTheKeeperLooksSeldomWhileTheAppIsLinked(t *testing.T) {
 	}
 	wake <- time.Time{}
 	<-done
+}
+
+// A host that hangs keeps the app's link open, so the keeper, on its slow
+// look while linked, may see it only a slow look later. Its silence counts
+// from the last look it answered, and once a look goes unanswered the keeper
+// looks often again: the restart is offered hungAfter after the hang, give or
+// take one fast look.
+func TestAHungHostIsOfferedForARestartAboutHungAfterItHangs(t *testing.T) {
+	dir := t.TempDir()
+	w := &fakeHostWindow{open: true}
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	var hang, offered time.Time
+	var waitsSilent []time.Duration
+	k := &hostKeeper{
+		keep: &desk.Keeper{Dir: dir, Down: keepDown, Every: keepEvery, Most: keepMost, Steady: keepSteady},
+		probe: func() (string, bool) {
+			if hang.IsZero() && at.Sub(time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)) >= 5*time.Minute {
+				hang = at.Add(time.Millisecond) // just after a look it answered
+				return "http://127.0.0.1:5/#t=x", true
+			}
+			return "http://127.0.0.1:5/#t=x", hang.IsZero()
+		},
+		start:   func() (string, error) { return "", errors.New("the hung host holds the lock") },
+		window:  w,
+		notify:  func(attention.Notice) {},
+		quitApp: func() {},
+		hung:    func() (desk.Hung, bool) { return desk.Hung{PID: 7}, true },
+		offer: func(on bool) {
+			if on {
+				offered = at
+				// Done: the app quits at the next look.
+				w.open = false
+				if err := desk.MarkQuit(dir); err != nil {
+					t.Error(err)
+				}
+			}
+		},
+	}
+	l := &testLink{up: true, marks: make(chan struct{})}
+	k.run(l, func() time.Time { return at }, func(d time.Duration) <-chan time.Time {
+		if !hang.IsZero() && at.After(hang) {
+			waitsSilent = append(waitsSilent, d)
+		}
+		at = at.Add(d)
+		c := make(chan time.Time, 1)
+		c <- at
+		return c
+	})
+	if offered.IsZero() {
+		t.Fatal("never offered")
+	}
+	if late := offered.Sub(hang); late > hungAfter+keepLook || late < hungAfter-keepLookLinked {
+		t.Errorf("offered %s after the hang, want about %s", late, hungAfter)
+	}
+	for _, d := range waitsSilent {
+		if d != keepLook {
+			t.Fatalf("waited %s between looks the host did not answer, want %s", d, keepLook)
+		}
+	}
 }

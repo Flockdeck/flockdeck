@@ -193,7 +193,7 @@ func main() {
 func logTo(w io.Writer) { log.SetOutput(redact.Writer(w)) }
 
 // keepHost keeps the host running and the window on its page (hostKeeper).
-func (s *appShell) keepHost() { s.keeper.run(s.link, time.After) }
+func (s *appShell) keepHost() { s.keeper.run(s.link, time.Now, time.After) }
 
 // confirm asks question in a dialog with Restart and Cancel, and reports
 // whether Restart was chosen. Closing the dialog cancels.
