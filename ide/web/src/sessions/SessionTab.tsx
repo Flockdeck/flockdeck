@@ -20,11 +20,12 @@ import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { HelpersLine, LimitNotice, StuckNotice } from "./lateNotices.ts";
+import { quietOnActivity } from "./quiet.ts";
 import { lazy } from "../app/lazy.tsx";
 
 // The desktop's other lines over a session, loaded as lateNotices.ts loads its.
-const FinishedLine = lazy(() => import("./Helpers.tsx").then((m) => m.FinishedLine), "");
-const QueuedLine = lazy(() => import("./Queue.tsx").then((m) => m.QueuedLine), "");
+const FinishedLine = quietOnActivity(lazy(() => import("./Helpers.tsx").then((m) => m.FinishedLine), ""));
+const QueuedLine = quietOnActivity(lazy(() => import("./Queue.tsx").then((m) => m.QueuedLine), ""));
 const QueueForm = lazy(() => import("./QueueForm.tsx").then((m) => m.QueueForm), "");
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
