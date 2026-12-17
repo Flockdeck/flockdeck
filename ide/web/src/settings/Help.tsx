@@ -72,7 +72,7 @@ export function Help() {
           Open
         </Button>
       </Row>
-      <Row label="Flockdeck log">
+      <Row label="Flockdeck log" help="Tokens and keys are hidden in it as it is written. It still names your projects and files, so look it over before you share it.">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open
         </Button>

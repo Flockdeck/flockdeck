@@ -327,3 +327,11 @@ test("This project keeps the open project's model, helper question, format on sa
   await settled();
   assert.match(view.root.textContent!, /Open a project to change its settings/);
 });
+
+test("Help says the log hides tokens and keys but still names projects and files", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const view = await mount(h(App.Provider, { value: app }, h(Help, null)));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /Tokens and keys are hidden in it as it is written\. It still names your projects and files, so look it over before you share it\./);
+});
