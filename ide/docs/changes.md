@@ -38,6 +38,10 @@ Performance:
 - A working session's tools redraw only its head; Team redraws only
   the lines that change.
 
+Fixes:
+
+- A limit that ends during the limits read no longer stays shown.
+
 ## v1.0.40 (17 December 2026)
 
 Sessions:
