@@ -35,7 +35,7 @@ export function KeptBy({ keptBy, allProjects, someOnDevice }: { keptBy: "host" |
     <>
       {line && <p class="muted settings-kept">{line}</p>}
       {app.watchOnly && (
-        <Banner tone="info" title={readOnlyText(app.machine)}>
+        <Banner tone="info" title={readOnlyText(app.machine, someOnDevice)}>
           <span>{raiseText(app.machine)}</span>
         </Banner>
       )}
@@ -108,7 +108,8 @@ export function searchText(query: string, found: readonly { matched: readonly st
 export const shownMatches = 4;
 
 /** What a Watch device is told above the settings it can only read. */
-export const readOnlyText = (machine: string) => `You can see these settings for ${machine}. Only an Owner device can change them.`;
+export const readOnlyText = (machine: string, someOnDevice = false) =>
+  `You can see these settings for ${machine}. Only an Owner device can change them${someOnDevice ? ", apart from those kept on this device" : ""}.`;
 
 export function SettingsTab() {
   const app = useApp();

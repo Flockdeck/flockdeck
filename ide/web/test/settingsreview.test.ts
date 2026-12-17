@@ -16,7 +16,7 @@ import { modelHint } from "../src/providers/RunsOn.tsx";
 import { deviceNote, screenReaderHint } from "../src/settings/Row.tsx";
 import { Updates } from "../src/settings/Updates.tsx";
 import { button } from "./dom.ts";
-import { KeptBy, readOnlyText, settingElement } from "../src/settings/Settings.tsx";
+import { KeptBy, settingElement } from "../src/settings/Settings.tsx";
 import { pages } from "../src/settings/pages.tsx";
 import { fakeDesk } from "./fakedesk.ts";
 import { mount, settled, until } from "./dom.ts";
@@ -38,12 +38,16 @@ test("each page says whose settings it holds: this device's, or the host's, whic
   // With the way to change them: make this device an Owner, and where.
   assert.equal(
     hostPage.root.querySelector(".banner")?.textContent,
-    readOnlyText("build-01") + "To act from this device, make it an Owner: on build-01 or an Owner device, open Settings > Devices and choose Make Owner.",
+    "You can see these settings for build-01. Only an Owner device can change them.To act from this device, make it an Owner: on build-01 or an Owner device, open Settings > Devices and choose Make Owner.",
   );
   const devicePage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "device" })));
   t.after(() => devicePage.unmount());
   assert.match(words(devicePage.root), /Kept on this device\. Each device has its own\./);
   assert.ok(devicePage.root.querySelector(".banner") === null);
+  // A page with some settings kept on this device, which a Watch device can change, says so.
+  const mixedPage = await mount(h(App.Provider, { value: watcher }, h(KeptBy, { keptBy: "host", allProjects: true, someOnDevice: true })));
+  t.after(() => mixedPage.unmount());
+  assert.ok(mixedPage.root.querySelector(".banner")?.textContent?.startsWith("You can see these settings for build-01. Only an Owner device can change them, apart from those kept on this device."));
 
   // An Owner device is told nothing above the host's pages.
   const { app, done } = await fakeDesk();
