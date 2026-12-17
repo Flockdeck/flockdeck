@@ -5,6 +5,7 @@ import (
 	"log"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -70,18 +71,33 @@ func trayMenu(items []attention.Item) *application.Menu {
 	menu := application.NewMenu()
 	for _, it := range items {
 		choose := it.Choose
+		label := menuText(runtime.GOOS, it.Label)
 		switch it.Kind {
 		case attention.Separator:
 			menu.AddSeparator()
 		case attention.Heading:
-			menu.Add(it.Label).SetEnabled(false)
+			menu.Add(label).SetEnabled(false)
 		case attention.Check:
-			menu.AddCheckbox(it.Label, it.Checked).OnClick(func(*application.Context) { go choose() })
+			menu.AddCheckbox(label, it.Checked).OnClick(func(*application.Context) { go choose() })
 		default:
-			menu.Add(it.Label).OnClick(func(*application.Context) { go choose() })
+			menu.Add(label).OnClick(func(*application.Context) { go choose() })
 		}
 	}
 	return menu
+}
+
+// menuText is label as the system's menu shows it as written. A Windows menu
+// takes "&" to underline the letter after it, and a Linux tray's takes "_",
+// so a session named "R&D" or "fix_login" would lose the mark; doubled, it
+// shows once.
+func menuText(goos, label string) string {
+	switch goos {
+	case "windows":
+		return strings.ReplaceAll(label, "&", "&&")
+	case "linux":
+		return strings.ReplaceAll(label, "_", "__")
+	}
+	return label
 }
 
 // dockBadge is the Badge: the count on the macOS dock icon, or the overlay on
