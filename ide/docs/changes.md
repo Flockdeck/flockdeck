@@ -70,6 +70,7 @@ Performance:
 
 Fixes:
 
+- A view loading for 10 s adds "Still waiting for the machine."
 - A limit that ends during the limits read no longer stays shown.
 
 ## v1.0.40 (17 December 2026)
