@@ -1398,3 +1398,10 @@ test("the phone's update row says an update failed and that nothing changed, in 
   await until(() => /Update and restart/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Not updated: The download was cut off\. Nothing was changed\. Try again\./);
 });
+
+test("a long session name in the list takes two lines before it is cut, so names that start alike are told apart", () => {
+  const rule = ruleOf("src/phone/sessions/sessions.css", ".phone-row-pair .phone-row-text > b");
+  assert.match(rule, /white-space: normal/);
+  assert.match(rule, /-webkit-line-clamp: 2/);
+  assert.match(rule, /-webkit-box-orient: vertical/);
+});

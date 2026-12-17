@@ -99,7 +99,7 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: { ...s, termId: undefined } })));
   assert.match(html, /This session is not running/);
   assert.match(html, />Resume</);
-  assert.doesNotMatch(html, /Type to Claude|Attach photo/);
+  assert.doesNotMatch(html, /Type to Claude|Attach photos/);
   app.dispose();
 });
 

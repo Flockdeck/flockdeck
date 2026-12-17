@@ -95,16 +95,16 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             busyLabel={image.attaching ? "Uploading..." : undefined}
             onClick={() => picker.current?.click()}
           >
-            Attach image
+            Attach images
           </OwnerButton>
           <input
             ref={picker}
             type="file"
             hidden
+            multiple
             accept={imageTypes.join(",")}
             onChange={(e) => {
-              const f = e.currentTarget.files?.[0];
-              if (f) image.attach(s, f);
+              image.attach(s, [...(e.currentTarget.files ?? [])]);
               e.currentTarget.value = "";
             }}
           />
