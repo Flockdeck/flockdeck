@@ -91,7 +91,9 @@ Fixes:
 - The lost-connection dialog says sessions start again after a
   restart.
 - The file API refuses a device opened in place of a file (Windows).
-- The desktop app holds an update's restart while edits are unsaved.
+- The desktop app holds an update's restart while edits are unsaved,
+  and its tray's Restart to update and Quit ask first; the Quit
+  question counts files with unsaved edits.
 - "Not formatted" says to try again in a moment.
 
 Security:
