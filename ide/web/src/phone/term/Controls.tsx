@@ -63,17 +63,20 @@ export function Controls(p: {
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
   const [finding, setFinding] = useState(false);
+  // Escape in Find gives the focus back to Find, the first of the tools.
+  const tools = useRef<HTMLDivElement>(null);
+  const closeFind = () => (setFinding(false), tools.current?.querySelector("button")?.focus());
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState("");
-  // What Copy did, until the selection changes.
-  const [copied, setCopied] = useState<string>();
+  // What Copy or Text size did, said in the tools' status until the next.
+  const [note, setNote] = useState<string>();
   useEffect(() => {
     if (!selecting) return;
     t.selectByTouch(true);
     setSelection(t.term.getSelection());
     const off = t.term.onSelectionChange(() => {
       setSelection(t.term.getSelection());
-      setCopied(undefined);
+      setNote(undefined);
     });
     // The terminal is also the desktop's, where a drag scrolls.
     return () => {
@@ -81,7 +84,7 @@ export function Controls(p: {
       t.selectByTouch(false);
     };
   }, [selecting, t]);
-  const copy = () => void copyOrSay(selection, setCopied).then((ok) => ok && setCopied("Copied."));
+  const copy = () => void copyOrSay(selection, setNote).then((ok) => ok && setNote("Copied."));
   const [size, setSize] = useState(() => {
     const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
@@ -241,8 +244,8 @@ export function Controls(p: {
           <QueuedLine session={p.session} />
         </>
       )}
-      {finding && <Find t={t} />}
-      <div class="phone-term-tools">
+      {finding && <Find t={t} onClose={closeFind} />}
+      <div class="phone-term-tools" ref={tools}>
         <Button variant="link" pressed={finding} onClick={() => setFinding(!finding)}>
           Find
         </Button>
@@ -262,11 +265,12 @@ export function Controls(p: {
             setSize(next);
             app.storage.setItem(sizeKey, String(next));
             t.setFontSize(next);
+            setNote(`Text size ${next} px.`);
           }}
         >
           Text size
         </Button>
-        <Status as="span" class="muted" text={copied || undefined} />
+        <Status as="span" class="muted" text={note || undefined} />
         {!app.watchOnly && (
           <>
             <Button variant="link" busyLabel={photo.attaching ? "Uploading..." : undefined} onClick={() => picker.current?.click()}>

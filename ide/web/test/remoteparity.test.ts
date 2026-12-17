@@ -235,3 +235,18 @@ test("each host method a v1.0.11 action calls needs the same role from every dev
   } as const;
   assert.deepEqual(Object.fromEntries(Object.keys(used).map((m) => [m, methodRoles[m as keyof typeof methodRoles]])), used);
 });
+
+test("a key the phone could not send says why above the terminal, and a screen reader is told it", { timeout: 20000 }, async (t) => {
+  const { PhoneTerminal } = await import("../src/phone/term/PhoneTerminal.tsx");
+  const { said } = await import("../src/app/spoken.ts");
+  const { host, s, app } = await phoneWithSession(t);
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  t.after(() => view.unmount());
+  const esc = () => view.root.querySelector<HTMLButtonElement>('.phone-keys button[aria-label="Escape"]');
+  await until(() => !!esc() && !esc()!.disabled);
+  host.failing.add("term.input");
+  await settled(() => esc()!.click());
+  await until(() => !!view.root.querySelector(".phone-term .placeholder"));
+  const shown = view.root.querySelector(".phone-term .placeholder")!.textContent!;
+  await until(() => said.get().text === shown);
+});

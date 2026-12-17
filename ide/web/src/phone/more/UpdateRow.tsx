@@ -2,7 +2,7 @@
 // version. The confirmation says what the desk's says.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";
-import { StateDot } from "../../app/bits.tsx";
+import { RowDot } from "./RowDot.tsx";
 import { useApp } from "../../app/ctx.ts";
 import { useSelect } from "../../app/store.ts";
 import { Button, Dialog } from "../../controls/index.ts";
@@ -38,7 +38,7 @@ export function UpdateRow() {
   return (
     <>
       <button type="button" class="phone-row" disabled={busy || app.readOnly} onClick={() => setAsking(true)}>
-        <StateDot state="finished" />
+        <RowDot state="finished" />
         <span class="phone-row-text">
           <b>Update and restart</b>
           <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : `${versionName(version)} available`}</span>

@@ -28,6 +28,8 @@ export interface Nav {
   startRole?: string | undefined;
   /** The conversation last read from Earlier, whose row takes the focus back. */
   lastRead?: string | undefined;
+  /** A field for More to give the focus once, as a limit's Add a provider sends the reader to it. */
+  moreSeek?: "addProvider" | undefined;
 }
 
 export const createNav = (): Store<Nav> => createStore<Nav>({ tab: "sessions", screen: undefined });

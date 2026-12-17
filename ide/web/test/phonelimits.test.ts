@@ -62,7 +62,7 @@ test("a limited session's screen on the phone continues it on the provider, or w
   assert.ok(!host.calls.some((c) => c.method === "sessions.moveTo"), "nothing moves unasked");
 });
 
-test("Continue on the phone moves the session, and with no provider the phone points to More", { timeout: 20000 }, async (t) => {
+test("Continue on the phone moves the session, and with no provider the phone goes to More's Add field", { timeout: 20000 }, async (t) => {
   await t.test("with a provider", async (t) => {
     const { host, app, s } = await phone(t);
     const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { fromPush: false })));
@@ -81,9 +81,21 @@ test("Continue on the phone moves the session, and with no provider the phone po
     await until(() => !!view.root.querySelector(`[data-focus-key="${s.id}"]`));
     await settled(() => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${s.id}"]`)!.click());
     await until(() => text(view.root).includes("Add a provider in More"));
-    await settled(() => button(view.root, "Add a provider").click());
+    await settled(() => {
+      const add = button(view.root, "Add a provider");
+      add.focus();
+      add.click();
+    });
     await until(() => text(view.root).includes("Providers"));
     assert.ok(view.root.querySelector('.phone-tabs [aria-current="page"]')!.textContent!.startsWith("More"));
+    // The field a provider is added from takes the focus, not the tab's heading.
+    const field = () => {
+      const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Add");
+      return label && view.root.querySelector(`[id="${label.getAttribute("for")}"]`);
+    };
+    await until(() => !!field() && (window.document.activeElement as unknown as Element) === field());
+    await settled();
+    assert.ok((window.document.activeElement as unknown as Element) === field(), "it keeps the focus after the tab changes");
   });
 });
 

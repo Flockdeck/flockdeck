@@ -23,7 +23,7 @@ import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { teamStartHint } from "../src/team/model.ts";
 import { toMergeText } from "../src/trees/model.ts";
-import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
+import { keyData, keys, textSizes, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls } from "../src/phone/term/Controls.tsx";
 import { Latest } from "../src/term/Latest.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
@@ -1345,4 +1345,22 @@ test("a card answered has its outcome read out from a line that was there before
   await until(() => status.textContent !== "");
   assert.ok(status.isConnected, "the same line says it");
   assert.match(status.textContent!, /^Allow.*\. Waiting for Claude to confirm\.$/);
+});
+
+test("Text size on the phone says the size it changed to", { timeout: 20000 }, async (t) => {
+  const { root, term } = await phoneControls(t);
+  const status = () => root.querySelector(".phone-term-tools [role=status]")?.textContent;
+  assert.equal(status(), "");
+  await settled(() => button(root, "Text size").click());
+  assert.equal(status(), `Text size ${textSizes[1]} px.`);
+  assert.equal(term.fontSize, textSizes[1]);
+});
+
+test("Escape in the phone's Find closes it and gives the focus back to Find", { timeout: 20000 }, async (t) => {
+  const { root } = await phoneControls(t);
+  await settled(() => button(root, "Find").click());
+  const field = root.querySelector<HTMLInputElement>('input[aria-label="Find in terminal"]')!;
+  await settled(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.ok(root.querySelector(".phone-find") === null);
+  assert.ok((window.document.activeElement as unknown as Element) === button(root, "Find"));
 });
