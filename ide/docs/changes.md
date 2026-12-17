@@ -24,6 +24,8 @@ Review:
 
 - A failed check's output links the files and lines it names.
 - The checks' count names the failed ones.
+- Review of main says where work to review comes from, with New
+  session; Worktrees says what a worktree is before the first.
 
 Local models:
 
