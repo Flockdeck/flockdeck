@@ -25,6 +25,11 @@ Projects:
 - Two projects of one name read "web (in shop)" and "web (in blog)".
 - The phone's Files says when a project's folder is gone.
 
+Devices:
+
+- Revoke and Make Watch on the device in use say the way back.
+- Turning remote access off says devices stay paired.
+
 Terminal:
 
 - A dock terminal whose process ended offers Rerun or New shell.
