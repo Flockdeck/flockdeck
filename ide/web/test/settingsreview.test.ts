@@ -315,3 +315,24 @@ test("Search goes to a row whose name runs on past the words it found, but not t
   root.innerHTML = '<b>Test Ollama</b><b>Test</b>';
   assert.ok(settingElement(root, "Test") === root.querySelectorAll("b")[1], "a row named exactly so comes first");
 });
+
+test("Updates says when a restart put off until idle comes and what goes in, and names a download by its version", async (t) => {
+  const { app, done } = await fakeDesk();
+  t.after(done);
+  const call = app.transport.call.bind(app.transport);
+  let phase = "waiting";
+  app.transport.call = ((m: never, p: never) =>
+    m === "host.updateStatus"
+      ? Promise.resolve({ current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase, staged: "ide-v0.11.0", working: 1, open: 1, local: true })
+      : call(m, p)) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => view.unmount());
+  await until(() => /Will restart when idle/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Flockdeck restarts into 0\.11\.0 as soon as no session is working\./);
+  view.unmount();
+  phase = "installing";
+  const again = await mount(h(App.Provider, { value: app }, h(Updates, null)));
+  t.after(() => again.unmount());
+  await until(() => /Downloading and verifying/.test(again.root.textContent!));
+  assert.match(again.root.textContent!, /Downloading and verifying 0\.11\.0\.\.\./);
+});
