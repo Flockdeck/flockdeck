@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,5 +55,19 @@ func TestATokenInARemotesAddressIsNotSaidBack(t *testing.T) {
 				t.Errorf("%s with %s: err = %v", name, user, err)
 			}
 		}
+	}
+}
+
+// Any git command's message loses the logins of the addresses it names, not
+// push, pull and fetch alone: an LFS filter in a checkout, a submodule or a
+// hook can name one too. A revision git cannot find is said back as given.
+func TestAnyGitMessageLosesTheLoginsOfTheAddressesItNames(t *testing.T) {
+	t.Parallel()
+	repo := newRepo(t)
+	_, err := run(repo, "show", "https://ghp_s3cretToken@example.com/x.git")
+	var ce *commandError
+	if err == nil || strings.Contains(err.Error(), "s3cret") || !strings.Contains(err.Error(), "https://example.com/x.git") ||
+		!errors.As(err, &ce) || strings.Contains(ce.full, "s3cret") {
+		t.Errorf("err = %v", err)
 	}
 }
