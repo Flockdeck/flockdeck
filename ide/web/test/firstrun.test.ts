@@ -34,7 +34,8 @@ test("what blocks a session is said with its fix, and the phone is not offered a
   const missing = claudeBlocker({ installed: false }, "box")!;
   assert.equal(missing.kind, "install");
   assert.equal(missing.title, "Claude Code isn't installed on box");
-  assert.match(missing.text, /code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
+  // Read on a phone, it says the install goes on the machine.
+  assert.match(missing.text, /Install it on box from https:\/\/code\.claude\.com\/docs\/en\/setup, then choose Check again\./);
   // An install the host's PATH does not cover stays unfound until a restart, as the host says too.
   // The host looks where the installers put it at each check: no restart.
   assert.match(missing.text, /then choose Check again\.$/);
