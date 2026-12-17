@@ -467,7 +467,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
 | `push.showing` | Watch | The sessions the calling window has on screen while its page is in view, and from minor 8 `focused`, whether the window has the focus; kept until the connection closes (8.8) |
-| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page |
+| `remote.get` | Owner | While remote access is on, `clientQR` is the client origin as a QR code (rows of squares, `1` for dark, no quiet zone), for a phone to open the remote page. From minor 21, `defaultRelay` is the relay used when none is chosen; `remote.set` with it as `relay` goes back to it. An older host sends none |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
 | `remote.billingLink` | Owner | |

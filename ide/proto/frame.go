@@ -44,9 +44,10 @@ import (
 //     tag put back.
 //   - 20: sessions.queue's Was, a queued prompt changed meanwhile not
 //     replaced.
+//   - 21: RemoteState's DefaultRelay, the relay Settings can go back to.
 const (
 	Major = 1
-	Minor = 20
+	Minor = 21
 )
 
 // How a local client connects.

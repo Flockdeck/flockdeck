@@ -22,6 +22,7 @@ const since = {
   shelveLeft: 17,
   restoreDropped: 19,
   queueWas: 20,
+  defaultRelay: 21,
 } as const;
 
 export type HostFeature = keyof typeof since;

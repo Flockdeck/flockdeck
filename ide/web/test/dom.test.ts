@@ -34,7 +34,7 @@ import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import { Adaptive } from "../src/phone/app/Adaptive.tsx";
-import { PushDevices } from "../src/notify/PushDevices.tsx";
+import { PushDevices, pushNeedsText } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
@@ -896,6 +896,22 @@ test("push is turned off at the host even where the browser cannot push", { time
   await settled(() => on.click());
   await until(() => host.calls.some((c) => c.method === "push.unsubscribe"));
   assert.deepEqual(host.push.devices, []);
+});
+
+test("Push to this device says its default, and push without a relay key leads to Remote and account", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.push = { key: "", self: "d1", devices: [] };
+  const app = deskController(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('input[role="switch"]'));
+  const sw = view.root.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  assert.match(document.getElementById(sw.getAttribute("aria-describedby")!)!.textContent!, /Off by default\.$/);
+  assert.ok(view.root.textContent!.includes(pushNeedsText));
+  await settled(() => button(view.root, "Remote and account").click());
+  assert.equal(app.state.settingsPage, "remote");
 });
 
 // Start refused an effort level on an older Claude Code, after the form had

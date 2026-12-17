@@ -9,7 +9,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { Remote } from "../src/settings/Remote.tsx";
+import { relayHint, Remote } from "../src/settings/Remote.tsx";
 import { qrPath } from "../src/devices/QRCode.tsx";
 import { button, mount, settled, window, isOff } from "./dom.ts";
 
@@ -78,6 +78,33 @@ test("before remote access is on here, a join code is only entered; once on, Add
   assert.ok(!before.text().includes("Add another desktop"), "no row to make a code that cannot be made yet");
   const on = await open(t);
   assert.ok(on.text().includes("Add another desktop"));
+});
+
+test("the relay field names the default relay, and Use the default relay puts it back through Change relay", async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, relay: "https://relay.example" };
+  const { root, text } = await open(t, host);
+  await settled();
+  const field = [...root.querySelectorAll("label")].find((l) => l.textContent === "Relay")!;
+  const input = document.getElementById(field.getAttribute("for")!) as HTMLInputElement;
+  assert.equal(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent, relayHint("https://remote.flockdeck.ai"));
+  assert.match(relayHint("https://remote.flockdeck.ai"), / The default is https:\/\/remote\.flockdeck\.ai\.$/);
+  await settled(() => button(root, "Use the default relay").click());
+  assert.equal(input.value, "https://remote.flockdeck.ai");
+  assert.ok(!text().includes("Use the default relay"), "once it is the default, there is nothing to go back to");
+  await settled(() => button(root, "Change relay...").click());
+  await settled(() => button(document.querySelector(".dialog") as HTMLElement, "Change relay").click());
+  assert.deepEqual(called(host, "remote.set").map((c) => (c.params as { relay?: string }).relay), ["https://remote.flockdeck.ai"]);
+});
+
+test("a host before minor 21 names no default relay, and offers no way back to one", async (t) => {
+  const host = new FakeHost();
+  host.minor = 20;
+  host.remote = { ...host.remote, relay: "https://relay.example" };
+  const { text } = await open(t, host);
+  await settled();
+  assert.ok(text().includes(relayHint(undefined)));
+  assert.ok(!text().includes("The default is") && !text().includes("Use the default relay"));
 });
 
 test("a join code comes with the command that uses it", async (t) => {

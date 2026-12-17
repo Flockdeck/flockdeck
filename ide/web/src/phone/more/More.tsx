@@ -2,7 +2,8 @@
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { Button, Dialog, Placeholder } from "../../controls/index.ts";
+import { Button, Dialog, Placeholder, Switch } from "../../controls/index.ts";
+import { screenReaderHint } from "../../settings/Row.tsx";
 import "../../devices/devices.css";
 import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
 import { addedByEmail, deviceName, ownerOnly } from "../../devices/model.ts";
@@ -34,7 +35,7 @@ const describe = (d: Device, self: string | undefined) =>
 
 export function More(p: { onWhatsNew: () => void }) {
   const app = useApp();
-  useAppPick("conn");
+  const { screenReader } = useAppPick("conn", "screenReader");
   const remote = useContext(RemoteContext);
   const devs = useDevices();
   const { list, devices, error, owner } = devs;
@@ -88,6 +89,8 @@ export function More(p: { onWhatsNew: () => void }) {
       <h2 class="phone-section">Settings</h2>
       <div class="more-settings">
         <NotificationSettings />
+        {/* Each device's own, so a phone's screen reader user turns it on here, not in the desktop layout. */}
+        <Switch label="Screen reader mode" byDefault={false} hint={screenReaderHint} checked={screenReader} onChange={(on) => app.setScreenReader(on)} />
       </div>
 
       <Providers />

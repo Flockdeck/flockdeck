@@ -64,7 +64,7 @@ var replyFirst = 500 * time.Millisecond
 func state(ctx context.Context, o Options) proto.RemoteState {
 	st := o.Tunnel.Status()
 	out := proto.RemoteState{
-		Enabled: st.Enabled, Connected: st.Connected, Relay: st.Relay, ClientOrigin: st.ClientOrigin,
+		Enabled: st.Enabled, Connected: st.Connected, Relay: st.Relay, DefaultRelay: o.DefaultRelay, ClientOrigin: st.ClientOrigin,
 		Error: st.Error, Local: o.Local(ctx),
 	}
 	if st.Verify != nil {

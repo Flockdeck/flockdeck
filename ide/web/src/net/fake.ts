@@ -211,9 +211,10 @@ export class FakeHost {
     return [...text].map((c) => (c.charCodeAt(0) % 2 ? "10" : "01"));
   }
 
-  /** remote.get's answer: the remote page as a QR code while remote access is on. */
+  /** remote.get's answer: the remote page as a QR code while remote access is on, and from minor 21 the default relay. */
   #remoteState(): RemoteState {
-    return { ...this.remote, clientQR: this.remote.enabled ? this.qrOf(this.remote.clientOrigin) : undefined };
+    const defaultRelay = this.minor >= 21 ? "https://remote.flockdeck.ai" : undefined;
+    return { ...this.remote, clientQR: this.remote.enabled ? this.qrOf(this.remote.clientOrigin) : undefined, ...(defaultRelay && { defaultRelay }) };
   }
 
   /** How long a pairing link lasts, in ms. */
