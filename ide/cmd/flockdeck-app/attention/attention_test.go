@@ -410,3 +410,66 @@ func TestNamesAreShownOnlyWhenAskedFor(t *testing.T) {
 		t.Errorf("with names off: %+v", f.notices)
 	}
 }
+
+// A release the host has found is offered in the menu, and opens Updates.
+// Found while the app runs, it is told once, unless the window has the
+// focus; one already found when the app connects, or found again by the
+// next check, is not told again. A host gone, or not answering, installs
+// nothing.
+func TestAReleaseReadyToInstallIsOfferedAndToldOnce(t *testing.T) {
+	d, f := newDesk()
+	ready := func(v string) proto.UpdateStatus {
+		return proto.UpdateStatus{Latest: v, Available: true, Phase: "idle"}
+	}
+	d.SetUpdate(ready("ide-v1.0.42"))
+	if got := labels(f.menu()); !slices.Equal(got, []string{"Open Flockdeck", "Install Flockdeck 1.0.42…", "--", "Pair a device", "--", "Quit Flockdeck"}) {
+		t.Errorf("menu: %v", got)
+	}
+	if len(f.notices) != 0 {
+		t.Errorf("found before the app connected, told: %+v", f.notices)
+	}
+	choose(t, f.menu(), "Install Flockdeck 1.0.42…")
+	if f.updates != 1 {
+		t.Errorf("opened Updates %d times", f.updates)
+	}
+
+	// The next check runs, and finds it again, then a newer one.
+	d.SetUpdate(proto.UpdateStatus{Latest: "ide-v1.0.42", Available: true, Phase: "checking"})
+	if slices.ContainsFunc(labels(f.menu()), func(l string) bool { return strings.HasPrefix(l, "Install") }) {
+		t.Errorf("offered while it checks: %v", labels(f.menu()))
+	}
+	d.SetUpdate(ready("ide-v1.0.42"))
+	if len(f.notices) != 0 {
+		t.Errorf("found again, told: %+v", f.notices)
+	}
+	f.focused = true
+	d.SetUpdate(ready("ide-v1.0.43"))
+	if len(f.notices) != 0 {
+		t.Errorf("told with the window focused: %+v", f.notices)
+	}
+	f.focused = false
+	d.SetUpdate(ready("ide-v1.0.44"))
+	if want := (Notice{Updates: true, Title: noticeTitle, Body: "Flockdeck 1.0.44 is ready to install"}); len(f.notices) != 1 || f.notices[0] != want {
+		t.Fatalf("notices %+v", f.notices)
+	}
+	d.Clicked(f.notices[0])
+	if f.updates != 2 || f.opened != 0 {
+		t.Errorf("clicked: Updates %d, opened %d", f.updates, f.opened)
+	}
+
+	d.SetHung(true)
+	if slices.Contains(labels(f.menu()), "Install Flockdeck 1.0.44…") {
+		t.Errorf("offered while the host does not answer: %v", labels(f.menu()))
+	}
+	d.SetHung(false)
+	d.Disconnected()
+	if slices.Contains(labels(f.menu()), "Install Flockdeck 1.0.44…") {
+		t.Errorf("offered with the host gone: %v", labels(f.menu()))
+	}
+	// Installed, the host is back with nothing more to install.
+	d.Connected()
+	d.SetUpdate(proto.UpdateStatus{Latest: "ide-v1.0.44", Phase: "idle"})
+	if slices.ContainsFunc(labels(f.menu()), func(l string) bool { return strings.HasPrefix(l, "Install") }) || len(f.notices) != 1 {
+		t.Errorf("after the install: %v, %+v", labels(f.menu()), f.notices)
+	}
+}

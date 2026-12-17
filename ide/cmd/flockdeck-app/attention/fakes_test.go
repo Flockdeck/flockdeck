@@ -18,6 +18,7 @@ type fakes struct {
 	signIn       []bool
 	restarts     int
 	hostRestarts int
+	updates      int
 	quit         int
 	// withdrawn counts notifications taken back.
 	withdrawn int
@@ -34,6 +35,7 @@ func (f *fakes) Pair()                    { f.paired++ }
 func (f *fakes) SetStartAtSignIn(on bool) { f.signIn = append(f.signIn, on) }
 func (f *fakes) RestartToUpdate()         { f.restarts++ }
 func (f *fakes) RestartHost()             { f.hostRestarts++ }
+func (f *fakes) OpenUpdates()             { f.updates++ }
 func (f *fakes) Quit()                    { f.quit++ }
 
 func (f *fakes) menu() Menu { return f.menus[len(f.menus)-1] }

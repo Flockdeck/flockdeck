@@ -83,6 +83,10 @@ func TestAClickIsAboutTheNoticesSession(t *testing.T) {
 	if !ok || n.SessionID != "s1" {
 		t.Errorf("%+v %v", n, ok)
 	}
+	n, ok = clicked(notifications.NotificationResult{Response: notifications.NotificationResponse{UserInfo: map[string]any{"session": "", "updates": true}}})
+	if !ok || !n.Updates || n.SessionID != "" {
+		t.Errorf("a release's notice: %+v %v", n, ok)
+	}
 	if _, ok := clicked(notifications.NotificationResult{Error: errors.New("denied")}); ok {
 		t.Error("a failed response was a click")
 	}

@@ -5,11 +5,13 @@
 package attention
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/whatsnew"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -50,6 +52,8 @@ type Actions interface {
 	// RestartHost asks the person, saying what is running, then ends the
 	// host that stopped answering and starts it again.
 	RestartHost()
+	// OpenUpdates opens the window's Updates, where a release is installed.
+	OpenUpdates()
 	Quit()
 }
 
@@ -77,8 +81,11 @@ var DefaultPrefs = Prefs{Notify: true, Helpers: true}
 // browser's does, it names no project, command or session.
 type Notice struct {
 	SessionID string
-	Title     string
-	Body      string
+	// Updates says it is about a release ready to install: clicked, it
+	// opens Updates.
+	Updates bool
+	Title   string
+	Body    string
 }
 
 // The notices' fixed text, as the page's own notifications have it.
@@ -167,6 +174,14 @@ type Desk struct {
 	// hung says the host holds on but has stopped answering: the menu
 	// offers to restart it.
 	hung bool
+	// update is the release the host has found ready to install, by name,
+	// "" for none; updateKnown says the host has told it since it
+	// connected: what it says first notifies of nothing. updateSeen is the
+	// last release told of or known, so that one is told of once, though
+	// a check hides it while it runs.
+	update      string
+	updateKnown bool
+	updateSeen  string
 	// notices are the device notices already known, nil until the first
 	// list since the host connected: that list notifies of nothing.
 	notices map[string]bool
@@ -342,6 +357,7 @@ func (d *Desk) Disconnected() {
 	d.states, d.stuck = nil, nil
 	d.notices = nil
 	d.waiting = nil
+	d.update, d.updateKnown = "", false
 	d.down = true
 	d.mu.Unlock()
 	d.redraw()
@@ -410,9 +426,45 @@ func (d *Desk) SetRestartPending(on bool) {
 	}
 }
 
+// SetUpdate is told the host's update status: when it has found a release to
+// install, the menu offers it, and finding one while the app runs shows a
+// notification, as the window does, unless the window has the focus.
+func (d *Desk) SetUpdate(u proto.UpdateStatus) {
+	v := ""
+	if u.Available && u.Latest != "" && u.Phase == "idle" {
+		v = cmp.Or(whatsnew.Named(u.Latest), u.Latest)
+	}
+	d.mu.Lock()
+	same := d.update == v
+	tell := v != "" && v != d.updateSeen && d.updateKnown
+	d.update, d.updateKnown = v, true
+	if v != "" {
+		d.updateSeen = v
+	}
+	d.mu.Unlock()
+	if same {
+		return
+	}
+	d.redraw()
+	if tell && !d.window.Focused() {
+		d.mu.Lock()
+		// It replaces any notice about sessions, which is then not to be taken back.
+		d.standsFor = nil
+		d.mu.Unlock()
+		d.notifier.Notify(Notice{Updates: true, Title: noticeTitle, Body: updateBody(v)})
+	}
+}
+
+// updateBody is what tells of release v, as the window's notice does.
+func updateBody(v string) string { return "Flockdeck " + v + " is ready to install" }
+
 // Clicked is told that a notification was clicked: it opens the session it
-// was about.
+// was about, or Updates.
 func (d *Desk) Clicked(n Notice) {
+	if n.Updates {
+		d.actions.OpenUpdates()
+		return
+	}
 	if n.SessionID == "" {
 		d.actions.Open()
 		return
@@ -454,6 +506,10 @@ func (d *Desk) items() []Item {
 	items := []Item{{Kind: Action, Label: "Open Flockdeck", Choose: a.Open}}
 	if d.restart {
 		items = append(items, Item{Kind: Action, Label: "Restart to update", Choose: a.RestartToUpdate})
+	}
+	// A host that stopped answering installs nothing.
+	if d.update != "" && !d.hung {
+		items = append(items, Item{Kind: Action, Label: "Install Flockdeck " + d.update + "…", Choose: a.OpenUpdates})
 	}
 	if len(d.waiting) > 0 {
 		items = append(items, Item{Kind: Separator}, Item{Kind: Heading, Label: "Needs you"})

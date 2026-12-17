@@ -14,6 +14,7 @@ export const notifyMessage = (s: { browser: boolean; finished: boolean; helpers:
 export type DesktopCommand =
   | { kind: "session"; id: string }
   | { kind: "pair" }
+  | { kind: "updates" }
   | { kind: "quit" }
   | { kind: "shortcut"; id: Shortcut };
 
@@ -27,6 +28,7 @@ export function commandOf(detail: unknown): DesktopCommand | undefined {
     case "session":
       return typeof c.id === "string" && c.id ? { kind: "session", id: c.id } : undefined;
     case "pair":
+    case "updates":
     case "quit":
       return { kind: c.kind };
     case "shortcut":

@@ -4,6 +4,7 @@ import (
 	"log"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,6 +29,13 @@ type appWindow struct {
 	kept keptFile[geometry]
 	// closed is told each time the window is closed.
 	closed func()
+	// losing reports whether closing the window now would lose the page's
+	// unsaved edits, and leave asks the person, reporting whether to close
+	// it anyway. Nil asks nothing.
+	losing func() bool
+	leave  func() bool
+	// closeAnyway lets the next close through, once the person said to.
+	closeAnyway atomic.Bool
 
 	// making keeps one window being made at a time. Making one waits on the
 	// GUI thread, so Open, which takes it, is never called there.
@@ -91,6 +99,9 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 	for _, e := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize} {
 		w.OnWindowEvent(e, func(*application.WindowEvent) { a.keepLater(w) })
 	}
+	// The page's own question before it unloads is not asked when the
+	// window closes, so the app asks it.
+	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) { a.onClosing(e.Cancel, w.Close) })
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		a.keep(w)
 		a.mu.Lock()
@@ -113,6 +124,23 @@ func (a *appWindow) window() (*application.WebviewWindow, bool) {
 		w.SetURL(url)
 	}
 	return w, true
+}
+
+// onClosing decides a close of the window, by the person or the system: it
+// goes ahead, or, while it would lose unsaved edits, is cancelled and asked
+// about, and close closes it once the person says to. Asking waits for the
+// answer, so it is not done on the GUI thread the close comes on.
+func (a *appWindow) onClosing(cancel, close func()) {
+	if a.closeAnyway.Swap(false) || a.losing == nil || !a.losing() {
+		return
+	}
+	cancel()
+	guard.Go("asking before the window closes", func() {
+		if a.leave() {
+			a.closeAnyway.Store(true)
+			close()
+		}
+	})
 }
 
 // lastPlace is where the window last was: as it moved in this run, or as
