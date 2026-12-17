@@ -17,6 +17,8 @@ Sessions:
 - A move during a turn says the turn stopped part way.
 - A queued prompt dropped for a new conversation is said in the
   session's notice.
+- Attach photos and Attach images take several pictures at once.
+- A long session name takes two lines in the phone's list.
 
 Terminal:
 
