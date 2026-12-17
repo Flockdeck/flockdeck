@@ -20,7 +20,8 @@ import { alsoWords, findWords } from "./words.ts";
 import { gitActions } from "./gitactions.ts";
 import { viewMenuItems } from "../app/viewmenus.ts";
 import { pages } from "../settings/pages.tsx";
-import { sessionMenu } from "../sessions/actions.ts";
+import { readConversation, sessionMenu } from "../sessions/actions.ts";
+import { SearchWhole } from "../term/SearchWhole.tsx";
 import { stateLine, switchOrder } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { byFile, capped, capText, chips, hitMatch, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
@@ -196,6 +197,7 @@ function FindInTerminal({ focus }: { focus: boolean }) {
   const target = findTarget(app);
   // Only a terminal on screen can be searched, and on screen it is held.
   const held = target && heldTerminal(app, target.id);
+  const session = target && app.state.sessions?.find((s) => s.termId === target.id);
   useEffect(() => held?.onMatches((i, n) => setCount([i, n])), [target?.id]);
   useEffect(() => {
     if (focus) input.current?.focus();
@@ -224,6 +226,13 @@ function FindInTerminal({ focus }: { focus: boolean }) {
       <span class="muted" aria-live="polite">
         {matchText(query, count, app.state.settings.terminal.scrollback)}
       </span>
+      <SearchWhole
+        small
+        query={query}
+        count={count}
+        session={session}
+        open={(find) => (app.store.set({ command: undefined }), readConversation(app, session!.projectId, { conversationId: session!.conversationId, title: session!.name }, find))}
+      />
     </div>
   );
 }

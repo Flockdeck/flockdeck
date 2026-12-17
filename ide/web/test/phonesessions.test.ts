@@ -205,3 +205,29 @@ test("Read from a search, on the phone and the desk, opens the conversation with
     { kind: "conversation", projectId: "p", conversationId: "c-old", title: "Upload form" },
   ]);
 });
+
+test("Find in the phone's session terminal that finds nothing offers the whole conversation, and not on a Watch device", { timeout: 20000 }, async (t) => {
+  const { Find } = await import("../src/phone/term/Find.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Upload form");
+  const app = phone(t, host);
+  await until(() => !!app.state.sessions?.length);
+  let told: (i: number, n: number) => void = () => {};
+  const term = { find: () => {}, onMatches: (l: (i: number, n: number) => void) => ((told = l), () => {}) };
+  const opened: string[] = [];
+  const view = await mount(h(App.Provider, { value: app }, h(Find, { t: term, onClose: () => {}, session: app.state.sessions![0]!, open: (f: string) => void opened.push(f) })));
+  t.after(() => view.unmount());
+  const field = view.root.querySelector<HTMLInputElement>("input")!;
+  await settled(() => ((field.value = "retry"), field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)));
+  await settled(() => told(-1, 0));
+  await settled(() => button(view.root, "Search the whole conversation").click());
+  assert.deepEqual(opened, ["retry"]);
+  // A Watch device cannot read a conversation, so is not offered it.
+  const conn = app.state.conn;
+  assert.ok(conn.status === "connected");
+  await settled(() => app.store.set({ conn: { ...conn, hello: { ...conn.hello, role: "watch" } } }));
+  assert.ok(app.watchOnly);
+  await settled(() => ((field.value = "retry again"), field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Search the whole conversation"));
+});

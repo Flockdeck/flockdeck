@@ -15,6 +15,8 @@ import { deskController } from "./deskapp.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { createNav } from "../src/phone/app/nav.ts";
+import { PhoneNav } from "../src/phone/app/navContext.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked } from "../src/phone/start/rules.ts";
 import { effortHint, permissionModes, queueHelps } from "../src/sessions/model.ts";
@@ -48,16 +50,21 @@ async function phoneControls(t: { after(f: () => unknown): void }, role: "owner"
   await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
   const term = new FakeTerm();
   const sent: string[] = [];
+  const nav = createNav();
   const view = await mount(
     h(
       App.Provider,
       { value: app },
-      h(Latest, { term: term.term }),
-      h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
+      h(
+        PhoneNav.Provider,
+        { value: nav },
+        h(Latest, { term: term.term }),
+        h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
+      ),
     ),
   );
   t.after(() => view.unmount());
-  return { app, host, session: s, term, sent, root: view.root };
+  return { app, host, session: s, term, sent, nav, root: view.root };
 }
 
 /** Types into a field as a keyboard does: the value changes, then input fires. */
@@ -231,8 +238,8 @@ test("a key or a prompt sent goes to the newest output, and Latest shows only wh
   assert.equal(bottom(), 100, "after a prompt");
 });
 
-test("find in the phone's terminal goes back from the newest output, both ways, and says when nothing matches", { timeout: 20000 }, async (t) => {
-  const { root, term } = await phoneControls(t);
+test("find in the phone's terminal goes back from the newest output, both ways, and says when nothing matches, with the whole conversation to search", { timeout: 20000 }, async (t) => {
+  const { root, term, nav, session } = await phoneControls(t);
   term.lines = ["$ ls", "orchard one", "orchard two"];
   await settled(() => button(root, "Find").click());
   const field = root.querySelector<HTMLInputElement>('input[aria-label="Find in terminal"]')!;
@@ -248,6 +255,10 @@ test("find in the phone's terminal goes back from the newest output, both ways, 
   await typeInto(field, "quince");
   // It says how far back it looked: the lines the terminal keeps.
   assert.equal(said(), "No matches in the last 10,000 lines");
+  // What the terminal no longer keeps, the session's conversation has: it opens on the first message that says it.
+  await settled(() => button(root, "Search the whole conversation").click());
+  assert.deepEqual(nav.get().screen, { kind: "conversation", projectId: session.projectId, conversationId: session.conversationId, title: "Moves", find: "quince" });
+  assert.equal(nav.get().tab, "start");
   // Find again closes it.
   await settled(() => button(root, "Find").click());
   assert.ok(root.querySelector(".phone-find") === null);
