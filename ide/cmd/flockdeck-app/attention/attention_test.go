@@ -315,6 +315,20 @@ func TestANoticeIsTakenBackOnceDealtWith(t *testing.T) {
 	}
 }
 
+// Until the app has reached the host, the menu says it is connecting and
+// offers nothing that needs the host; reached, it offers them.
+func TestTheMenuWaitsForTheHostBeforeOfferingWhatNeedsIt(t *testing.T) {
+	f := &fakes{}
+	d := New(f, f, f, f, f)
+	if got := labels(f.menu()); !slices.Equal(got, []string{"Open Flockdeck", "--", connecting, "--", "Quit Flockdeck"}) || f.menu().Tooltip != connecting {
+		t.Errorf("before the host: %v, tooltip %q", got, f.menu().Tooltip)
+	}
+	d.Connected()
+	if got := labels(f.menu()); !slices.Equal(got, []string{"Open Flockdeck", "--", "Pair a device", "--", "Quit Flockdeck"}) || f.menu().Tooltip != "Flockdeck" {
+		t.Errorf("with the host: %v, tooltip %q", got, f.menu().Tooltip)
+	}
+}
+
 // With the host away the menu says so and offers nothing that needs it:
 // pairing and the sign-in setting would do nothing. Back, they return.
 func TestTheMenuSaysTheHostIsAwayAndOffersNothingThatNeedsIt(t *testing.T) {
