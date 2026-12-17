@@ -47,10 +47,10 @@ type spec struct {
 	flag string
 }
 
-func (s spec) Key() string { return s.id }
-func (s spec) Filled() spec { return s }
-func (s spec) ListenPort() int { return s.port }
-func (s spec) Idle() time.Duration { return time.Minute }
+func (s spec) Key() string            { return s.id }
+func (s spec) Filled() spec           { return s }
+func (s spec) ListenPort() int        { return s.port }
+func (s spec) Idle() time.Duration    { return time.Minute }
 func (s spec) SameServer(o spec) bool { return s == o }
 func (s spec) Check() error {
 	if s.id == "" {
@@ -65,7 +65,7 @@ type kind struct {
 	ready   func(ctx context.Context, base string) (Status, error)
 }
 
-func (kind) Name() string { return "Fake" }
+func (kind) Name() string                { return "Fake" }
 func (k kind) Find(spec) (string, error) { return k.program, nil }
 func (kind) Command(_ string, s spec) Command {
 	return Command{Args: []string{strconv.Itoa(s.port)}}
