@@ -182,7 +182,7 @@ func (r *rig) hover(p string) string {
 }
 
 func (r *rig) state() proto.LSPState {
-	s, err := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	s, err := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 	if err != nil || len(s.Servers) == 0 {
 		return ""
 	}
@@ -206,7 +206,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 		t.Fatalf("hover: %q", got)
 	}
 	until(t, "diagnostics", func() bool {
-		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		return len(s.Files) == 1 && s.Files[0].Path == "main.go" && s.Files[0].Diagnostics[0].Message == "oops"
 	})
 
@@ -231,7 +231,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 
 	r.sync("main.go", "better")
 	until(t, "diagnostics to clear", func() bool {
-		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		return len(s.Files) == 0
 	})
 }
@@ -244,7 +244,7 @@ func TestProblemsAreKeptForAtMostSoManyFiles(t *testing.T) {
 	r := newRig(t, Options{})
 	r.write("b.go", "")
 	files := func() []string {
-		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		var out []string
 		for _, f := range s.Files {
 			out = append(out, f.Path)
@@ -286,9 +286,14 @@ func TestACrashRestartsTwiceThenStops(t *testing.T) {
 	if n := r.starts.Load(); n != 3 {
 		t.Fatalf("started %d times, want 3", n)
 	}
-	// What the server said last is shown, not only logged: it is why.
-	if s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}); !strings.HasSuffix(s.Servers[0].Message, "It said: fakels needs a newer toolchain") {
-		t.Fatalf("message: %q", s.Servers[0].Message)
+	// What the server said last is shown to the Owner, not only logged: it is
+	// why. A secret in it is hidden, and a device that only watches reads the
+	// status without it, since it may name the Owner's files.
+	if s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner); !strings.HasSuffix(s.Servers[0].Message, "It said: fakels needs a newer toolchain; token=[hidden]") {
+		t.Fatalf("an Owner's message: %q", s.Servers[0].Message)
+	}
+	if s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleWatch); s.Servers[0].Message != "gopls crashed 3 times and was not started again" {
+		t.Fatalf("a watching device's message: %q", s.Servers[0].Message)
 	}
 	// A failed server is not started by further use, only by a restart.
 	_, err := r.m.Hover(context.Background(), at("main.go"))
@@ -468,7 +473,7 @@ func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
 		r.m.onNotify(s, gen, "textDocument/publishDiagnostics", json.RawMessage(params))
 	}
 	shown := func() string {
-		st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		if len(st.Files) == 0 {
 			return ""
 		}
@@ -505,7 +510,7 @@ func TestAFloodOfProblemsKeepsOnlyTheShownOnes(t *testing.T) {
 	one := `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"oops"}`
 	params := fmt.Sprintf(`{"uri":%q,"diagnostics":[%s]}`, s.uri("main.go"), strings.TrimSuffix(strings.Repeat(one+",", 100_000), ","))
 	r.m.onNotify(s, gen, "textDocument/publishDiagnostics", json.RawMessage(params))
-	st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 	if len(st.Files) != 1 || len(st.Files[0].Diagnostics) != maxDiagnostics {
 		t.Fatalf("shown: %+v", st.Files)
 	}
@@ -830,7 +835,7 @@ func TestAPythonFileHasItsServer(t *testing.T) {
 		t.Fatalf("hover: %q, want %s", got, want)
 	}
 	until(t, "diagnostics", func() bool {
-		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		return len(s.Files) == 1 && s.Files[0].Path == "app.py" && s.Files[0].Language == "python"
 	})
 
@@ -953,10 +958,10 @@ func TestRuffFormatsPython(t *testing.T) {
 		t.Fatalf("a file not open: %+v %v", got, err)
 	}
 	until(t, "basedpyright's problem", func() bool {
-		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 		return len(s.Files) == 1
 	})
-	s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"}, proto.RoleOwner)
 	if s.Files[0].Language != "python" {
 		t.Errorf("problems %+v", s.Files)
 	}
