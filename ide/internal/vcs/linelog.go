@@ -39,7 +39,7 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 	}
 	res.Start, res.End, res.Uncommitted = committedLines(changes, p.Start, p.End)
 	// The last commit has a file renamed since under its old name.
-	if st, err := Status(ctx, "", dir); err == nil {
+	if st, err := changesOf(ctx, dir); err == nil {
 		if c, ok := find(st.Changes, p.Path); ok {
 			res.RenamedFrom = c.From
 		}

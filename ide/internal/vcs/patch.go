@@ -25,7 +25,7 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 	if len(paths) == 0 || len(paths) > maxPatchFiles {
 		return none, coded(proto.CodeInvalid, "a patch is of 1 to "+strconv.Itoa(maxPatchFiles)+" files")
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return none, err
 	}

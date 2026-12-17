@@ -105,7 +105,7 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 	if err := checkPath(path); err != nil {
 		return "", err
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return "", err
 	}

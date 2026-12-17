@@ -484,7 +484,7 @@ func ResetPreview(ctx context.Context, dir, commit, expectedHead string) (proto.
 	if res.Unique, err = count(others...); err != nil {
 		return res, err
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return res, err
 	}
@@ -555,7 +555,7 @@ func TouchedEach(ctx context.Context, dir string, spans [][]string) []string {
 			out = append(out, p)
 		}
 	}
-	if st, err := Status(ctx, "", dir); err == nil {
+	if st, err := changesOf(ctx, dir); err == nil {
 		for _, c := range st.Changes {
 			add(c.Path)
 		}

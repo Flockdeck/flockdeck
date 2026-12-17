@@ -25,7 +25,7 @@ func selected(ctx context.Context, dir string, paths []string) (proto.StatusResu
 			return none, nil, err
 		}
 	}
-	st, err := Status(ctx, "", dir)
+	st, err := changesOf(ctx, dir)
 	if err != nil {
 		return st, nil, err
 	}
@@ -218,7 +218,7 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
-		st, err = Status(ctx, "", dir)
+		st, err = changesOf(ctx, dir)
 	} else {
 		st, changes, err = selected(ctx, dir, paths)
 	}
