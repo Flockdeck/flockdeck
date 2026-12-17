@@ -170,11 +170,11 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 		want int
 		f    func() error
 	}{
-		{"a branch's summary", 7, func() error { _, err := BranchSummary(ctx, side, main, 10); return err }},
+		{"a branch's summary", 5, func() error { _, err := BranchSummary(ctx, side, main, 10); return err }},
 		// The first check of each checkout asks git about its configuration.
-		{"the merge preview", 18, func() error { _, err := MergePreview(ctx, side, main); return err }},
+		{"the merge preview", 14, func() error { _, err := MergePreview(ctx, side, main); return err }},
 		// The configuration of both is kept from the preview.
-		{"the merge summary", 12, func() error { _, err := MergeSummary(ctx, side, main); return err }},
+		{"the merge summary", 8, func() error { _, err := MergeSummary(ctx, side, main); return err }},
 	} {
 		if runs := counted(c.f); len(runs) != c.want {
 			t.Errorf("%s ran git %d times, want %d:\n%s", c.name, len(runs), c.want, strings.Join(runs, "\n"))
@@ -188,8 +188,8 @@ func TestTheMergeAsksGitEachQuestionOnce(t *testing.T) {
 	// merge starts of its own (stash create; maintenance is off in the tests)
 	// and the commit the merge made.
 	runs := counted(func() error { _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit, false); return err })
-	if len(runs) != 16 {
-		t.Errorf("the merge ran git %d times, want 16:\n%s", len(runs), strings.Join(runs, "\n"))
+	if len(runs) != 12 {
+		t.Errorf("the merge ran git %d times, want 12:\n%s", len(runs), strings.Join(runs, "\n"))
 	}
 }
 

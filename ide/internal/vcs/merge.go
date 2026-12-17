@@ -40,25 +40,41 @@ type place struct {
 	// common is the repository's git directory, as gitx.CommonDir says it,
 	// or "" when that could not be read.
 	common string
+	// mergeHead is where git keeps the checkout's MERGE_HEAD, and tables
+	// says the repository keeps it in reftable instead (see markSet).
+	mergeHead string
+	tables    bool
 }
 
-// at is where the checkout dir stands. The commit, the folder's place in its
-// repository and the git directory are asked in the one run that checks the
-// folder is a repository, so what follows need not ask again.
+// merging says whether a merge is under way in the checkout dir, which p is.
+func (p place) merging(ctx context.Context, dir string) bool {
+	return markSet(ctx, dir, p.mergeHead, "MERGE_HEAD", true, p.tables)
+}
+
+// at is where the checkout dir stands. The commit, the branch, the folder's
+// place in its repository and the git directory are asked in the one run
+// that checks the folder is a repository, so what follows need not ask again,
+// and so is where a merge under way would be marked. HEAD's full name is HEAD itself when it is detached. A HEAD with no commit
+// fails the run, as --verify did; the "--" keeps a file named HEAD from
+// making the name ambiguous.
 func at(ctx context.Context, dir string) (place, error) {
-	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "--verify", "HEAD")
+	prefix, answers, err := repoAsking(ctx, dir, "--git-common-dir", "--git-path", "MERGE_HEAD", "HEAD", "--symbolic-full-name", "HEAD", "--")
 	if err != nil {
 		return place{}, err
 	}
 	p := place{prefix: prefix}
-	if len(answers) > 1 {
-		p.commit = strings.TrimSpace(answers[1])
+	if len(answers) > 3 {
 		p.common, _ = gitx.CommonDirFrom(dir, answers[0])
+		p.tables = inReftable(dir, answers[0])
+		p.mergeHead = answers[1]
+		p.commit = strings.TrimSpace(answers[2])
+		if b, ok := strings.CutPrefix(strings.TrimSpace(answers[3]), "refs/heads/"); ok {
+			p.branch = b
+		}
 	}
-	if p.commit == "" {
+	if !commitID.MatchString(p.commit) {
 		return place{}, coded(proto.CodeGit, "git did not say which commit this checkout is on")
 	}
-	p.branch, _ = line(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return p, nil
 }
 
@@ -100,11 +116,18 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 	if err := gitx.UnsafeWriteConfig(ctx, into); err != nil {
 		return s, gitFailed(err)
 	}
-	count, err := line(ctx, from, "rev-list", "--count", s.IntoCommit+".."+s.Commit, "--")
+	// The commits each side has that the other lacks: the branch's are what
+	// a merge takes, and with none of into's it can fast-forward.
+	counts, err := line(ctx, from, "rev-list", "--left-right", "--count", s.IntoCommit+"..."+s.Commit, "--")
 	if err != nil {
 		return s, err
 	}
-	s.Commits, _ = strconv.Atoi(count)
+	behind, ahead, ok := strings.Cut(counts, "\t")
+	if !ok {
+		return s, coded(proto.CodeGit, "git did not count the branch's commits: "+counts)
+	}
+	s.Commits, _ = strconv.Atoi(ahead)
+	intoOnly, _ := strconv.Atoi(behind)
 	switch {
 	case s.Branch == "" || s.Into == "":
 		s.Blocked = "A detached HEAD cannot be merged."
@@ -135,7 +158,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 			return s, err
 		}
 	}
-	if s.Blocked == "" && merging(ctx, into) {
+	if s.Blocked == "" && target.merging(ctx, into) {
 		// Its conflicts and staged files would otherwise read as uncommitted
 		// changes, or git's own refusal.
 		s.Blocked = "A merge is already under way in " + s.Into + "; commit it or abort it first."
@@ -163,12 +186,7 @@ func mergePreview(ctx context.Context, from, into string, diffs, ignoreSpace boo
 		if s.Conflicts, s.Regions, err = predicted(ctx, into, target.common, s.IntoCommit, s.Commit); err != nil {
 			return s, err
 		}
-		// reads no working tree: both are commits.
-		_, err = gitx.ReadOnly(ctx, into, "merge-base", "--is-ancestor", "--end-of-options", s.IntoCommit, s.Commit)
-		if err := unanswered(err); err != nil {
-			return s, err
-		}
-		s.FastForward = err == nil
+		s.FastForward = intoOnly == 0
 	}
 	return s, nil
 }
@@ -261,11 +279,6 @@ func predicted(ctx context.Context, dir, common, ours, theirs string) ([]string,
 		regions = append(regions, proto.ConflictRegion{Path: r.Path, Line: r.Line, Ours: r.Ours, Theirs: r.Theirs})
 	}
 	return paths, regions, nil
-}
-
-func merging(ctx context.Context, dir string) bool {
-	_, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD")
-	return err == nil
 }
 
 // maxRename is the largest conflicted file whose markers are renamed.
