@@ -152,7 +152,7 @@ func runIndex(ctx context.Context, dir string, args ...string) (string, error) {
 // why they are the ones given the longer deadline.
 func runVerbose(dir string, args ...string) (string, error) {
 	var outb bytes.Buffer
-	errText, err := runToEnv(context.Background(), networkTimeout, dir, batchSSH(dir), nil, &outb, args...)
+	errText, err := runToEnv(context.Background(), networkTimeout, dir, batchSSH(dir), nil, &outb, append(slowRemote(dir), args...)...)
 	out := outb.String()
 	if err != nil {
 		msg := withoutLogin(err.Error())
@@ -172,6 +172,10 @@ func runVerbose(dir string, args ...string) (string, error) {
 		if strings.Contains(msg, "Host key verification failed") && !strings.Contains(msg, "HOST IDENTIFICATION HAS CHANGED") {
 			return "", &gitError{"ssh has not been told to trust " + unknownHost(msg) + "yet, and cannot ask whether to from inside Flockdeck. " +
 				"Run git fetch once from a terminal in " + dir + " and answer yes when ssh asks; the panel then connects."}
+		}
+		// The low-speed limit slowRemote sets, or the user's own.
+		if strings.Contains(strings.ToLower(msg), "operation too slow") {
+			return "", &gitError{"the remote all but stopped sending, so git gave up. The remote or the network to it may be down: try again later."}
 		}
 		if strings.Contains(msg, "Permission denied (publickey") {
 			return "", &gitError{"the remote refused the ssh key offered. If your key has a passphrase, ssh cannot ask for it from inside Flockdeck: " +
@@ -203,6 +207,26 @@ type loginHidden struct {
 
 func (e *loginHidden) Error() string { return e.msg }
 func (e *loginHidden) Unwrap() error { return e.err }
+
+// lowSpeedLimit and lowSpeedTime end a transfer over http that has slowed to
+// under lowSpeedLimit bytes a second for lowSpeedTime seconds. git has no such
+// limit of its own, so a remote that answered and then stalled held push,
+// pull or fetch for all of networkTimeout. Variables, for a test.
+var lowSpeedLimit, lowSpeedTime = "1000", "60"
+
+// slowRemote is the config that sets the low-speed limit, unless the user set
+// one, in the environment or in git's config, for every remote or one.
+func slowRemote(dir string) []string {
+	for _, name := range []string{"GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"} {
+		if _, ok := os.LookupEnv(name); ok {
+			return nil
+		}
+	}
+	if set, err := run(dir, "config", "--get-regexp", `^http\..*lowspeed(limit|time)$`); err == nil && strings.TrimSpace(set) != "" {
+		return nil
+	}
+	return []string{"-c", "http.lowSpeedLimit=" + lowSpeedLimit, "-c", "http.lowSpeedTime=" + lowSpeedTime}
+}
 
 // batchSSH is the environment push, pull and fetch are given so that ssh
 // cannot stop to ask a question.
