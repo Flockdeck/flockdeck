@@ -21,6 +21,9 @@ Team:
 - An ended helper that finished has Review branch again.
 - A helper that needs you is in the waiting colour.
 - The phone's team starts with the summary line.
+- A helper that stopped without an answer offers Review branch and
+  Discard work..., as the team keeps each helper's worktree and
+  branch (protocol minor 25).
 
 Git:
 
@@ -54,6 +57,8 @@ Fixes:
 - A line history asked for past any possible line is refused at once.
 - A terminal open in two windows answers a program's queries once and
   no longer resizes it on each.
+- Saving a read-only file is refused, on every system.
+- Saving a file whose folder is gone names the folder.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
