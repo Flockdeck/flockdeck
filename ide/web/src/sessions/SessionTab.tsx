@@ -13,7 +13,8 @@ import { providerName } from "../providers/model.ts";
 import { useProviders } from "../providers/state.ts";
 import { end, exportTranscript, readConversation, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, endLabel, whyNoInterrupt } from "./actions.ts";
 import { checkoutName, editedFiles, imageTypes, processLine, resumingText, heardState, stateLine } from "./model.ts";
-import { QueueForm, QueuedLine } from "./Queue.tsx";
+import { QueuedLine } from "./Queue.tsx";
+import { lazy } from "../app/lazy.tsx";
 import { useSessionAttach } from "./images.ts";
 import { plural, visible } from "../app/text.ts";
 import { useStats } from "./stats.ts";
@@ -23,6 +24,8 @@ import { OwnerButton } from "../app/owner.tsx";
 import { LimitNotice } from "../limits/LimitNotice.tsx";
 import { StuckNotice } from "./StuckNotice.tsx";
 import { FinishedLine, HelpersLine } from "./Helpers.tsx";
+
+const QueueForm = lazy(() => import("./QueueForm.tsx").then((m) => m.QueueForm), "");
 
 /** The session, drawn again only when it changes: another session's change leaves this tab as it is. */
 export function useSession(id: string): Session | undefined | null {
