@@ -26,6 +26,10 @@ func (r *Remote) Desktops(ctx context.Context) ([]account.Desktop, error) {
 	}
 	out := make([]account.Desktop, 0, len(answer.Hosts))
 	for _, h := range answer.Hosts {
+		// The id is printed as it is, and named in the next request.
+		if !validTunnelID(h.ID) {
+			continue
+		}
 		out = append(out, account.Desktop{ID: h.ID, Name: printable(h.Name), Online: h.Online, Self: h.Self, LastSeen: h.LastSeen})
 	}
 	return out, nil

@@ -68,13 +68,16 @@ func TestRemovingADesktopSendsNoCascade(t *testing.T) {
 	}
 }
 
+// A desktop's name is made safe to print, and one whose id is not an id the
+// relay makes, as a terminal's escape would be, is left out.
 func TestDesktopsAndJoinCodeFromALocalRelay(t *testing.T) {
 	var asked string
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/host/devices":
 			io.WriteString(w, `{"hosts":[{"id":"me","name":"Desk","online":true,"self":true,"lastSeen":"2026-12-10T20:00:00Z"},`+
-				`{"id":"lab","name":"Lab\u001b[2J","online":false,"lastSeen":"2026-12-01T09:00:00Z"}],"devices":[{"id":"p"}]}`)
+				`{"id":"lab","name":"Lab\u001b[2J","online":false,"lastSeen":"2026-12-01T09:00:00Z"},`+
+				`{"id":"x\u001b]0;owned\u0007","name":"Odd"}],"devices":[{"id":"p"}]}`)
 		case "POST /api/v1/host/pairings":
 			b, _ := io.ReadAll(r.Body)
 			asked = string(b)

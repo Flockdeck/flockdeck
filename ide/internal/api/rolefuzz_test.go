@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -44,10 +45,11 @@ func everyMethod() (*Server, func() []string) {
 	}
 }
 
-// FuzzWatchReachesOnlyWatchMethods feeds a watching device's requests, one
-// per line, to a server that handles every method. No method that needs an
-// Owner may run, however the request is spelled, and the connection must end
-// once its input does. Every method's params are decoded on the way.
+// FuzzWatchReachesOnlyWatchMethods feeds a device's requests, one per line,
+// to a server that handles every method, as a watching device and then as an
+// Owner. On a watching device no method that needs an Owner may run, however
+// the request is spelled, and either connection must end once its input
+// does. An Owner's decodes every method's params on the way.
 func FuzzWatchReachesOnlyWatchMethods(f *testing.F) {
 	hello := `{"id":1,"method":"hello","params":{"major":` + strconv.Itoa(proto.Major) + `}}`
 	var all bytes.Buffer
@@ -68,25 +70,28 @@ func FuzzWatchReachesOnlyWatchMethods(f *testing.F) {
 		need[m.Name] = m.Need
 	}
 	f.Fuzz(func(t *testing.T, input []byte) {
-		s, ran := everyMethod()
-		p := &script{s: s}
+		var msgs [][]byte
 		for _, line := range bytes.Split(input, []byte("\n")) {
 			b, err := proto.Frame{Type: proto.FrameControl, Payload: line}.Encode()
 			if err != nil {
 				return
 			}
-			p.msgs = append(p.msgs, b)
+			msgs = append(msgs, b)
 		}
-		served := make(chan struct{})
-		go func() { defer close(served); _ = s.ServeConn(context.Background(), p, proto.RoleWatch) }()
-		select {
-		case <-served:
-		case <-time.After(10 * time.Second):
-			t.Fatal("the connection did not end with its input")
-		}
-		for _, name := range ran() {
-			if need[name] != proto.RoleWatch {
-				t.Fatalf("a watching device ran %s, which needs %s", name, need[name])
+		for _, role := range []proto.Role{proto.RoleWatch, proto.RoleOwner} {
+			s, ran := everyMethod()
+			p := &script{s: s, msgs: slices.Clone(msgs)}
+			served := make(chan struct{})
+			go func() { defer close(served); _ = s.ServeConn(context.Background(), p, role) }()
+			select {
+			case <-served:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("the %s connection did not end with its input", role)
+			}
+			for _, name := range ran() {
+				if role == proto.RoleWatch && need[name] != proto.RoleWatch {
+					t.Fatalf("a watching device ran %s, which needs %s", name, need[name])
+				}
 			}
 		}
 	})
