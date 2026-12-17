@@ -17,7 +17,7 @@ const kb = 1024;
  */
 export const budgets: Budget[] = [
   { label: "The entry chunk", start: "index", limit: 33 * kb },
-  { label: "The desktop window's first load", start: "Shell", limit: 130 * kb },
+  { label: "The desktop window's first load", start: "Shell", limit: 127 * kb },
   { label: "The phone's first load", start: "PhoneShell", limit: 48 * kb },
 ];
 
