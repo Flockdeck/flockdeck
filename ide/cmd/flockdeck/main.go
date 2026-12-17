@@ -23,6 +23,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/daily"
 	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/diskroom"
@@ -475,8 +476,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer debugger.Close()
 	projects.WhenForgotten(func(string) { debugger.Forget(projects.Known) })
 	debug.Register(host, debugger)
-	// A day is longer than any run, so no running host's folder goes.
-	go testrun.RemoveStaleCoverDirs(24 * time.Hour)
 	tests := testrun.New(testrun.Deps{
 		Runs: runBook, Resolve: projects.Checkout, Folder: files.Folder, Programs: testrun.Exec{},
 		Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
@@ -580,19 +579,20 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	go sessions.StartAgain(ctx)
 	go guard.Loop(ctx, "watching for stuck sessions", sessions.WatchStuck)
 	// Old uploads go once a window has had time to read its first screen,
-	// whose git runs the sweep's would slow, and stop with the host.
+	// whose git runs the sweep's would slow, then once a day while the host
+	// runs, and stop with the host.
 	sweepCtx, stopSweep := context.WithCancel(gitx.Background(ctx))
 	swept := make(chan struct{})
 	go func() {
 		defer guard.Recover("sweeping old uploads")
 		defer close(swept)
-		select {
-		case <-time.After(sweepUploadsAfter):
-		case <-sweepCtx.Done():
-			return
-		}
-		sessions.SweepUploads(sweepCtx)
-		pruneDiscarded(sweepCtx, append(projects.List(), projects.Closed()...), logger)
+		daily.Run(sweepCtx, time.Now, sweepUploadsAfter, time.Hour, func(ctx context.Context) bool {
+			sessions.SweepUploads(ctx)
+			pruneDiscarded(ctx, append(projects.List(), projects.Closed()...), logger)
+			// A day is longer than any run, so no running host's folder goes.
+			testrun.RemoveStaleCoverDirs(daily.Day)
+			return true
+		})
 	}()
 	defer func() {
 		stopSweep()
@@ -646,7 +646,8 @@ func pruneDiscarded(ctx context.Context, projects []proto.Project, logger *log.L
 	}
 }
 
-// sweepUploadsAfter is how long after the host starts it removes old uploads.
+// sweepUploadsAfter is how long after the host starts it first removes old
+// uploads and the other leftovers it removes daily.
 const sweepUploadsAfter = 30 * time.Second
 
 // quitIfSignalled marks the host as quit when signals, the context of a
