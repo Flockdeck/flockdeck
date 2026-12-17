@@ -10,6 +10,16 @@ Flockdeck/flockdeck.
 
 ## v1.0.42 (17 December 2026)
 
+Sessions:
+
+- A turn Claude Code ends on an error says why and what to do.
+
+Git:
+
+- A commit a hook stopped says so.
+- Git failures have a plain sentence above git's words, on the desk
+  and the phone.
+
 Phone:
 
 - A long provider name in a session's header is cut at 40%.
@@ -19,6 +29,7 @@ Phone:
 Performance:
 
 - A window keeps 100 answered requests in all, not 20 per session.
+- A worktree's status is counted as git writes it, not held whole.
 
 Fixes:
 
@@ -28,6 +39,10 @@ Fixes:
 - A second move to where a session already runs leaves it be.
 - Remote says not connected while the relay refuses the machine's
   address.
+- A session out of usage is freed when its reset time comes, after a
+  sleep too.
+- Pairing links and grant challenges expire by the clock across a
+  sleep.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
