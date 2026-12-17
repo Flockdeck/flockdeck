@@ -41,6 +41,8 @@ Accessibility:
   send, and More's rows without a state; Escape closes Find.
 - Attach image is read out, the queue form takes the focus and
   closes with Escape, and Settings reads out a provider's Test.
+- The desk says when a lost connection is back, and a failed first
+  connection stays said through retries; the phone's band is read once.
 
 Performance:
 
@@ -63,6 +65,9 @@ Fixes:
   "something went wrong".
 - A provider that cannot start says why and what to do, on Test and
   on a start.
+- The lost-connection dialog says sessions start again after a
+  restart.
+- The file API refuses a device opened in place of a file (Windows).
 
 Security:
 
