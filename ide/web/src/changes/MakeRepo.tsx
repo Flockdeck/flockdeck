@@ -6,7 +6,7 @@ import { OwnerButton } from "../app/owner.tsx";
 import { whyHostCannot } from "../app/hostcaps.ts";
 import { errorText } from "../app/errors.ts";
 import { useOneAtATime } from "../app/action.ts";
-import { Empty } from "../controls/index.ts";
+import { Empty, ErrorText } from "../controls/index.ts";
 import { severalRepos } from "../repos/repos.ts";
 import type { State } from "../app/controller.ts";
 
@@ -57,7 +57,7 @@ export function MakeRepo() {
       <OwnerButton onClick={() => void make()} busyLabel={busy ? "Creating..." : undefined} disabledReason={whyHostCannot(app, "gitInit")}>
         Create a git repository
       </OwnerButton>
-      {error && <p class="field-error">{error}</p>}
+      {error && <ErrorText as="p">{error}</ErrorText>}
     </>
   );
 }

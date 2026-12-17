@@ -16,6 +16,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { subjectFits, subjectHint } from "../src/changes/SubjectHint.tsx";
 import { recentWrite, writersText } from "../src/changes/Writers.tsx";
 import { button, mount, settled, until, window, isOff } from "./dom.ts";
+import { said } from "../src/app/spoken.ts";
 import { measure, measureAsync } from "./renders.ts";
 
 const change = { path: "a.txt", index: ".", worktree: "M", conflict: false };
@@ -93,6 +94,32 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
   x.app.store.set({ commitMessage: "mine" });
   await settled(() => amendBox().click());
   assert.equal(box().value, "mine");
+});
+
+test("a commit and a push tell a screen reader they are done, as the box and the counts change under the focus", async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, [change, { path: "b.txt", index: ".", worktree: "M", conflict: false }]);
+  await x.app.refreshStatus();
+  x.app.store.set({ commitMessage: "Fix the parser" });
+  await x.app.commit(x.host.changes.get(x.p.id)!);
+  await until(() => said.get().text === "Committed 2 files.");
+  await x.app.git("push");
+  await until(() => said.get().text === "Pushed.");
+  // A pull that stops for conflicts says that in a notice, not that it pulled.
+  said.set({ text: "" });
+  x.host.stopOn = ["a.txt"];
+  await x.app.git("pull", { mode: "merge" });
+  assert.equal(x.app.state.toast?.text, "The pull stopped with 1 conflict to resolve.");
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(said.get().text, "");
+  // One that fails says nothing of the kind: its error is shown, as an alert.
+  said.set({ text: "" });
+  x.host.failing.add("vcs.push");
+  await x.app.git("push");
+  assert.ok(x.app.state.gitError, "the failure is shown");
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(said.get().text, "");
 });
 
 test("an amend after the branch moved says so and commits nothing", async () => {

@@ -104,7 +104,7 @@ function Checks({ checkout }: { checkout: string }) {
   if (!checks) {
     return (
       <div class="review-pad">
-        {error ? <div class="field-error">{error}</div> : <Loading text="Loading checks..." />}
+        {error ? <ErrorText>{error}</ErrorText> : <Loading text="Loading checks..." />}
         <MergeCard key="merge" checkout={checkout} />
       </div>
     );
@@ -532,7 +532,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
     (head ?? rows.current.querySelector<HTMLElement>('[tabindex="0"]') ?? rows.current).focus();
   }, [focusing, !!merge]);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
+  if (!merge) return error ? <div class="page"><ErrorText>{error}</ErrorText></div> : <Loading text="Opening..." />;
   return (
     <CommentsProvider value={commenting}>
       <div class="diff">
@@ -624,7 +624,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
   useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
   if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
-  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
+  if (!merge) return error ? <div class="page"><ErrorText>{error}</ErrorText></div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
   return (
     <div class="page">

@@ -32,7 +32,7 @@ export function Trees() {
   // git's own refusal is no help: what the folder needs is said, with the way on.
   if (notARepo({ status, repos })) return <NotARepo />;
   const { list, act } = trees;
-  if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
+  if (!list || !act) return trees.error ? <div class="page"><ErrorText>{trees.error}</ErrorText></div> : <Loading text="Loading worktrees..." />;
   // A read that failed keeps the list it had: said quietly, since the rows
   // are still those last read.
   const error = action.error;

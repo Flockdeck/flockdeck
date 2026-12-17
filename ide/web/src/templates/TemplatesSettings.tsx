@@ -6,7 +6,7 @@ import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
 import { sentence, visible } from "../app/text.ts";
-import { Announce, Button, Input, Select, TextArea } from "../controls/index.ts";
+import { Announce, Button, ErrorText, Input, Select, TextArea } from "../controls/index.ts";
 import { builtInTemplates } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { errorText } from "../app/errors.ts";
@@ -150,9 +150,9 @@ function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promi
       <Input label="Description" value={t.description ?? ""} onInput={(description) => set({ description })} />
       <TextArea label="Template" rows={6} value={t.body} onInput={(body) => set({ body })} />
       {error && (
-        <p class="field-error" role="alert">
+        <ErrorText as="p">
           {error}
-        </p>
+        </ErrorText>
       )}
       <div class="actions">
         <Button submit disabledReason={busy ? "Saving" : !t.abbr.trim() || !t.body.trim() ? "Give it an abbreviation and a template" : undefined}>
