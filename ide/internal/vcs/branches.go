@@ -148,10 +148,10 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 			merged[name] = true
 		}
 	}
-	root, _ := gitx.Root(dir)
 	for _, b := range all {
 		lb := proto.LocalBranch{Name: b.Name, Upstream: ups[b.Name], Merged: merged[b.Name]}
-		if b.CheckedIn != "" && filepath.Clean(b.CheckedIn) != filepath.Clean(root) {
+		// The branch checked out here is the one the list marks, not one in another worktree.
+		if b.CheckedIn != "" && !b.Current {
 			lb.Worktree = b.CheckedIn
 		}
 		res.Local = append(res.Local, lb)
@@ -166,7 +166,7 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 			res.Remote = append(res.Remote, name)
 		}
 	}
-	res.Current = gitx.CurrentBranch(dir)
+	res.Current = currentOf(dir, all)
 	res.Tags, res.MoreTags, err = tags(ctx, dir)
 	return res, err
 }
