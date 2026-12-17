@@ -1,11 +1,13 @@
 // The offer to move the sessions that left Anthropic when Claude ran out
-// back onto it. MoveBackNotice loads it once Claude can be used again, or
-// while a limit with no reset time waits for the person to end it.
+// back onto it, once Claude can be used again, or while a limit with no
+// reset time waits for the person to end it. MoveBackNotice loads it once a
+// session has moved off.
 import { useState } from "preact/hooks";
-import type { Limits, Session } from "../../../proto/ts/proto.ts";
+import type { Session } from "../../../proto/ts/proto.ts";
 import { Banner, Button, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { hostHas } from "../app/hostcaps.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { nameList, plural } from "../app/text.ts";
 import { anthropicId } from "../providers/model.ts";
@@ -14,16 +16,19 @@ import { errorText } from "../app/errors.ts";
 import { announce } from "../app/spoken.ts";
 import { focusNearWhenGone } from "../controls/opener.ts";
 import { busyText, limitTitle } from "./text.ts";
-import { hostHas } from "../app/hostcaps.ts";
+import { useLimits } from "./state.ts";
 
-export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
+export function MoveBack(p: { sessions: readonly Session[] }) {
   const app = useApp();
+  const limits = useLimits();
   // Not now puts off the one question it was pressed on: Claude being back
   // is another, and is asked once it is.
   const [later, setLater] = useState<boolean>();
   const moving = useAction();
   const ending = useAction();
-  const limited = p.limits.limited;
+  // One with a reset time ends on its own.
+  if (!limits || (limits.limited && (limits.resetsAt || !hostHas(app, "clearLimit")))) return null;
+  const limited = limits.limited;
   // One already waiting for its turn to end says so on its own line.
   const all = movedOff(p.sessions).filter((s) => !s.movingTo);
   // One in a turn is not cut short: the host moves it once the turn ends, or
@@ -41,11 +46,11 @@ export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   );
   if (limited) {
     // Credit comes back when it is added, which only the person knows.
-    const credit = p.limits.reason === "billing";
+    const credit = limits.reason === "billing";
     const one = all.length === 1;
     const end = () => void ending.run(() => app.transport.call("limits.clear", {}));
     return (
-      <Banner tone="info" title={limitTitle(p.limits)}>
+      <Banner tone="info" title={limitTitle(limits)}>
         <span>
           {nameList(all.map((s) => s.name))} {one ? "is" : "are"} on another provider meanwhile. {credit ? "Once you've added credit" : "Once Claude's usage is back"}, move {one ? "it" : "them"} back to Anthropic from here.
         </span>

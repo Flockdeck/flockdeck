@@ -32,7 +32,10 @@ import { goneText, lineKey, treeLines, type Edit, type TreeLine } from "./treero
 import { HostError } from "../net/transport.ts";
 import { plural, visible } from "../app/text.ts";
 import { folderMask } from "../search/mask.ts";
-import { Scratches } from "../scratch/Scratches.tsx";
+import { lazy } from "../app/lazy.tsx";
+
+// Closed until opened, at the foot of the tree: its code loads after the tree is drawn.
+const Scratches = lazy(() => import("../scratch/Scratches.tsx").then((m) => m.Scratches), "");
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";

@@ -3,7 +3,7 @@ import { ModeField } from "../../sessions/ModeField.tsx";
 import { roleHint, teamStartHint } from "../../team/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { ConversationMatch, EarlierConversation, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { roleOptions, useRoles } from "../../team/state.ts";
+import { roleOptions, useRoles } from "../../team/roles.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick, useLatest } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText, Status } from "../../controls/index.ts";

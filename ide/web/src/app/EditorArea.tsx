@@ -14,7 +14,6 @@ import { plural } from "./text.ts";
 import { notGitText } from "../sessions/model.ts";
 import type { Repo } from "../../../proto/ts/proto.ts";
 import { GroupTab, MergedTab, panelDomId, TabHeading, TabRow, tabDomId } from "./TabStrip.tsx";
-import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { ClaudeBlockerBanner } from "../claude/ClaudeBlocker.tsx";
 import { useLoad } from "./load.ts";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
@@ -25,6 +24,9 @@ import { ConversationTab, SessionBranch, NewSession, WhatsNewView, BranchDiff, C
 import { PaneSlot } from "../dock/Panes.tsx";
 import { OwnerButton } from "./owner.tsx";
 
+// Shown only until Claude Code is signed in.
+const SignInTerminal = lazy(() => import("../claude/SignIn.tsx").then((m) => m.SignInTerminal));
+const SignInHelp = lazy(() => import("../claude/SignIn.tsx").then((m) => m.SignInHelp));
 const ProjectsTab = lazy(() => import("../projects/ProjectsTab.tsx").then((m) => m.ProjectsTab));
 
 // The narrowest an editor group can be dragged to, in px.
