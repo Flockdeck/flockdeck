@@ -152,10 +152,10 @@ func runIndex(ctx context.Context, dir string, args ...string) (string, error) {
 // why they are the ones given the longer deadline.
 func runVerbose(dir string, args ...string) (string, error) {
 	var outb bytes.Buffer
-	errText, err := runToEnv(context.Background(), networkTimeout, dir, batchSSH(dir), nil, &outb, args...)
+	errText, err := runToEnv(context.Background(), networkTimeout, dir, batchSSH(dir), nil, &outb, append(slowRemote(dir), args...)...)
 	out := outb.String()
 	if err != nil {
-		msg := withoutLogin(err.Error())
+		msg := err.Error()
 		// A remote that wants a login, on a machine with no credential helper
 		// to supply one, is refused a prompt here because there is no terminal
 		// to type into, and git says only that it "could not read Username ...
@@ -173,13 +173,14 @@ func runVerbose(dir string, args ...string) (string, error) {
 			return "", &gitError{"ssh has not been told to trust " + unknownHost(msg) + "yet, and cannot ask whether to from inside Flockdeck. " +
 				"Run git fetch once from a terminal in " + dir + " and answer yes when ssh asks; the panel then connects."}
 		}
+		// The low-speed limit slowRemote sets, or the user's own.
+		if strings.Contains(strings.ToLower(msg), "operation too slow") {
+			return "", &gitError{"the remote all but stopped sending, so git gave up. The remote or the network to it may be down: try again later."}
+		}
 		if strings.Contains(msg, "Permission denied (publickey") {
 			return "", &gitError{"the remote refused the ssh key offered. If your key has a passphrase, ssh cannot ask for it from inside Flockdeck: " +
 				"add it to your ssh agent (ssh-add) and try again. Otherwise the remote does not know this key; git fetch from a terminal in " +
 				dir + " says more."}
-		}
-		if msg != err.Error() {
-			return "", &loginHidden{msg, err}
 		}
 		return "", err
 	}
@@ -192,17 +193,29 @@ var loginInURL = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/@'"]+@`)
 
 // withoutLogin is git's message with the logins taken out of the addresses
 // it names. git hides a remote's password, but names its user when it cannot
-// ask for the password, and a token is often given as the user.
+// ask for the password, and a token is often given as the user; what git runs
+// for it, an LFS filter or a hook, may name the whole login.
 func withoutLogin(msg string) string { return loginInURL.ReplaceAllString(msg, "${1}") }
 
-// loginHidden is an error whose message had a login taken out.
-type loginHidden struct {
-	msg string
-	err error
-}
+// lowSpeedLimit and lowSpeedTime end a transfer over http that has slowed to
+// under lowSpeedLimit bytes a second for lowSpeedTime seconds. git has no such
+// limit of its own, so a remote that answered and then stalled held push,
+// pull or fetch for all of networkTimeout. Variables, for a test.
+var lowSpeedLimit, lowSpeedTime = "1000", "60"
 
-func (e *loginHidden) Error() string { return e.msg }
-func (e *loginHidden) Unwrap() error { return e.err }
+// slowRemote is the config that sets the low-speed limit, unless the user set
+// one, in the environment or in git's config, for every remote or one.
+func slowRemote(dir string) []string {
+	for _, name := range []string{"GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"} {
+		if _, ok := os.LookupEnv(name); ok {
+			return nil
+		}
+	}
+	if set, err := run(dir, "config", "--get-regexp", `^http\..*lowspeed(limit|time)$`); err == nil && strings.TrimSpace(set) != "" {
+		return nil
+	}
+	return []string{"-c", "http.lowSpeedLimit=" + lowSpeedLimit, "-c", "http.lowSpeedTime=" + lowSpeedTime}
+}
 
 // batchSSH is the environment push, pull and fetch are given so that ssh
 // cannot stop to ask a question.
@@ -398,6 +411,9 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 		if msg == "" {
 			msg = err.Error()
 		}
+		// Whatever the command: an LFS filter in a checkout, a submodule or a
+		// hook can name a remote with its login as well as push can.
+		msg = withoutLogin(msg)
 		return "", &commandError{msg: fmt.Sprintf("%s: %s", gitLabel(args), firstLines(withoutHints(msg), 5)), err: err, full: msg}
 	}
 	return errb.String(), nil
@@ -482,7 +498,9 @@ func gitLabel(args []string) string {
 		}
 		words = append(words, a)
 	}
-	return strings.Join(words, " ")
+	// Every message starts with it, a timeout's too, so an address with a
+	// login among the words loses it here.
+	return withoutLogin(strings.Join(words, " "))
 }
 
 // withoutHints drops git's advice when there is anything else to say.

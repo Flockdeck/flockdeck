@@ -197,7 +197,8 @@ func TestEveryGitCommandSpeaksEnglishAndKeepsTheCharacterSet(t *testing.T) {
 	t.Setenv("LC_MESSAGES", "de_DE.UTF-8")
 	t.Setenv("LC_CTYPE", "de_DE.UTF-8")
 	seen := map[string][]string{}
-	envHook = func(args, env []string) { seen[strings.Join(args, " ")] = env }
+	// Keyed by the command, after the -c settings a network command is given.
+	envHook = func(args, env []string) { seen[strings.Join(afterConfig(args), " ")] = env }
 	t.Cleanup(func() { envHook = nil })
 	dir := t.TempDir()
 	_, _ = run(dir, "version")
