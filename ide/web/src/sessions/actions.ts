@@ -11,6 +11,7 @@ import { nameList, plural } from "../app/text.ts";
 import { sameCheckout, severalRepos } from "../repos/repos.ts";
 import { isScratch } from "../scratch/model.ts";
 import { startOrAsk } from "./memory.ts";
+import { announce } from "../app/spoken.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -223,6 +224,8 @@ export async function attachToSession(app: Controller, s: Session, file: File): 
     const termId = now().termId;
     if (!termId) throw new Error(`The session stopped. The image is at ${path}.`);
     await app.transport.call("term.input", { id: termId, data: /\s/.test(path) ? `"${path}" ` : `${path} ` });
+    // The path shows only in the terminal, away from the button pressed.
+    announce(`${file.name} attached: its path is in Claude's prompt`);
   });
 }
 
