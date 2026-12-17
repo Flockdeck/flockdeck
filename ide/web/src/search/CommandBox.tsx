@@ -381,8 +381,8 @@ function Search({ docked }: { docked: boolean }) {
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30, boost: (p: string) => recency.get(p) ?? 0 }] : []),
-      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8, boost: (a: Row) => usedLately.get(a.label) ?? 0 }] : []),
-      ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => alsoWords(a.label, a.also, query), rows: (l: Row[]) => l, limit: 5 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => findWords(a.label, query), rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8, boost: (a: Row) => usedLately.get(a.label) ?? 0, prose: true }] : []),
+      ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => alsoWords(a.label, a.also, query), rows: (l: Row[]) => l, limit: 5, prose: true }] : []),
       ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);
   };
