@@ -12,7 +12,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { addDesktopText, incompleteLinkText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
+import { addDesktopText, incompleteLinkText, pairedAlreadyText, EmailPairingView, incomingLinks, landingText, passkeyText, PairingView, RemoteRoot, scanToPairText, verifyThereText } from "../src/pair/RemoteRoot.tsx";
 import type { EmailPairing } from "../src/pair/emailpair.ts";
 import { createVault, indexedKeyValue } from "../src/net/remote/vault.ts";
 import { HomeScreenHint, homeScreenText } from "../src/phone/pair/hint.tsx";
@@ -478,6 +478,31 @@ test("on the remote page the system's back returns from a machine to the list in
   assert.ok(window.history.length >= depth, "the page was not left");
 });
 
+test("a link for a desktop this device already paired with says so, and opens it, while Pair stays for one turned away", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  // The link's fingerprint is 48 zero bytes, which is the paired desktop's id.
+  const id = "A".repeat(64);
+  const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${id}`;
+  const remote = (machines: { id: string; name: string; token: string }[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, machine: async (x: string) => machines.find((m) => m.id === x), pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const other = await mount(h(RemoteRoot, { remote: remote([{ id: "b", name: "studio", token: "b" }]), incoming: incomingLinks(fragment) }));
+  t.after(() => other.unmount());
+  await until(() => other.root.querySelector("h1")?.textContent === "Pair this device");
+  await settled();
+  assert.ok(!other.root.textContent!.includes("already paired"), "a desktop not paired here says nothing of it");
+
+  const view = await mount(h(RemoteRoot, { remote: remote([{ id, name: "jim-pc", token: "a" }]), incoming: incomingLinks(fragment) }));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes(pairedAlreadyText("jim-pc")));
+  assert.ok(button(view.root, "Pair"), "pairing again stays, for a desktop that turned this device away");
+  await settled(() => button(view.root, "Open jim-pc").click());
+  await until(() => view.root.querySelector("h1")?.textContent === "Cannot reach jim-pc");
+});
+
 test("a machine that turns this device away keeps its headline while tried, and offers Forget beside it after two minutes", { timeout: 20000 }, async (t) => {
   window.happyDOM.setURL("http://localhost/");
   const remote = {
@@ -602,7 +627,7 @@ test("a scanned link speaks of the Home Screen before the keys are made, not aft
   onIPhone(t);
   const remote = {
     secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
-    vault: { machines: async () => [], pending: async () => [] },
+    vault: { machines: async () => [], machine: async () => undefined, pending: async () => [] },
     tunnels: () => Promise.reject(new Error("offline")),
   } as unknown as Remote;
   const fragment = `#1.${"A".repeat(22)}.${"A".repeat(22)}.${"A".repeat(64)}`;
