@@ -65,6 +65,8 @@ Performance:
 - The working-tree check is remembered per folder, and a diff, the
   last commit, the branches, the refs and the worktree list each run
   git once or twice less.
+- Flockdeck answers its first window in about 45 ms, not 85, and
+  sweeps git's temporary folders after.
 - A working session's tools redraw only its head; Team redraws only
   the lines that change.
 
