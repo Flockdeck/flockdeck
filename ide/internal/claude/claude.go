@@ -158,6 +158,8 @@ type session struct {
 	named   bool // the name was chosen or taken from a prompt
 	busy    bool // being restarted or ended
 	typing  bool // the queued prompt is about to be typed
+	// moving says the move to MovingTo has started.
+	moving bool
 	// queuedIn is the conversation the queued prompt was written for.
 	queuedIn string
 	cards    bool   // this launch holds permission requests for devices
@@ -484,6 +486,7 @@ func (m *Manager) changed(s *session) {
 		default:
 		}
 	}
+	m.moveQueued(s)
 	m.typeQueued(s)
 }
 
@@ -703,6 +706,8 @@ func (m *Manager) watch(s *session, t Terminal) {
 	}
 	code := t.ExitCode()
 	m.closeRequests(s.ID, proto.OutcomeExpired)
+	// An ended session is not moved: Move back offers it again.
+	s.MovingTo = ""
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0

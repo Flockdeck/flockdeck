@@ -19,7 +19,7 @@ import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 import { OwnerButton } from "../app/owner.tsx";
-import { HelpersLine, LimitNotice, StuckNotice } from "./lateNotices.ts";
+import { HelpersLine, LimitNotice, MovingNotice, StuckNotice } from "./lateNotices.ts";
 import { quietOnActivity } from "./quiet.ts";
 import { lazy } from "../app/lazy.tsx";
 
@@ -110,6 +110,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           />
         </div>
         <LimitNotice session={s} />
+        <MovingNotice session={s} />
         <StuckNotice session={s} />
         <HelpersLine session={s} />
         <FinishedLine session={s} />

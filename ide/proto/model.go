@@ -143,6 +143,9 @@ type Session struct {
 	// MovedFrom is the provider a session left when it ran out, Anthropic,
 	// so it can be moved back once the limit resets.
 	MovedFrom string `json:"movedFrom,omitempty"`
+	// MovingTo is the provider a session moves to once its turn ends, which a
+	// move asked with AfterTurn waits for. From minor 24.
+	MovingTo string `json:"movingTo,omitempty"`
 	// StuckSince is when the host marked a working session as maybe stuck:
 	// for some minutes it wrote nothing to its terminal, sent no hook event
 	// and its processes used no CPU. Empty while it is not marked. The mark

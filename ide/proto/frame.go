@@ -48,9 +48,11 @@ import (
 //   - 22: provider kind mlxasm, with its settings, and ProviderPreset's
 //     Unavailable.
 //   - 23: limits.clear, a limit with no reset time ended by the person.
+//   - 24: sessions.moveTo's AfterTurn and Session's MovingTo, a move that
+//     waits for the turn to end.
 const (
 	Major = 1
-	Minor = 23
+	Minor = 24
 )
 
 // How a local client connects.

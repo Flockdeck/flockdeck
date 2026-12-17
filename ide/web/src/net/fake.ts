@@ -499,7 +499,17 @@ export class FakeHost {
   setSession(id: string, patch: Partial<Session>): void {
     const s = this.sessions.find((x) => x.id === id)!;
     Object.assign(s, patch, { stateSince: new Date().toISOString() });
+    // A move waiting for the turn happens once the session is at its prompt.
+    const to = s.movingTo === "anthropic" ? { id: "anthropic" } : this.providers.find((x) => x.id === s.movingTo);
+    if (to && (s.state === "idle" || s.state === "finished")) this.#move(s, to);
     this.emit("session.changed", { ...s });
+  }
+
+  /** Moves s onto the provider to, starting it again, as sessions.moveTo does. */
+  #move(s: Session, to: { id: string; model?: string }): void {
+    const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
+    const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
+    Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom, movingTo: undefined });
   }
 
   output(termId: string, data: string): void {
@@ -1601,9 +1611,9 @@ export class FakeHost {
         const to = p.provider === "anthropic" ? { id: "anthropic", model: undefined as string | undefined } : this.providers.find((x) => x.id === p.provider);
         if (!to) throw new HostError("not_found", "that provider is gone; choose another");
         if (to.id !== "anthropic") this.checkProvider(to.id);
-        const leaving = (s.provider ?? "anthropic") === "anthropic" && (s.state === "limited" || this.limits.limited);
-        const movedFrom = to.id === "anthropic" ? undefined : leaving ? "anthropic" : s.movedFrom;
-        Object.assign(s, { provider: to.id, model: to.model, state: "starting", limit: undefined, movedFrom });
+        // As the host does from minor 24: one in a turn moves once it ends.
+        if (p.afterTurn && this.minor >= 24 && (s.state === "working" || s.state === "waiting")) s.movingTo = to.id;
+        else this.#move(s, to);
         after.push(() => this.emit("session.changed", { ...s }));
         return { ...s };
       }
