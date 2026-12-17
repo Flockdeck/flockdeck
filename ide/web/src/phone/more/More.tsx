@@ -21,6 +21,9 @@ import { ReadFailed, Waiting } from "../../app/ReadFailed.tsx";
 export const watchMoreText = `${ownerOnly}: pair devices, change providers, update Flockdeck.`;
 
 /** What the desktop layout's Settings has that this screen does not. */
+/** What the phone's Help and logs row opens, in the desktop layout. */
+export const helpText = "the docs, the Flockdeck log and a check of the machine, in the desktop layout";
+
 export const allSettingsText = "appearance, editor, terminal, keys, the project's other settings, Claude and the account, in the desktop layout";
 
 /** The project's provider and model, loaded when More first shows it, outside the phone's first load. */
@@ -112,6 +115,15 @@ export function More(p: { onWhatsNew: () => void }) {
         <span class="phone-row-text">
           <b>What's new</b>
           <span class="muted">the release notes of the version {app.machine} runs</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+      {/* Help and logs is the desktop layout's: this row says what is there and takes you to it. */}
+      <button type="button" class="phone-row" onClick={() => (app.store.set({ fullIde: true }), app.openSettings("help"))}>
+        <RowDot state="idle" />
+        <span class="phone-row-text">
+          <b>Help and logs</b>
+          <span class="muted">{helpText}</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>
