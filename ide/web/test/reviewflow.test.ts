@@ -362,7 +362,7 @@ test("removing after a merge reads the worktree again, so the list read before t
   host.merge = { ...host.merge, branch: "open" };
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/open" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   const box = () => view.root.querySelector<HTMLInputElement>(".dialog input[type=checkbox]");
   await until(() => !!box());
@@ -398,7 +398,7 @@ test("a merge card that predicts conflicts asks the session to rebase and resolv
   host.merge = { ...host.merge, conflicts: [] };
   const clean = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/w/done" })));
   t.after(() => clean.unmount());
-  await until(() => clean.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(clean.root.textContent!));
   assert.equal(has(clean.root, "Ask fix login to resolve them"), false);
 });
 
@@ -408,7 +408,7 @@ test("after a merge that conflicts, the card lists each conflicting file with Op
   host.stopOn = ["a.txt", "src/b.ts"];
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   await until(() => !!view.root.querySelector(".merge-conflicts"));
@@ -444,7 +444,7 @@ test("a merge left in conflict offers its way out, and once aborted the session 
   await app.loadSessions();
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/w/done" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   await settled(() => button(view.root, "Merge").click());
   await until(() => !!view.root.querySelector(".merge-conflicts"));

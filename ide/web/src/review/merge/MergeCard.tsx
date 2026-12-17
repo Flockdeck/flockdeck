@@ -41,6 +41,10 @@ export const mergeStateText = (blocked: string | undefined, warning: string | un
  */
 export const blockedInFolder = (m: Pick<MergeState, "blocked" | "commits" | "branch" | "into">): boolean => !!m.blocked && m.commits > 0 && !!m.branch && !!m.into && m.branch !== m.into;
 
+/** What a card merges into what, "Merge fix into main"; a branch the host could not name is left out. */
+export const mergeTitle = (m: Pick<MergeState, "branch" | "into">): string =>
+  `Merge ${m.branch ? `${visible(m.branch)} ` : ""}into ${visible(m.into) || "the checked-out commit"}`;
+
 /** Where a project keeps whether a merge removes its worktree after. */
 export const removeAfterMergeKey = (projectId: string) => `flockdeck.removeAfterMerge.${projectId}`;
 
@@ -216,7 +220,8 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
   return (
     <Card>
       <div class="merge-card" ref={card} tabIndex={-1}>
-        <b>Merge into {visible(merge.into) || "HEAD"}</b>
+        {/* What merges into what: on the phone, cards of several branches are listed together. */}
+        <b>{mergeTitle(merge)}</b>
         {/* The desk has these in the Confirm merge tab. */}
         {app.state.width === "phone" && (
           <span class="muted">
@@ -256,7 +261,7 @@ export function MergeCard({ checkout, mergeKey }: { checkout: string; mergeKey?:
         {conflicted.length > 0 && left.length === 0 && <Status as="span" text={merging ? "No conflicts are left: commit the merge to finish it." : `The merge is no longer under way in ${visible(merge.into)}.`} />}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
-          <OwnerButton variant={merged ? undefined : "primary"} disabledReason={merge.blocked} onClick={confirm}>
+          <OwnerButton variant={merged ? undefined : "primary"} label={`${mergeTitle(merge)}...`} disabledReason={merge.blocked} onClick={confirm}>
             Merge...
           </OwnerButton>
           {/* What blocks it is in the project folder: its changes are where to deal with it. */}

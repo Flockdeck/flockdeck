@@ -22,7 +22,7 @@ async function card(t: { after(f: () => unknown): void }, fastForward: boolean, 
   await until(() => typeof app.state.status === "object");
   const view = await mount(h(App.Provider, { value: app }, [h(MergeCard, { checkout: "/o-side" }), h(Dialogs, {})]));
   t.after(() => view.unmount());
-  await until(() => view.root.textContent!.includes("Merge into main"));
+  await until(() => /Merge \S+ into main/.test(view.root.textContent!));
   await settled(() => button(view.root, "Merge...").click());
   return { host, view };
 }
