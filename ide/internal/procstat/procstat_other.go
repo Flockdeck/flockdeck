@@ -4,6 +4,9 @@ package procstat
 
 import "os"
 
+// threadHandles is how many open files each thread adds: none.
+const threadHandles = 0
+
 // Handles is how many files this process holds open, or -1.
 func Handles() int {
 	return entries("/proc/self/fd", "/dev/fd")

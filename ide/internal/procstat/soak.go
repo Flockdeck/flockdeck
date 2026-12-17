@@ -100,3 +100,38 @@ func row(cells []string) string {
 	}
 	return b.String()
 }
+
+// Cycle does do cycles times in each of two batches, after a few rounds that
+// start what later ones reuse, and fails t for what the batches leave behind:
+// any goroutine still running, with the stacks written out, and handles past
+// slack only when both batches leave them. A leak grows with every batch,
+// while the system takes its own handles in one-off steps.
+func Cycle(t testing.TB, what string, cycles, slack int, do func()) {
+	t.Helper()
+	const settle = 20 * time.Second
+	for range 3 {
+		do()
+	}
+	base := Settled(Counts{}, 0, settle)
+	last, grew := base, true
+	for batch := 1; batch <= 2; batch++ {
+		for range cycles {
+			do()
+		}
+		n := Settled(Counts{Goroutines: base.Goroutines, Handles: last.Handles, Threads: last.Threads}, slack, settle)
+		t.Logf("%s, %d times: %d goroutines, %d handles and %d threads; %d, %d and %d before", what, batch*cycles,
+			n.Goroutines, n.Handles, n.Threads, base.Goroutines, base.Handles, base.Threads)
+		if n.Goroutines > base.Goroutines {
+			_ = pprof.Lookup("goroutine").WriteTo(os.Stderr, 1)
+			t.Errorf("%s: %d goroutines left running", what, n.Goroutines-base.Goroutines)
+			return
+		}
+		if n.HandlesOver(last) <= slack {
+			grew = false
+		}
+		last = n
+	}
+	if grew {
+		t.Errorf("%s: %d handles left open", what, last.HandlesOver(base))
+	}
+}
