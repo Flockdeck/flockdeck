@@ -8,6 +8,31 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.40 (17 December 2026)
+
+Sessions:
+
+- Wait says to add credit when a session runs out of it.
+- "I've added credit", or "Claude's usage is back", ends a limit with
+  no reset time (protocol minor 23), then offers the move back.
+- A limit's notice names the provider a session can continue on, and
+  its Add a provider opens Settings on the Add field.
+
+Accessibility:
+
+- A limit's notice keeps the focus and tells a screen reader what
+  changed.
+
+Performance:
+
+- Large answers are kept once for Flockdeck, not once per connection:
+  17.6 MiB in place of 37.8 MiB with four connections.
+
+Site:
+
+- The home, privacy and trust pages name mlx-asm beside Ollama, and
+  the home page says mlx-asm runs on a Mac.
+
 ## v1.0.39 (16 December 2026)
 
 Settings:
