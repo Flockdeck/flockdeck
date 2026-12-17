@@ -417,6 +417,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	// A limit the person clears is cleared from the sessions that ran into it,
 	// so the next host does not bring it back.
+	// A session that ran out stops saying so once its reset time has come.
+	limits.Ended(sessions.UsageReset)
 	limit.Register(host, limits, sessions.LimitCleared)
 	// However the host stops, the sessions running then start again with the
 	// next host. Stop is told as the stop begins, so a session's process that

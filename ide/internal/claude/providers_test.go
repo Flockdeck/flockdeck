@@ -636,3 +636,40 @@ func TestAMoveAfterTheTurnWaitsForItToEnd(t *testing.T) {
 		t.Fatalf("between turns: %+v", back)
 	}
 }
+
+// A session that ran out stops saying so once its reset time has come, as a
+// restart would have it, and not before; one out of credit, with no reset
+// time, stays out.
+func TestASessionThatRanOutIsFreeOnceItsResetHasCome(t *testing.T) {
+	f := newFixture(t)
+	noKeyInTheEnvironment(t)
+	at := time.Unix(1765738800, 0)
+	limits := &fakeLimits{resets: at.Add(time.Hour).Unix()}
+	f.o.Providers, f.o.Limits = &fakeProviders{}, limits
+	f.clock = func() time.Time { return at }
+	ranOut := func(payload string) proto.Session {
+		s := f.start(t, proto.SessionStartParams{})
+		f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+		e, err := parse([]byte(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		return s
+	}
+	usage := ranOut(`{"hook_event_name":"StopFailure","error":"rate_limit"}`)
+	limits.resets = 0 // credit that ran out has no reset time
+	credit := ranOut(`{"hook_event_name":"StopFailure","error":"billing_error"}`)
+	f.UsageReset()
+	if got := f.get(t, usage.ID); got.State != proto.StateLimited || got.Limit == nil {
+		t.Fatalf("free before its reset: %+v", got)
+	}
+	f.clock = func() time.Time { return at.Add(9 * time.Hour) } // slept through it
+	f.UsageReset()
+	if got := f.get(t, usage.ID); got.State != proto.StateIdle || got.Limit != nil {
+		t.Errorf("past its reset: state %s, limit %+v", got.State, got.Limit)
+	}
+	if got := f.get(t, credit.ID); got.State != proto.StateLimited || got.Limit == nil {
+		t.Errorf("out of credit: state %s, limit %+v", got.State, got.Limit)
+	}
+}
