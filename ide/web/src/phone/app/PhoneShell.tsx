@@ -264,6 +264,8 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           <>
           <div class="phone-asking" role="status">
             {open.state === "limited" && <p class="muted">{stateLine(open)}</p>}
+            {/* Asked with no card, Claude's choices come up above the keys with nothing read out. */}
+            {asked === 0 && open.state === "waiting" && open.waitingFor === "permission" && <p class="muted">{open.tool ? `Claude is asking to use ${open.tool}. Answer below.` : "Claude is asking. Answer below."}</p>}
             {asked > 0 && (
               <Button variant="primary" onClick={() => setCards(true)}>
                 {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}

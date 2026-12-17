@@ -151,3 +151,17 @@ test("on the phone a row in More is read by its words, with no state dot named b
   for (const r of rows()) assert.ok(r.querySelector('[role="img"]') === null, `${r.textContent} names a dot`);
   assert.ok(rows().every((r) => !!r.querySelector('.dot[aria-hidden="true"]') || !r.querySelector(".dot")));
 });
+
+test("on the phone Claude asking with no card says so in the same region, as a card does", { timeout: 20000 }, async (t) => {
+  const { host, view, s } = await phone(t);
+  const row = () => view.root.querySelector<HTMLButtonElement>(`[data-focus-key="${s.id}"]`);
+  await until(() => !!row());
+  await settled(() => row()!.click());
+  await until(() => !!view.root.querySelector(".phone-asking"));
+  const region = view.root.querySelector(".phone-asking")!;
+  await settled(() => host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" }));
+  await until(() => region.textContent === "Claude is asking to use Bash. Answer below.");
+  assert.ok(view.root.querySelector(".phone-asking") === region);
+  await settled(() => host.setSession(s.id, { state: "working", waitingFor: undefined }));
+  await until(() => region.textContent === "");
+});
