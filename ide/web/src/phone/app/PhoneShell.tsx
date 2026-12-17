@@ -27,7 +27,7 @@ import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
 import { LateDialogs, Notice } from "../../app/lateOverlays.tsx";
-import { HelpersLine, LimitNotice, StuckNotice } from "../../sessions/lateNotices.ts";
+import { HelpersLine, LimitNotice, MovingNotice, StuckNotice } from "../../sessions/lateNotices.ts";
 import { useNewAddress } from "../../app/newAddress.tsx";
 import { openCount } from "../cards/count.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
@@ -271,6 +271,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
           </div>
           {/* Apart from the status, whose text is read out as it changes, not its buttons. */}
           <LimitNotice session={open} add={{ where: "More", open: () => nav.set({ tab: "more", screen: undefined, moreSeek: "addProvider" }) }} />
+          <MovingNotice session={open} />
           <StuckNotice session={open} />
           <HelpersLine session={open} onOpen={openSession} onTeam={showTeam} />
           </>

@@ -1613,6 +1613,10 @@ type SessionMoveParams struct {
 	// does not check memory on a move, so a client sends it without asking
 	// the host's minor.
 	StartAnyway bool `json:"startAnyway,omitempty"`
+	// AfterTurn moves a session that is working, or asking the user, once
+	// its turn ends, rather than cutting the turn short; one between turns
+	// moves at once. From minor 24: a host before it moves at once.
+	AfterTurn bool `json:"afterTurn,omitempty"`
 }
 
 // ProviderCode says which refusal a refused provider's status is, for the

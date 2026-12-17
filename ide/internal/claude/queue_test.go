@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"context"
 	"io"
 	"log"
 	"strings"
@@ -167,5 +168,39 @@ func TestASecondDevicesQueueDoesNotReplaceTheFirsts(t *testing.T) {
 	}
 	if got := f.get(t, s.ID).Queued; got != "" {
 		t.Fatalf("queued %q", got)
+	}
+}
+
+// A prompt queued while a move waits for the turn is typed on the provider
+// moved to, not into the process the move ends.
+func TestAQueuedPromptWaitsForAMoveAfterTheTurn(t *testing.T) {
+	f := newFixture(t)
+	f.typeAfter = 200 * time.Millisecond
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	old := f.terms.started[0]
+	f.Apply(s.ID, s.LaunchID, Event{Name: "SessionStart"})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	if _, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local", AfterTurn: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Queue(s.ID, "now the tests", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+	f.mu.Lock()
+	live, _ := f.find(s.ID)
+	typing := live.typing
+	f.mu.Unlock()
+	if typing {
+		t.Error("the prompt was to be typed into the process the move ends")
+	}
+	waitFor(t, "the move", func() bool { return f.get(t, s.ID).Provider == "local" })
+	nothingTyped(t, old, 50*time.Millisecond)
+	moved := f.get(t, s.ID)
+	f.Apply(s.ID, moved.LaunchID, Event{Name: "SessionStart"})
+	if got := typedInto(t, f.terms.started[1]); got != "\x1b[200~now the tests\x1b[201~" {
+		t.Errorf("typed %q on the new provider", got)
 	}
 }

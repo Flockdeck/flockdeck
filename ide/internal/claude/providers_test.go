@@ -601,3 +601,38 @@ func TestAMoveDuringATurnSaysTheTurnStopped(t *testing.T) {
 		t.Fatalf("moved between turns, the notice is %q", back.Notice)
 	}
 }
+
+// A move asked to wait for the turn leaves a working session at work and says
+// where it is going, then moves it once the turn ends, with nothing cut short
+// to tell. One between turns moves at once.
+func TestAMoveAfterTheTurnWaitsForItToEnd(t *testing.T) {
+	f := newFixture(t)
+	f.o.Providers, f.o.Limits = &fakeProviders{}, &fakeLimits{}
+	s := f.start(t, proto.SessionStartParams{})
+	f.conversations(t, [2]string{s.ConversationID, `{"type":"user","message":{"content":"go"}}`})
+	f.Apply(s.ID, s.LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	waiting, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: "local", AfterTurn: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waiting.MovingTo != "local" || waiting.Provider == "local" || len(f.terms.started) != 1 {
+		t.Fatalf("while working: %+v, %d launches", waiting, len(f.terms.started))
+	}
+	f.Apply(s.ID, s.LaunchID, Event{Name: "Stop"})
+	waitFor(t, "the move once the turn ended", func() bool {
+		got := f.get(t, s.ID)
+		return got.Provider == "local" && got.MovingTo == "" && got.LaunchID != s.LaunchID
+	})
+	if got := f.get(t, s.ID); strings.Contains(got.Notice, "during its turn") {
+		t.Errorf("a move after the turn says %q", got.Notice)
+	}
+	moved := f.get(t, s.ID)
+	f.Apply(moved.ID, moved.LaunchID, Event{Name: "SessionStart"})
+	back, err := f.MoveTo(context.Background(), proto.SessionMoveParams{ID: s.ID, Provider: provider.DefaultID, AfterTurn: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.MovingTo != "" || back.Provider != provider.DefaultID {
+		t.Fatalf("between turns: %+v", back)
+	}
+}

@@ -687,6 +687,11 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 	if err != nil {
 		return proto.Session{}, err
 	}
+	if p.AfterTurn {
+		if waiting, ok := m.moveAfterTurn(p.ID, to.ID); ok {
+			return waiting, nil
+		}
+	}
 	// A move starts Claude Code again, as a start does, so it asks the same
 	// of a computer short of memory. The session's own process is counted,
 	// though it ends first: what it frees is not known until it has.
@@ -716,10 +721,10 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 	case provider.IsDefaultID(s.Provider) && ranOut:
 		s.MovedFrom = provider.DefaultID
 	}
-	s.Provider, s.Model, s.Limit = to.ID, model, nil
+	s.Provider, s.Model, s.Limit, s.MovingTo = to.ID, model, nil, ""
 	// Its turn ends with the process, and the conversation resumed on the
-	// other provider waits to be told to go on: Move back moves every moved
-	// session at once, whatever each is doing.
+	// other provider waits to be told to go on, so it says so. A move asked
+	// with AfterTurn comes here only between turns.
 	if old != nil && (s.State == proto.StateWorking || s.State == proto.StateWaiting) {
 		s.launchNotice = movedNotice(to.Name)
 	}
@@ -727,7 +732,7 @@ func (m *Manager) MoveTo(ctx context.Context, p proto.SessionMoveParams) (proto.
 	moved, err := m.restart(ctx, s, old, 0, 0, againMove)
 	if err != nil {
 		m.mu.Lock()
-		s.Provider, s.Model, s.MovedFrom, s.Limit = was.Provider, was.Model, was.MovedFrom, was.Limit
+		s.Provider, s.Model, s.MovedFrom, s.Limit, s.MovingTo = was.Provider, was.Model, was.MovedFrom, was.Limit, was.MovingTo
 		s.launchNotice = ""
 		m.changed(s)
 		m.mu.Unlock()

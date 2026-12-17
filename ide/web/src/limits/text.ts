@@ -2,6 +2,7 @@
 // rest of the limits code, as the first paint needs only these lines.
 import type { Limits, Session } from "../../../proto/ts/proto.ts";
 import { clock, day } from "../app/time.ts";
+import { nameList } from "../app/text.ts";
 
 /** A reset time in Unix seconds as people read it: 18:00 today, else with its day. */
 export function resetText(at: number, now = new Date()): string {
@@ -31,3 +32,22 @@ export function limitTitle(l: Pick<Limits, "reason" | "resetsAt">, now = new Dat
  */
 export const limitedText = (s: Pick<Session, "name" | "limit">, elsewhere: string | undefined) =>
   `${s.name} is out of Claude usage${s.limit?.resetsAt ? ` until ${resetText(s.limit.resetsAt)}` : ""}: ${elsewhere ? `continue it on ${elsewhere} or wait` : "add another provider to continue it meanwhile, or wait"}`;
+
+/** What a session waiting for its turn to end before it moves says. */
+export const movingText = "It moves once its turn ends, so the turn is not cut short.";
+
+/** What moving a session now, in the middle of its turn, asks first. */
+export const moveNowText = (to: string) =>
+  `Its turn stops part way, and it starts again on ${to}, resuming its conversation. Tell it to carry on once it has.`;
+
+/**
+ * What Move back says of the moved sessions in a turn: the host moves them once
+ * the turn ends, or with afterTurn false, an older host's are offered then.
+ */
+export function busyText(names: readonly string[], afterTurn: boolean): string {
+  const one = names.length === 1;
+  const who = nameList(names);
+  return afterTurn
+    ? `${who} ${one ? "is" : "are"} in the middle of a turn, so ${one ? "it moves" : "they move"} once ${one ? "it ends" : "each ends"}.`
+    : `${who} ${one ? "is" : "are"} offered once ${one ? "its" : "their"} turn ends.`;
+}

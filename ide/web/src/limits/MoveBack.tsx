@@ -13,7 +13,8 @@ import { betweenTurns, movedOff } from "./model.ts";
 import { errorText } from "../app/errors.ts";
 import { announce } from "../app/spoken.ts";
 import { focusNearWhenGone } from "../controls/opener.ts";
-import { limitTitle } from "./text.ts";
+import { busyText, limitTitle } from "./text.ts";
+import { hostHas } from "../app/hostcaps.ts";
 
 export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   const app = useApp();
@@ -23,9 +24,12 @@ export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
   const moving = useAction();
   const ending = useAction();
   const limited = p.limits.limited;
-  const all = movedOff(p.sessions);
-  // One in a turn is offered once the turn ends, so the move does not cut it short.
-  const moved = all.filter(betweenTurns);
+  // One already waiting for its turn to end says so on its own line.
+  const all = movedOff(p.sessions).filter((s) => !s.movingTo);
+  // One in a turn is not cut short: the host moves it once the turn ends, or
+  // an older host's is offered then.
+  const afterTurn = hostHas(app, "moveAfterTurn");
+  const moved = afterTurn ? all : all.filter(betweenTurns);
   const busy = all.filter((s) => !betweenTurns(s));
   if (later === limited || (limited ? all : moved).length === 0) return null;
   // Each way out takes the notice away: the focus goes to the nearest control left.
@@ -57,22 +61,26 @@ export function MoveBack(p: { sessions: readonly Session[]; limits: Limits }) {
     );
   }
   const back = async () => {
-    const names = nameList(moved.map((s) => s.name));
+    const now = moved.filter(betweenTurns).map((s) => s.name);
+    const later = moved.filter((s) => !betweenTurns(s)).map((s) => s.name);
     const all = await moving.run(async () => {
       // Each is tried: one refused leaves the others to move, and is named.
       const refused: string[] = [];
-      for (const s of moved) await app.transport.call("sessions.moveTo", { id: s.id, provider: anthropicId }).catch((e: unknown) => refused.push(`${s.name} was not moved back. ${errorText(e, app.machine)}.`));
+      for (const s of moved)
+        await app.transport
+          .call("sessions.moveTo", { id: s.id, provider: anthropicId, ...(!betweenTurns(s) && { afterTurn: true }) })
+          .catch((e: unknown) => refused.push(`${s.name} was not moved back. ${errorText(e, app.machine)}.`));
       if (refused.length > 0) throw new Error(refused.join(" "));
     });
     if (!all) return;
     leave();
-    announce(`${names} ${moved.length === 1 ? "is" : "are"} back on Anthropic`);
+    announce([now.length > 0 && `${nameList(now)} ${now.length === 1 ? "is" : "are"} back on Anthropic.`, later.length > 0 && busyText(later, true)].filter(Boolean).join(" "));
   };
   return (
     <Banner tone="info" title="Claude can be used again">
       <span>
         {nameList(moved.map((s) => s.name))} {moved.length === 1 ? "is" : "are"} still on another provider. Move {moved.length === 1 ? "it" : "them"} back to Anthropic? Each starts again and resumes its conversation.
-        {busy.length > 0 && ` ${nameList(busy.map((s) => s.name))} ${busy.length === 1 ? "is" : "are"} offered once ${busy.length === 1 ? "its" : "their"} turn ends.`}
+        {busy.length > 0 && ` ${busyText(busy.map((s) => s.name), afterTurn)}`}
       </span>
       <div class="actions">
         <OwnerButton small variant="primary" busyLabel={moving.busy ? "Moving..." : undefined} onClick={() => void back()}>

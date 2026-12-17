@@ -27,7 +27,13 @@ const kinds: Record<WaitKind, string> = { permission: "permission", question: "q
 export { mayBeStuck } from "./order.ts";
 import { mayBeStuck } from "./order.ts";
 
+/** What a session is doing, as its row says it, and whether a move waits for its turn. */
 export function stateLine(s: Session): string {
+  const line = doing(s);
+  return s.movingTo ? `${line}, moves once the turn ends` : line;
+}
+
+function doing(s: Session): string {
   if (s.resuming) return "starting again";
   if (mayBeStuck(s)) return "may be stuck";
   switch (s.state) {
