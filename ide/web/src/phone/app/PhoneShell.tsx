@@ -190,12 +190,15 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   const lost = useRef(false);
   if (conn.status === "disconnected") lost.current = true;
   else if (conn.status !== "connecting") lost.current = false;
-  // Said when the connection is back, since the band only goes away.
+  // Said when the connection is back, since the band only goes away; a drop
+  // over before the band showed was never said, so its end is not either.
   const [back, setBack] = useState("");
   const wasLost = useRef(false);
+  const banded = useRef(false);
   useEffect(() => {
-    if (wasLost.current && !lost.current && conn.status === "connected") setBack(`Connected to ${app.machine} again.`);
+    if (wasLost.current && !lost.current && conn.status === "connected" && banded.current) setBack(`Connected to ${app.machine} again.`);
     else if (lost.current) setBack("");
+    if (!lost.current) banded.current = false;
     wasLost.current = lost.current;
   }, [lost.current, conn.status]);
   // Once connected, a drop that lasts shows the band.
@@ -231,6 +234,7 @@ export function PhoneShell({ fromPush, bandAfter = bandAfterMs }: PhoneProps) {
   let body: ComponentChildren;
   // Once connected, a drop keeps the screen it was on, under a band that says so.
   const over = lost.current && everConnected && lasted;
+  if (over) banded.current = true;
   if (lost.current && !everConnected) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
   // A comparison opened from the Branches popup, over the screen it came from.

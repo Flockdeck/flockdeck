@@ -88,6 +88,9 @@ test("on the phone a drop that is over quickly shows only in the status line, wi
   await until(() => app.state.conn.status === "connected");
   await until(() => status() !== "offline");
   assert.ok(!view.root.querySelector(".phone-lost"), "and none after");
+  // A drop that was never said does not have its end said either.
+  await settled();
+  assert.ok(![...view.root.querySelectorAll(".sr[role=status]")].some((x) => x.textContent!.includes("again.")), "the return is not said");
 });
 
 test("on the phone a dropped connection keeps the screen under a band, and the return is said", { timeout: 20000 }, async (t) => {
@@ -108,6 +111,10 @@ test("on the phone a dropped connection keeps the screen under a band, and the r
   assert.ok(row(), "the sessions stay on screen");
   assert.match(view.root.querySelector(".phone-lost")!.textContent!, /Cannot reach/);
   assert.ok([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Try again"));
+  // The alert holds what is said, not Try again, whose busy label changes at each retry.
+  const alert = view.root.querySelector(".phone-lost [role=alert]")!;
+  assert.match(alert.textContent!, /Cannot reach/);
+  assert.ok(![...view.root.querySelectorAll("[role=alert]")].some((a) => a.querySelector("button")), "no button in an alert");
   host.down = false;
   await until(() => !view.root.querySelector(".phone-lost"));
   await until(() => [...view.root.querySelectorAll(".sr[role=status]")].some((x) => x.textContent === `Connected to ${app.machine} again.`));
