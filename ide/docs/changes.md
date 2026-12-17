@@ -27,6 +27,13 @@ First run:
 - Nothing committed yet: commit in Changes, or Review on the phone.
 - A first folder that will not open names the path and what to do.
 
+Review:
+
+- Merge cards name the branch, "Merge fix into main"; a detached
+  target is "the checked-out commit".
+- Markers edited away by hand say what finishes the file.
+- The rebase confirmation says where its conflicts are resolved.
+
 Local models:
 
 - Test says why a provider cannot start, and the fix.
