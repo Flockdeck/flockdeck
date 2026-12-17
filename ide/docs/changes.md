@@ -14,6 +14,14 @@ Sessions:
 
 - A turn Claude Code ends on an error says why and what to do.
 
+Team:
+
+- Each helper's line says where its branch stands for merging, and
+  which branches can land first.
+- An ended helper that finished has Review branch again.
+- A helper that needs you is in the waiting colour.
+- The phone's team starts with the summary line.
+
 Git:
 
 - A commit a hook stopped says so.
@@ -43,6 +51,7 @@ Fixes:
   sleep too.
 - Pairing links and grant challenges expire by the clock across a
   sleep.
+- A line history asked for past any possible line is refused at once.
 - A staged update's record is kept with its program, so a crash can
   no longer install a release that was not offered.
 
