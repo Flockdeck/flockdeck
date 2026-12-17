@@ -84,8 +84,9 @@ Flockdeck makes these network connections of its own.
 Claude Code, which Flockdeck starts, makes its own connections to Anthropic
 under the terms of your own plan or API key, as it would in a terminal. A
 session you run on another provider sends its requests to that provider's
-server instead: for a local model, the Ollama server Flockdeck runs on your
-computer, which listens only there. Flockdeck also opens its page in a browser already installed on your
+server instead: for a local model, the Ollama or mlx-asm server Flockdeck
+runs on your computer, which listens only on 127.0.0.1, so those requests
+stay on your computer. Flockdeck also opens its page in a browser already installed on your
 computer when there is no window. Flockdeck does not control those programs.
 
 ## The relay (Flockdeck Remote)

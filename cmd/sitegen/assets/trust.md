@@ -31,8 +31,8 @@ policy](privacy.html) is the full, legal version.
 Flockdeck's source is available for you to read and check. Claude Code,
 which does the work inside it, sends what it reads to Anthropic under the
 terms of your own plan or API key, as it does in a terminal. A session you
-run on a local model sends its requests to the Ollama server Flockdeck runs
-on your computer, and one on another server you add sends them to that
+run on a local model sends its requests to the Ollama or mlx-asm server
+Flockdeck runs on your computer, which listens only on 127.0.0.1, and one on another server you add sends them to that
 server.
 
 ## What the relay sees
