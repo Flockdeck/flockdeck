@@ -31,12 +31,32 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 
 var statuses = newStatusShare()
 
+// changeStatuses shares the reads of changesOf, which leave out what a full
+// status has more, so they do not join Status's runs.
+var changeStatuses = newStatusShare()
+
+// changesOf is Status for a check that reads only the changes and the head,
+// as diff, stage, commit and the others in this package do: the branch's
+// standing against a remote is left out, and with it git remote and, for a
+// branch with no upstream, the count. Ahead and NewBranch are then unset.
+func changesOf(ctx context.Context, dir string) (proto.StatusResult, error) {
+	return changeStatuses.get(ctx, "", dir, func(ctx context.Context) (proto.StatusResult, error) {
+		start := time.Now()
+		res, err := statusWith(ctx, "", dir, changeRuns)
+		if err == nil {
+			refresh.after(ctx, dir, time.Since(start), nil)
+		}
+		return res, err
+	})
+}
+
 // statusGit is each run of git a status makes, so that a test can see which
 // go together.
 type statusGit struct {
-	prefix  func(ctx context.Context, dir string) (prefix string, answers []string, err error)
-	config  func(ctx context.Context, dir string) error
-	status  func(ctx context.Context, dir string) (string, error)
+	prefix func(ctx context.Context, dir string) (prefix string, answers []string, err error)
+	config func(ctx context.Context, dir string) error
+	status func(ctx context.Context, dir string) (string, error)
+	// remotes is nil when the branch's standing against a remote is not wanted.
 	remotes func(dir string) []string
 }
 
@@ -53,6 +73,8 @@ var statusRuns = statusGit{
 	},
 	remotes: gitx.Remotes,
 }
+
+var changeRuns = statusGit{prefix: statusRuns.prefix, config: statusRuns.config, status: statusRuns.status}
 
 func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.StatusResult, error) {
 	res := proto.StatusResult{
@@ -75,7 +97,10 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 	// A branch with no upstream is counted against the remote a push would
 	// pick, which is only known after status; the remotes are read with it.
 	var remotes []string
-	remotesRead := meanwhile(func() { remotes = g.remotes(dir) })
+	remotesRead := func() {}
+	if g.remotes != nil {
+		remotesRead = meanwhile(func() { remotes = g.remotes(dir) })
+	}
 	defer remotesRead()
 	out, err := g.status(ctx, dir)
 	if errors.Is(err, gitx.ErrTooLarge) {
@@ -85,7 +110,7 @@ func statusWith(ctx context.Context, projectID, dir string, g statusGit) (proto.
 		return res, gitFailed(err)
 	}
 	tracked := parseStatus(out, prefix, &res)
-	if !tracked && res.Checkout.Branch != "" && res.Head != "" {
+	if g.remotes != nil && !tracked && res.Checkout.Branch != "" && res.Head != "" {
 		remotesRead()
 		if res.Checkout.Ahead, res.Checkout.NewBranch, err = newBranchAhead(ctx, dir, res.Checkout.Branch, remotes); err != nil {
 			return res, err

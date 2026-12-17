@@ -453,14 +453,16 @@ func LastCommitOf(ctx context.Context, dir string) (proto.LastCommit, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return res, err
 	}
-	id, err := resolveCommit(ctx, dir, "HEAD")
-	if err != nil {
-		return res, coded(proto.CodeNotFound, "nothing is committed yet")
-	}
-	if res.CommitInfo, res.Message, err = commitWithMessage(ctx, dir, id); err != nil {
+	// The commit is read by HEAD, and its id comes with it. Only when that
+	// fails is HEAD asked about, to say whether anything is committed.
+	var err error
+	if res.CommitInfo, res.Message, err = commitWithMessage(ctx, dir, "HEAD"); err != nil {
+		if _, none := resolveCommit(ctx, dir, "HEAD"); none != nil {
+			return res, coded(proto.CodeNotFound, "nothing is committed yet")
+		}
 		return res, err
 	}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "for-each-ref", "--contains", id, "--format=%(refname)", "refs/remotes")
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "for-each-ref", "--contains", res.ID, "--format=%(refname)", "refs/remotes")
 	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {
 		return res, gitFailed(err)
 	}

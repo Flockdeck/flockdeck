@@ -176,9 +176,21 @@ func Branches(ctx context.Context, dir string) (proto.BranchList, error) {
 	if err != nil {
 		return res, gitFailed(err)
 	}
-	res.Current = gitx.CurrentBranch(dir)
+	res.Current = currentOf(dir, all)
 	for _, b := range all {
 		res.Branches = append(res.Branches, b.Name)
 	}
 	return res, nil
+}
+
+// currentOf is the branch checked out in dir: the one the list marks, or,
+// when none is marked, as for a branch with no commit yet, which the list
+// leaves out, what git says HEAD names ("" when detached).
+func currentOf(dir string, all []gitx.Branch) string {
+	for _, b := range all {
+		if b.Current {
+			return b.Name
+		}
+	}
+	return gitx.CurrentBranch(dir)
 }

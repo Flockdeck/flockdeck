@@ -391,3 +391,48 @@ func TestAWorktreeIsMadeAndRemovedWithFewGitRuns(t *testing.T) {
 	}
 	t.Logf("made with %d runs, removed with %d", len(made), len(removed))
 }
+
+// What a person does in a project already open starts git this many times;
+// each start costs 50 to 100 ms on Windows. A diff reads the changes and
+// not the branch's standing against a remote, the last commit gives its id
+// with it, the forecast finds the repository's folder without git, and the
+// branch checked out is the one the list marks.
+func TestEachActionOnAnOpenProjectStartsGitThisOften(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "two\n")
+	tree := filepath.Join(filepath.Dir(work), "tree")
+	git(t, work, "worktree", "add", "-q", "-b", "side", tree)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, a := range []struct {
+		name string
+		runs int
+		do   func() error
+	}{
+		{"a status of a new branch in a worktree", 4, func() error { _, err := Status(ctx, "p", tree); return err }},
+		{"the worktrees and their forecast", 5, func() error {
+			trees, read, err := worktreesKeyed(ctx, work, nil, "")
+			if err == nil {
+				_, _, err = keptForecasts.forecast(ctx, work, trees, read)
+			}
+			return err
+		}},
+		{"a changed file's diff", 3, func() error { _, err := Diff(ctx, work, "a.txt", SinceCommit); return err }},
+		{"a file's history", 2, func() error { _, err := Log(ctx, work, proto.LogParams{Path: "a.txt"}); return err }},
+		{"the last commit", 2, func() error { _, err := LastCommitOf(ctx, work); return err }},
+		{"the branches", 1, func() error { _, err := Branches(ctx, work); return err }},
+		{"the refs", 6, func() error { _, err := Refs(ctx, work); return err }},
+	} {
+		must(a.do()) // what is kept from a first run, as on an open project
+		var err error
+		runs := gittest.Runs(t, func() { err = a.do() })
+		must(err)
+		if len(runs) != a.runs {
+			t.Errorf("%s started git %d times, want %d:\n%s", a.name, len(runs), a.runs, strings.Join(runs, "\n"))
+		}
+	}
+}
