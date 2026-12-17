@@ -168,6 +168,8 @@ export class FakeHost {
   /** Where the server of each Ollama provider is; one not here is stopped. */
   providerStates = new Map<string, ProviderStatus>();
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
+  /** What checks.output gives for any check. */
+  checkOutput = "ok\n";
   /** As the machine starts with them, before the user changes any (internal/spawn/roles.go). */
   roles: AgentRole[] = [
     { id: "manager", name: "manager", maySpawn: true, briefing: "Plan the work and delegate it to helpers with the flockdeck spawn tool. Wait for their answers and check them." },
@@ -1420,7 +1422,7 @@ export class FakeHost {
         after.push(() => this.checks.runs.forEach((r) => this.emit("check.changed", r)));
         return {};
       case "checks.output":
-        return { text: "ok\n", truncated: false };
+        return { text: this.checkOutput, truncated: false };
       case "team.roles.list":
         return { roles: this.roles };
       case "team.roles.save": {
