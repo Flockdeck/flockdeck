@@ -1355,3 +1355,12 @@ test("Text size on the phone says the size it changed to", { timeout: 20000 }, a
   assert.equal(status(), `Text size ${textSizes[1]} px.`);
   assert.equal(term.fontSize, textSizes[1]);
 });
+
+test("Escape in the phone's Find closes it and gives the focus back to Find", { timeout: 20000 }, async (t) => {
+  const { root } = await phoneControls(t);
+  await settled(() => button(root, "Find").click());
+  const field = root.querySelector<HTMLInputElement>('input[aria-label="Find in terminal"]')!;
+  await settled(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.ok(root.querySelector(".phone-find") === null);
+  assert.ok((window.document.activeElement as unknown as Element) === button(root, "Find"));
+});

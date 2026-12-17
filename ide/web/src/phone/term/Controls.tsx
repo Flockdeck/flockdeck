@@ -63,6 +63,9 @@ export function Controls(p: {
   // Ctrl stays on for the next character typed in the field.
   const [ctrl, setCtrl] = useState(false);
   const [finding, setFinding] = useState(false);
+  // Escape in Find gives the focus back to Find, the first of the tools.
+  const tools = useRef<HTMLDivElement>(null);
+  const closeFind = () => (setFinding(false), tools.current?.querySelector("button")?.focus());
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState("");
   // What Copy or Text size did, said in the tools' status until the next.
@@ -241,8 +244,8 @@ export function Controls(p: {
           <QueuedLine session={p.session} />
         </>
       )}
-      {finding && <Find t={t} />}
-      <div class="phone-term-tools">
+      {finding && <Find t={t} onClose={closeFind} />}
+      <div class="phone-term-tools" ref={tools}>
         <Button variant="link" pressed={finding} onClick={() => setFinding(!finding)}>
           Find
         </Button>
