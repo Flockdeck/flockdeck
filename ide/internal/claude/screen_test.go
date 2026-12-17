@@ -19,18 +19,13 @@ type screenTerm struct {
 	*fakeTerm
 	out chan []byte
 	lag chan struct{} // a send makes the reader fall behind
-	// refuse makes attaching fail, as a full budget does.
-	refuse atomic.Bool
 	// attached counts the readers attached.
 	attached atomic.Int32
 }
 
-func (s *screenTerm) Output(term.Budget) (OutputReader, int, error) {
-	if s.refuse.Load() {
-		return nil, 0, errors.New("no room")
-	}
+func (s *screenTerm) Output(term.Budget) OutputReader {
 	s.attached.Add(1)
-	return screenReader{s}, 0, nil
+	return screenReader{s}
 }
 
 type screenReader struct{ s *screenTerm }
@@ -256,39 +251,36 @@ func (c *chunks) Next(context.Context) ([]byte, error) {
 
 func (c *chunks) Close() { c.closed = true }
 
-// attaches hands out readers in turn, each with its replay length, failing
-// with refuse first if it is set.
+// attaches hands out readers in turn.
 type attaches struct {
 	readers []*chunks
-	replays []int
-	refuse  int
 	budgets int
 }
 
-func (a *attaches) Output(b term.Budget) (OutputReader, int, error) {
+func (a *attaches) Output(b term.Budget) OutputReader {
 	if b != nil {
 		a.budgets++
 	}
-	if a.refuse > 0 {
-		a.refuse--
-		return nil, 0, errScreensFull
-	}
-	r, n := a.readers[0], a.replays[0]
-	a.readers, a.replays = a.readers[1:], a.replays[1:]
-	return r, n, nil
+	r := a.readers[0]
+	a.readers = a.readers[1:]
+	return r
 }
 
-// A reader that falls behind is attached again and goes on after the replay;
-// one refused room is tried again.
+// A reader that falls behind says output was lost, and the next read follows
+// what comes after it.
 func TestTheScreenReaderComesBackAfterFallingBehind(t *testing.T) {
 	first := &chunks{list: [][]byte{[]byte("one")}, end: term.ErrLagged}
-	second := &chunks{list: [][]byte{[]byte("rep"), []byte("lay|two")}, end: io.EOF}
-	a := &attaches{readers: []*chunks{first, second}, replays: []int{0, 7}, refuse: 2}
+	second := &chunks{list: [][]byte{[]byte("two")}, end: io.EOF}
+	a := &attaches{readers: []*chunks{first, second}}
 	budget := &screenBudget{}
-	s := &screenOutput{o: a, budget: budget.reserve, retry: time.Millisecond}
+	s := &screenOutput{o: a, budget: budget.reserve}
 	var got []string
 	for {
 		p, err := s.Next(context.Background())
+		if errors.Is(err, errOutputLost) {
+			got = append(got, "lost")
+			continue
+		}
 		if err != nil {
 			if err != io.EOF {
 				t.Fatal(err)
@@ -297,10 +289,10 @@ func TestTheScreenReaderComesBackAfterFallingBehind(t *testing.T) {
 		}
 		got = append(got, string(p))
 	}
-	if strings.Join(got, ",") != "one,two" {
+	if strings.Join(got, ",") != "one,lost,two" {
 		t.Fatalf("read %q", got)
 	}
-	if !first.closed || a.budgets != 4 {
+	if !first.closed || a.budgets != 2 {
 		t.Fatalf("closed %v, budgets passed %d", first.closed, a.budgets)
 	}
 	s.Close()
@@ -325,9 +317,9 @@ func TestTheScreenBudgetIsShared(t *testing.T) {
 	}
 }
 
-// A watcher that saw "Interrupted" and then could not attach again for want of
-// room took the time without a reader for a quiet screen, and marked a session
-// idle that may have gone on working.
+// A watcher that saw "Interrupted" and then fell behind, or was refused room,
+// took the time without a reader for a quiet screen, and marked a session idle
+// that may have gone on working.
 func TestNoReaderIsNotAQuietScreen(t *testing.T) {
 	f := newFixture(t)
 	terms := &screenTerms{}
@@ -338,14 +330,12 @@ func TestNoReaderIsNotAQuietScreen(t *testing.T) {
 	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
 	st := terms.started[0]
 	waitFor(t, "the watcher to attach", func() bool { return st.attached.Load() > 0 })
-	st.refuse.Store(true)
 	st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
 	st.lag <- struct{}{}
 	if waitState(t, f, s.ID, proto.StateIdle, 300*time.Millisecond) {
-		t.Fatal("marked idle while no reader was attached")
+		t.Fatal("marked idle after output was lost")
 	}
-	// Attached again, the next interrupt is seen as before.
-	st.refuse.Store(false)
+	// Followed again, the next interrupt is seen as before.
 	select {
 	case st.out <- []byte("\x1b[31mInterrupted\x1b[39m\r\n"):
 	case <-time.After(2 * time.Second):
@@ -361,7 +351,7 @@ type panickyTerms struct{ screenTerms }
 
 type panickyTerm struct{ *screenTerm }
 
-func (panickyTerm) Output(term.Budget) (OutputReader, int, error) { panic("a reader's bug") }
+func (panickyTerm) Output(term.Budget) OutputReader { panic("a reader's bug") }
 
 func (f *panickyTerms) Start(s term.Spec) (Terminal, error) {
 	t, err := f.screenTerms.Start(s)
